@@ -5,7 +5,7 @@ import { CASEY, EIGHT, FOUR, MORGAN } from './fixtures/players';
 import { NOW } from './fixtures/matches';
 import { MONOPOLY_EIGHT, MONOPOLY_MID, MONOPOLY_SHARED } from './fixtures/monopoly';
 import { BLITZ_DONE, BLITZ_EIGHT, BLITZ_HANDICAP, BLITZ_MID, BLITZ_TIE } from './fixtures/dutchBlitz';
-import { FLIP7_CARDS, FLIP7_DONE, FLIP7_EIGHT, FLIP7_MID, FLIP7_TIE } from './fixtures/flip7';
+import { FLIP7_CARDS, FLIP7_FLIPMAS, FLIP7_FLIPMAS_DONE, FLIP7_DONE, FLIP7_EIGHT, FLIP7_MID, FLIP7_TIE } from './fixtures/flip7';
 import { TTR_END, TTR_FINAL_ROUND, TTR_FIVE, TTR_MID, TTR_TIE } from './fixtures/ticketToRide';
 import { STATS_HISTORY } from './fixtures/stats';
 import { IPAD_FILE } from './fixtures/merge';
@@ -235,6 +235,27 @@ const SCREENS: Screen[] = [
     act: async (page) => {
       await page.keyboard.press('?');
       await page.getByRole('dialog', { name: 'Keyboard shortcuts' }).waitFor();
+    },
+  },
+  {
+    // 12 Days of Flipmas: the 7-button modifier row, with the Gift Card and two modifiers selected (FR-8 AC-10).
+    name: 'flip7-flipmas',
+    hash: `#/play/${FLIP7_FLIPMAS.matches[0]!.id}`,
+    ready: 'Flip 7',
+    seed: FLIP7_FLIPMAS,
+    act: async (page) => {
+      await page.getByRole('button', { name: /^Alex, this round/ }).click();
+      for (const m of ['+10', '×2', 'Gift Card +10']) await page.getByRole('button', { name: m, exact: true }).click();
+    },
+  },
+  { name: 'flip7-flipmas-results', hash: `#/play/${FLIP7_FLIPMAS_DONE.matches[0]!.id}/results`, ready: 'Jordan wins', seed: FLIP7_FLIPMAS_DONE },
+  {
+    name: 'setup-flip7-flipmas',
+    hash: '#/new/flip7',
+    ready: 'Flip 7 setup',
+    seed: { players: FOUR },
+    act: async (page) => {
+      await page.getByRole('radio', { name: '12 Days of Flipmas' }).click();
     },
   },
   {

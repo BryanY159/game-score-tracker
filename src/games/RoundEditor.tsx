@@ -13,6 +13,8 @@ import { EntryPanel, type Panel } from './flip7/EntryPanel';
 /** Edit one past round (FR-5 AC-4), with the right inputs for the game. */
 export function RoundEditor(props: {
   gameKey: GameKey;
+  /** Flip 7, 12 Days of Flipmas edition (Gift Card). */
+  flipmas?: boolean;
   seats: Seat[];
   round: Round;
   onSave: (entries: RoundEntry[]) => void;
@@ -26,7 +28,7 @@ export function RoundEditor(props: {
  * A past Flip 7 round (FR-8 AC-8): pick a player, then the keypad opens for
  * them by default; Back to cards switches to the card selector.
  */
-function Flip7RoundEdit({ seats, round, onSave, onClose }: { seats: Seat[]; round: Round; onSave: (e: RoundEntry[]) => void; onClose: () => void }) {
+function Flip7RoundEdit({ seats, round, onSave, onClose, flipmas = false }: { seats: Seat[]; round: Round; onSave: (e: RoundEntry[]) => void; onClose: () => void; flipmas?: boolean }) {
   const [raws, setRaws] = useState<Record<string, Flip7Raw>>(() =>
     Object.fromEntries(seats.map((s) => [s.player.id, rawOf(round.entries.find((x) => x.playerId === s.player.id), 'number')])),
   );
@@ -87,6 +89,7 @@ function Flip7RoundEdit({ seats, round, onSave, onClose }: { seats: Seat[]; roun
             next();
           }}
           onNext={next}
+          flipmas={flipmas}
         />
       </div>
     </Sheet>

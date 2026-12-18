@@ -90,3 +90,20 @@ export const FLIP7_TIE = flip7Game(
 
 /** Alex leads Sam after round 1 (for the lead-change crown). */
 export const FLIP7_LEAD = flip7Game([four[0]!, four[1]!].map((p) => ({ ...p, target: 200 })), [[100, 90]], null);
+
+/** 12 Days of Flipmas (FR-8 AC-10): Alex's hand being tapped in. */
+export const FLIP7_FLIPMAS = flip7Game(four, [[40, 35, 30, 30]], [{ mode: 'cards', cards: [3, 7, 12], mods: [4], x2: false, bust: false }, null, null, null], {
+  settings: { edition: 'flipmas' },
+});
+
+/** A finished Flipmas game, for the Flipmas tag in Results and History. */
+export const FLIP7_FLIPMAS_DONE = flip7Game(
+  four,
+  [
+    [100, 90, 'f7', 80],
+    [100, 60, 80, 'bust'],
+    [62, 55, 89, 101],
+  ],
+  null,
+  { settings: { edition: 'flipmas' } },
+);

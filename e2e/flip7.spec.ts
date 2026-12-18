@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openApp } from './helpers/app';
+import { NOW } from './fixtures/matches';
 import { FOUR } from './fixtures/players';
-import { FLIP7_CARDS, FLIP7_MID, FLIP7_TIE } from './fixtures/flip7';
+import { FLIP7_CARDS, FLIP7_FLIPMAS_DONE, FLIP7_MID, FLIP7_TIE } from './fixtures/flip7';
 import { FLIP7 } from '../src/games/flip7/tokens';
 
 const total = (page: Page, name: string) => page.getByLabel(`${name} total`);
@@ -198,4 +199,86 @@ test('every card toggles: a second tap unselects, the score goes back, and selec
   await expect(sumText).toHaveText('(3+7+12+0+1+2+4) + 4 + 15 =48');
   await group.getByRole('button', { name: 'Card 4', exact: true }).click();
   await expect(sumText).toHaveText('(3+7+12+0+1+2) + 4 =29');
+});
+
+// 12 Days of Flipmas (FR-3 AC-5, FR-8 AC-10).
+let clock = NOW;
+const newFlip7 = async (page: Page) => {
+  // Each new game starts a minute after the last (the test clock is frozen otherwise).
+  clock += 60_000;
+  await page.clock.setFixedTime(clock);
+  await page.goto('./#/');
+  await page.getByRole('button', { name: 'New game' }).click();
+  await page.getByRole('button', { name: /Flip 7/ }).click();
+  await expect(page.getByRole('heading', { name: 'Flip 7 setup' })).toBeVisible();
+};
+const edition = (page: Page, name: string) => page.getByRole('radiogroup', { name: 'Edition' }).getByRole('radio', { name });
+const startWith = async (page: Page) => {
+  for (const n of ['Alex', 'Sam']) await page.getByRole('button', { name: n, exact: true }).click();
+  await page.getByRole('button', { name: 'Start game' }).click();
+  await expect(page.getByRole('group', { name: "Alex's cards" })).toBeVisible();
+};
+
+test('Edition: Classic has no Gift Card; Flipmas has one that toggles; the default follows the last game', async ({ page }) => {
+  await openApp(page, '#/', { players: FOUR });
+  // First time: Classic.
+  await newFlip7(page);
+  await expect(edition(page, 'Classic')).toHaveAttribute('aria-checked', 'true');
+  await startWith(page);
+  await expect(page.getByRole('button', { name: /Gift Card/ })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Back' }).click();
+
+  // Last game was Classic, so Classic again; pick Flipmas.
+  await newFlip7(page);
+  await expect(edition(page, 'Classic')).toHaveAttribute('aria-checked', 'true');
+  await edition(page, '12 Days of Flipmas').click();
+  await startWith(page);
+  const group = page.getByRole('group', { name: "Alex's cards" });
+  const gift = group.getByRole('button', { name: 'Gift Card +10' });
+  await expect(gift).toBeVisible();
+  await group.getByRole('button', { name: 'Card 5', exact: true }).click();
+  await group.getByRole('button', { name: '+10', exact: true }).click(); // stacks with the regular +10
+  await gift.click();
+  await expect(gift).toHaveAttribute('aria-pressed', 'true');
+  await expect(gift.locator('span[aria-hidden="true"]')).toBeVisible(); // the ✓ badge
+  await expect(page.getByLabel('Round sum')).toHaveText('(5) + 10 + Gift 10 =25');
+  await gift.click();
+  await expect(gift).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByLabel('Round sum')).toHaveText('(5) + 10 =15');
+  await gift.click();
+  // Saved as its own flag, apart from the modifiers.
+  const raw = await page.evaluate(async () => {
+    const req = indexedDB.open('game-score-tracker');
+    const dbh: IDBDatabase = await new Promise((r) => (req.onsuccess = () => r(req.result)));
+    const q = dbh.transaction('rounds').objectStore('rounds').getAll();
+    const rounds: { entries: { raw: Record<string, unknown> }[] }[] = await new Promise((r) => (q.onsuccess = () => r(q.result)));
+    return rounds[0]!.entries[0]!.raw;
+  });
+  expect(raw).toMatchObject({ mods: [10], giftCard: true });
+  await page.getByRole('button', { name: 'Back' }).click();
+
+  // Last game was Flipmas: the default follows it.
+  await newFlip7(page);
+  await expect(edition(page, '12 Days of Flipmas')).toHaveAttribute('aria-checked', 'true');
+});
+
+test('an old Flip 7 game without an edition plays as Classic', async ({ page }) => {
+  await openApp(page, `#/play/${FLIP7_CARDS.matches[0]!.id}`, FLIP7_CARDS); // saved before editions
+  await expect(page.getByRole('group', { name: /cards$/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Gift Card/ })).toHaveCount(0);
+});
+
+test('a Flipmas game shows its tag in Results and History', async ({ page }) => {
+  await openApp(page, `#/play/${FLIP7_FLIPMAS_DONE.matches[0]!.id}/results`, FLIP7_FLIPMAS_DONE);
+  await expect(page.getByLabel('12 Days of Flipmas edition')).toBeVisible();
+  await page.getByRole('button', { name: 'Finalize' }).click();
+  await page.goto('./#/history');
+  await page.getByRole('main').getByRole('listitem').first().getByRole('button').click();
+  await expect(page.getByRole('heading', { name: 'Flip 7' })).toBeVisible();
+  await expect(page.getByLabel('12 Days of Flipmas edition')).toBeVisible();
+});
+
+test('a Classic game has no Flipmas tag', async ({ page }) => {
+  await openApp(page, `#/play/${FLIP7_MID.matches[0]!.id}`, FLIP7_MID);
+  await expect(page.getByLabel('12 Days of Flipmas edition')).toHaveCount(0);
 });

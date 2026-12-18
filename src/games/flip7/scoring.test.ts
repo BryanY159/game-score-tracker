@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blankRaw, flip7Entry, flip7Score, hasFlip7, isEntered, rawOf, toggleMod, toggleNumber, toggleX2, type Flip7Raw } from './scoring';
+import { blankRaw, flip7Entry, flip7Score, hasFlip7, isEntered, rawOf, toggleGiftCard, toggleMod, toggleNumber, toggleX2, editionOf, GIFT_CARD, type Flip7Raw } from './scoring';
 import { flip7Details } from './stats';
 import { roundsResult } from '../rounds';
 import type { MatchEvent, Round } from '../../domain/types';
@@ -166,5 +166,45 @@ describe('games saved before the card-selector change (FR-8 AC-9, M13)', () => {
   it('an entry with no raw (or an unknown one) reads as blank, not as an error', () => {
     expect(isEntered(rawOf(undefined, 'cards'))).toBe(false);
     expect(isEntered(rawOf({ playerId: 'x', score: 0, raw: { weird: true }, flags: [] }, 'cards'))).toBe(false);
+  });
+});
+
+describe('12 Days of Flipmas: Gift Card (FR-8 AC-10)', () => {
+  it('adds a flat 10 after ×2, like the other modifiers', () => {
+    // (3 + 7) × 2 = 20, then +10 from the Gift Card.
+    const r = toggleGiftCard(cards([3, 7], [], true));
+    expect(r.giftCard).toBe(true);
+    expect(flip7Score(r)).toBe(20 + GIFT_CARD);
+  });
+  it('stacks with the regular +10 modifier', () => {
+    const r = toggleGiftCard(cards([3, 7], [10]));
+    expect(flip7Score(r)).toBe(10 + 10 + 10);
+    expect(r.mods).toEqual([10]); // kept apart from the modifiers
+  });
+  it('toggling it off removes the 10', () => {
+    const start = cards([5], [4]);
+    const on = toggleGiftCard(start);
+    expect(flip7Score(on)).toBe(19);
+    const off = toggleGiftCard(on);
+    expect(flip7Score(off)).toBe(9);
+    expect(off.giftCard).toBe(false);
+  });
+  it('counts as an entry on its own, does nothing after a bust, and is saved in the raw entry', () => {
+    expect(isEntered(toggleGiftCard(cards([])))).toBe(true);
+    const bust = cards([3], [], false, true);
+    expect(toggleGiftCard(bust)).toBe(bust);
+    expect(flip7Entry('a', toggleGiftCard(cards([3]))).raw).toMatchObject({ giftCard: true });
+  });
+  it('a round saved without the flag scores as before', () => {
+    expect(flip7Score(cards([3, 7], [4]))).toBe(14);
+  });
+});
+
+describe('edition (FR-3 AC-5)', () => {
+  it('an old game with no edition is Classic', () => {
+    expect(editionOf({})).toBe('classic');
+    expect(editionOf(undefined)).toBe('classic');
+    expect(editionOf({ entryMode: 'cards' })).toBe('classic');
+    expect(editionOf({ edition: 'flipmas' })).toBe('flipmas');
   });
 });
