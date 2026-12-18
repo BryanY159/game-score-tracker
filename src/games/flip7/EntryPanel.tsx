@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { NoWrap } from '../../components/NoWrap';
-import { FLIP7_BONUS, FLIP7_UNIQUE, MODIFIERS, NUMBER_CARDS, flip7Score, hasFlip7, toggleMod, toggleNumber, toggleX2, type Flip7Raw } from './scoring';
+import { FLIP7_BONUS, FLIP7_UNIQUE, MODIFIERS, NUMBER_CARDS, flip7Score, hasFlip7, toggleGiftCard, toggleMod, toggleNumber, toggleX2, GIFT_CARD, type Flip7Raw } from './scoring';
 import { FLIP7 } from './tokens';
 import { digitOf, isEscape, isPlus, key, shiftDigitOf, useShortcuts, type Shortcut } from '../../hooks/useShortcuts';
 
@@ -18,9 +18,9 @@ const outlined = (width: number) => ({ WebkitTextStroke: `${width}px ${FLIP7.num
 export function sumLine(raw: Flip7Raw): string {
   if (raw.bust) return 'Bust';
   if (raw.mode === 'number') return raw.value === null ? 'Not entered' : `Typed ${raw.value}${raw.flip7 ? ` + ${FLIP7_BONUS}` : ''}`;
-  if (!raw.cards.length && !raw.mods.length) return 'No cards yet';
+  if (!raw.cards.length && !raw.mods.length && !raw.giftCard) return 'No cards yet';
   const nums = raw.cards.length ? `${raw.x2 ? '2×' : ''}(${raw.cards.join('+')})` : '';
-  const parts = [nums, ...raw.mods.map(String), ...(hasFlip7(raw) ? [String(FLIP7_BONUS)] : [])].filter(Boolean);
+  const parts = [nums, ...raw.mods.map(String), ...(raw.giftCard ? [`Gift ${GIFT_CARD}`] : []), ...(hasFlip7(raw) ? [String(FLIP7_BONUS)] : [])].filter(Boolean);
   return `${parts.join(' + ')} =`;
 }
 
@@ -39,7 +39,10 @@ export function EntryPanel({
   nextLabel = 'Next player',
   note,
   onEnter,
+  flipmas = false,
 }: {
+  /** 12 Days of Flipmas edition: adds the Gift Card +10 modifier (FR-8 AC-10). */
+  flipmas?: boolean;
   /** Enter (FR-20 AC-2); defaults to onNext. Play makes it Confirm round once everyone is in. */
   onEnter?: () => void;
   /** Shown instead of "No cards yet", e.g. "Typed 31" when the score came from the keypad. */
@@ -100,6 +103,9 @@ export function EntryPanel({
           { keys: '+ then 2/4/6/8/0', label: 'Modifier, toggle (+0 is +10)', match: isPlus, run: () => setPlus((p) => !p) },
           { keys: 'X', label: '×2 (toggle)', match: key('x'), run: () => !cards.bust && onChange(toggleX2(cards)) },
           { keys: 'C', label: 'Clear', match: key('c'), run: () => onChange(blankCards) },
+          ...(flipmas
+            ? [{ keys: 'G', label: 'Gift Card +10 (toggle)', match: key('g'), run: () => !cards.bust && onChange(toggleGiftCard(cards)) }]
+            : []),
           { keys: 'K', label: 'Open the keypad', match: key('k'), run: () => onPanel('keypad') },
           ...common,
           // A stray key cancels a waiting "+".
@@ -179,14 +185,15 @@ export function EntryPanel({
   const full = new Set(cards.cards).size >= FLIP7_UNIQUE;
   return (
     <div className="flex flex-col gap-2 rounded-[24px] bg-surface p-3" role="group" aria-label={`${name}'s cards`}>
-      <div className="flex items-baseline justify-between gap-2">
-        <NoWrap truncate className="text-[15px] font-bold">
+      {/* A long sum moves to its own line rather than cutting the heading short (NFR-6). */}
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+        <NoWrap truncate className="max-w-full text-[15px] font-bold">
           {name}'s cards
         </NoWrap>
-        <NoWrap className="text-[14px] text-text-2" aria-label="Round sum">
+        <NoWrap className="ml-auto text-[14px] text-text-2" aria-label="Round sum">
           {plus && <b className="mr-1.5 text-text" aria-label="Modifier: press 2, 4, 6, 8 or 0">+…</b>}
-          {note && raw.mode === 'cards' && !raw.cards.length && !raw.mods.length && !raw.bust ? note : sumLine(raw)}
-          {!raw.bust && (raw.mode === 'cards' ? cards.cards.length + cards.mods.length > 0 : false) && (
+          {note && raw.mode === 'cards' && !raw.cards.length && !raw.mods.length && !raw.giftCard && !raw.bust ? note : sumLine(raw)}
+          {!raw.bust && (raw.mode === 'cards' ? cards.cards.length + cards.mods.length > 0 || !!cards.giftCard : false) && (
             <b className="tabular ml-1 text-xl text-text">{flip7Score(raw)}</b>
           )}
         </NoWrap>
@@ -211,7 +218,8 @@ export function EntryPanel({
           );
         })}
       </div>
-      <div className="grid grid-cols-6 gap-1.5">
+      {/* Classic: one row of 6. Flipmas: 7 buttons need two rows to stay 44 pt wide at 375 px (+2 to +8, then +10, ×2 and the Gift Card). */}
+      <div className={`grid gap-1.5 ${flipmas ? 'grid-cols-4' : 'grid-cols-6'}`}>
         {[...MODIFIERS.map((m) => ({ key: `+${m}`, on: cards.mods.includes(m), press: () => onChange(toggleMod(cards, m)) })), { key: '×2', on: cards.x2, press: () => onChange(toggleX2(cards)) }].map((m) => (
           <button
             key={m.key}
@@ -226,6 +234,19 @@ export function EntryPanel({
             {m.on && <Check />}
           </button>
         ))}
+        {flipmas && (
+          <button
+            type="button"
+            aria-pressed={!!cards.giftCard}
+            disabled={cards.bust}
+            onClick={() => onChange(toggleGiftCard(cards))}
+            className="relative col-span-2 h-11 rounded-[10px] border-[1.5px] px-2 text-[16px] font-extrabold disabled:opacity-40"
+            style={{ background: FLIP7.giftCard, borderColor: FLIP7.giftCardBorder, color: FLIP7.giftCardText, boxShadow: cards.giftCard ? ring : undefined }}
+          >
+            <NoWrap>Gift Card +{GIFT_CARD}</NoWrap>
+            {cards.giftCard && <Check />}
+          </button>
+        )}
       </div>
       <div className="grid grid-cols-4 gap-1.5">
         <button type="button" aria-pressed={raw.bust} onClick={onBust} className="h-12 rounded-[14px] text-[16px] font-extrabold" style={{ background: FLIP7.bust, color: FLIP7.bustText }}>

@@ -14,4 +14,8 @@ export const FLIP7 = {
   modifierNumeral: '#E8524A',
   bust: '#B91C1C',
   bustText: '#FFFFFF',
+  /** 12 Days of Flipmas only (spec §6): the Gift Card button, white text. */
+  giftCard: '#166534',
+  giftCardBorder: '#0F4A25',
+  giftCardText: '#FFFFFF',
 } as const;

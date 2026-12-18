@@ -12,7 +12,7 @@ import { confirmDraft, listRounds, reopenLastRound, saveDraft, updateRound } fro
 import type { Round } from '../domain/types';
 import { EntryPanel, type Panel } from '../games/flip7/EntryPanel';
 import { Flip7Row } from '../games/flip7/Flip7Row';
-import { blankRaw, flip7Entry, hasFlip7, isEntered, rawOf, type EntryMode, type Flip7Raw } from '../games/flip7/scoring';
+import { blankRaw, editionOf, flip7Entry, hasFlip7, isEntered, rawOf, type EntryMode, type Flip7Raw } from '../games/flip7/scoring';
 import { useCelebrate } from '../components/Celebration';
 import { useStandings } from '../hooks/useStandings';
 import { useFlip } from '../hooks/useFlip';
@@ -32,6 +32,7 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
   const outcome = outcomeFor(bundle);
   // Saved games may carry an old `entryMode` setting; it's ignored now (FR-8 AC-9).
   const mode: EntryMode = 'cards';
+  const flipmas = editionOf(match.settings) === 'flipmas';
   const ids = seats.map((s) => s.player.id);
   const confirmedCount = rounds.filter((r) => r.confirmed).length;
   const roundNumber = confirmedCount + 1;
@@ -194,6 +195,7 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
       onBust={bustNow}
       onNext={nextPlayer}
       onEnter={() => (allEntered ? void confirm() : nextPlayer())}
+      flipmas={flipmas}
     />
   );
   const toolbar = (
@@ -219,6 +221,7 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
       {editing && (
         <RoundEditor
           gameKey={match.gameKey}
+          flipmas={flipmas}
           seats={seats}
           round={editing}
           onClose={() => setEditing(null)}

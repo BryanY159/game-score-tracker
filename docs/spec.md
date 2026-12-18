@@ -51,6 +51,7 @@ Each profile has a name, an emoji, a color from the profile palette, and a hide-
 - AC-2: Flip 7 and Dutch Blitz targets default to 200 and 75, and can be edited per player.
 - AC-3: Flip 7 has no entry-mode choice (changed 2026-11-17, mockups `Flip7Cards` and `Flip7Keypad`). Play always uses the card selector, and any player's score can be typed instead from the keypad (FR-8 AC-7).
 - AC-4: Starting a game starts its timer.
+- AC-5: Flip 7 setup has an **Edition** choice: **Classic** or **12 Days of Flipmas** (added 2026-12-18). It defaults to the edition of the most recently started Flip 7 game (not cancelled), and to Classic the first time. The edition is saved with the game (`Match.settings.edition`); games saved without one load and play as Classic.
 
 ### FR-4 Player colors
 
@@ -108,6 +109,15 @@ Each profile has a name, an emoji, a color from the profile palette, and a hide-
 - AC-7: Each player's pill has an outlined round-score chip. Tapping the chip opens the custom keypad for that player (mockup `Flip7Keypad`): digits, **Bust**, **Flip 7!**, delete and **Next player**. Its **Back to cards** button returns to the card selector. Tapping the rest of a pill selects that player for the card selector. Confirm Round needs an entry for every player (NFR-2: one entry per player plus a confirm).
 - AC-8: Editing a past round opens the keypad by default (the score before the bonus, plus Bust and Flip 7!), whichever way the round was entered.
 - AC-9: Games and rounds saved before this change (entered in either the old Number or Cards mode) still load, show and edit normally.
+- AC-10: **12 Days of Flipmas: Gift Card +10.** In Flipmas games only, the card selector's modifier row adds a **Gift Card +10** button:
+  - It toggles like the other modifiers (one tap selects, a second tap unselects) and shows the same dark ring and ✓ when selected, with `aria-pressed` set.
+  - Scoring: a flat +10 added after ×2, like the other modifiers. It stacks with the regular +10, so a player can have both in one round. It doesn't count toward a Flip 7.
+  - It's saved as its own `giftCard` flag in the round entry, not folded into the modifiers, so it can be counted later.
+  - Layout: Classic keeps one row of six modifiers. Flipmas uses two rows (+2 +4 +6 +8, then +10, ×2 and the wider Gift Card), so all seven stay at least 44 pt wide at 375 px.
+  - Results and History detail show a small **Flipmas** tag on Flipmas games. Card colors are the same in both editions.
+- AC-11: **Other 12 Days of Flipmas rules need no app support.** Don't build these:
+  - **Gift Wrap:** the wrapped number card still counts toward points and toward a Flip 7, so it's entered as a normal number card.
+  - **Gift Exchange** (the special Zero) and **Gift Three:** these only change which cards a player ends up with, which the card selector already records.
 
 ### FR-9 Dutch Blitz (Rounds template)
 
@@ -150,7 +160,7 @@ Each profile has a name, an emoji, a color from the profile palette, and a hide-
   - Fewest rounds to 200 (Flip 7) counts only players whose target was 200, grouped by player count.
 - AC-3: A player's stats for a game appear only after they've played the minimum number of games of it (default 5, adjustable in Settings).
 - AC-4: Head-to-head records only count games where both players took part. Whoever placed higher wins the matchup, and a shared placement counts as a tie.
-- AC-5: Game-specific stats:
+- AC-5: Game-specific stats (Flip 7's two editions count together in every Flip 7 stat, since the scoring is otherwise the same):
   - Parcheesi: average pawns home; average triple doublets per game, and the most in one game (owner request, M10)
   - Ticket to Ride: ticket completion rate and longest-path wins
   - Flip 7: Flip 7 count, bust rate, and fewest rounds to 200. Per player, a Flip 7 rate and a bust rate, each as a % of rounds played, shown only for players who've reached the minimum number of games (AC-3)
@@ -213,7 +223,7 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
 - AC-2: Flip 7:
   - 0–9 toggle that number card, and Shift+1/2/3 toggle 10/11/12.
   - + then 2/4/6/8/0 toggles a modifier (+0 means +10). X toggles ×2.
-  - B is Bust and C is Clear.
+  - B is Bust and C is Clear. In 12 Days of Flipmas games, G toggles the Gift Card (listed in the ? overlay only in those games).
   - K opens the keypad, where digits type and F marks a Flip 7.
   - Enter goes to the next player, and on the last player it's Confirm round.
 - AC-3: Ticket to Ride:
@@ -251,9 +261,9 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
 | --- | --- | --- |
 | Player | name, emoji, color, hideFromStats, isGuest | has many MatchPlayers |
 | GameDefinition | key, name, template, minPlayers, maxPlayers, defaultTarget, pieceColors, tieBreakers | defined in code |
-| Match | gameKey, status (inProgress / finished / cancelled), startedAt, endedAt, pausedDurationMs, pausedAt, settings, notes (kept but unused since 2026-11-18), endedEarly, log | has many MatchPlayers and Rounds |
+| Match | gameKey, status (inProgress / finished / cancelled), startedAt, endedAt, pausedDurationMs, pausedAt, settings (Flip 7: `edition`, classic or flipmas; missing means classic), notes (kept but unused since 2026-11-18), endedEarly, log | has many MatchPlayers and Rounds |
 | MatchPlayer | matchId, playerId, seatOrder, color, target, finalScore, placement, marginPastTarget, isWinner, details (JSON) | belongs to Match and Player |
-| Round | matchId, number, dealerPlayerId (kept but unused since 2026-11-18), entries (per player: score, raw inputs, flags), confirmed | belongs to Match |
+| Round | matchId, number, dealerPlayerId (kept but unused since 2026-11-18), entries (per player: score, raw inputs (Flip 7 card entries may carry a `giftCard` flag), flags), confirmed | belongs to Match |
 | TurnLog | matchId, entries (player, action, routeLength, at) | Ticket to Ride only, deleted when the game is finalized |
 | Settings | statsMinGames, backupReminder, lastBackupAt | single record |
 | Backup (device only) | createdAt, reason, file (a full export) | automatic backups before a merge; not exported (schema v2) |
@@ -314,6 +324,7 @@ What goes in `details` depends on the game:
 | Number card numerals, with a dark `#1F2430` outline, 0 to 12 | `#E8197D`, `#A39384`, `#C5D928`, `#EE4560`, `#2BB5C9`, `#1FA34A`, `#8E44C2`, `#D27F72`, `#8CD15A`, `#F08A1C`, `#E3262B`, `#6A9BE0`, `#8C7E78` |
 | Modifier card | orange `#F5A623`, border `#D98A12`, coral `#E8524A` numerals with the same dark outline |
 | Bust button | `#B91C1C` with white text |
+| Gift Card button (12 Days of Flipmas only) | festive green `#166534`, border `#0F4A25`, white text |
 
 The cards keep these colors in dark mode, like real cards. The selected ring and ✓ badge use the Text color: `#1F2430` in light mode, as in the mockup, and light in dark mode so they stay visible on the dark panel.
 

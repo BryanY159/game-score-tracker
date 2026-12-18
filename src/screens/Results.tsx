@@ -1,3 +1,4 @@
+import { FlipmasTag } from '../games/flip7/FlipmasTag';
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
@@ -75,7 +76,10 @@ function ResultsView({ bundle }: { bundle: MatchBundle }) {
   return (
     <GameScreen>
       <header className="pt-safe flex flex-col items-center gap-0.5 px-5 pt-8 text-center">
-        <NoWrap className="text-[15px] text-text-2">{game.name} · Final results</NoWrap>
+        <div className="flex items-center gap-2">
+          <NoWrap className="text-[15px] text-text-2">{game.name} · Final results</NoWrap>
+          <FlipmasTag match={match} />
+        </div>
         <NoWrap as="h1" truncate className="m-0 max-w-full text-[30px] font-extrabold">
           {tied.length ? 'Tied for first' : headline(outcome)}
         </NoWrap>

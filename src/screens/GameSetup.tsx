@@ -23,7 +23,9 @@ import { Avatar, PlayerPill } from '../components/PlayerPill';
 import { Sheet } from '../components/Sheet';
 import { db } from '../db/schema';
 import { listPlayers } from '../db/repos/players';
-import { createMatch } from '../db/repos/matches';
+import { createMatch, lastFlip7Edition } from '../db/repos/matches';
+import { Segmented } from '../components/Segmented';
+import type { Flip7Edition } from '../games/flip7/scoring';
 import { assignColor, COLOR_HEX, COLOR_NAME, freeColors } from '../domain/colors';
 import type { GameDefinition, Player, PlayerColor } from '../domain/types';
 import { getGame, playerLimits } from '../games/registry';
@@ -57,6 +59,10 @@ function Setup({ game }: { game: GameDefinition }) {
   const [options, setOptions] = useState<string | null>(null);
   const [guestOpen, setGuestOpen] = useState(false);
   const [starting, setStarting] = useState(false);
+  // FR-3 AC-5: Flip 7's edition defaults to the one used last, Classic the first time.
+  const lastEdition = useLiveQuery(() => (game.key === 'flip7' ? lastFlip7Edition(db) : Promise.resolve(null)), [game.key]);
+  const [editionChoice, setEditionChoice] = useState<Flip7Edition | null>(null);
+  const edition: Flip7Edition = editionChoice ?? lastEdition ?? 'classic';
 
   const limits = playerLimits(game, override);
   const normal = playerLimits(game, false);
@@ -116,6 +122,7 @@ function Setup({ game }: { game: GameDefinition }) {
         color: p.color,
         target: p.target ?? game.defaultTarget,
       })),
+      game.key === 'flip7' ? { edition } : {},
     );
     navigate(`/play/${match.id}`, { replace: true });
   }
@@ -132,6 +139,20 @@ function Setup({ game }: { game: GameDefinition }) {
       <GameHeader title={`${game.name} setup`} sub={countHint} backTo="/new" />
 
       <main className="flex flex-1 flex-col gap-5 px-4 pb-6">
+        {game.key === 'flip7' && (
+          <section className="flex flex-col gap-2">
+            <h2 className="m-0 text-[17px] font-extrabold">Edition</h2>
+            <Segmented
+              label="Edition"
+              value={edition}
+              onChange={setEditionChoice}
+              options={[
+                { value: 'classic', label: 'Classic' },
+                { value: 'flipmas', label: '12 Days of Flipmas' },
+              ]}
+            />
+          </section>
+        )}
         <section className="flex flex-col gap-2">
           <div className="flex items-center justify-between">
             <h2 className="m-0 text-[17px] font-extrabold">Turn order</h2>

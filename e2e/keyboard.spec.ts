@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openApp } from './helpers/app';
-import { FLIP7_MID } from './fixtures/flip7';
+import { FLIP7_FLIPMAS, FLIP7_MID } from './fixtures/flip7';
 import { BLITZ_MID } from './fixtures/dutchBlitz';
 import { TTR_END, TTR_MID } from './fixtures/ticketToRide';
 
@@ -84,6 +84,7 @@ test('Flip 7 by keyboard: cards, Shift digits, a modifier, ×2, Enter confirms, 
   await page.keyboard.press('?');
   await expect(overlay(page)).toBeVisible();
   await expect(overlay(page).getByText('Flip 7!')).toBeVisible();
+  await expect(overlay(page).getByText('Gift Card +10 (toggle)')).toHaveCount(0); // Classic: no G
   await expect(overlay(page).getByText('Undo')).toBeVisible();
   // Game keys wait under the overlay.
   await page.keyboard.press('b');
@@ -204,4 +205,19 @@ test('Space presses a focused button instead of pausing, and focus rings show (A
   await page.keyboard.press(' ');
   await expect(page.getByText('Turn 24')).toBeVisible(); // claimed, not paused
   await expect(page.getByText('Paused', { exact: true })).toHaveCount(0);
+});
+
+test('Flipmas: G toggles the Gift Card, and the ? overlay lists it (FR-20 AC-2)', async ({ page }) => {
+  await openApp(page, `#/play/${FLIP7_FLIPMAS.matches[0]!.id}`, FLIP7_FLIPMAS);
+  await page.getByRole('button', { name: /^Alex, this round/ }).click();
+  const gift = page.getByRole('button', { name: 'Gift Card +10' });
+  await expect(sum(page)).toHaveText('(3+7+12) + 4 =26');
+  await page.keyboard.press('g');
+  await expect(gift).toHaveAttribute('aria-pressed', 'true');
+  await expect(sum(page)).toHaveText('(3+7+12) + 4 + Gift 10 =36');
+  await page.keyboard.press('g');
+  await expect(gift).toHaveAttribute('aria-pressed', 'false');
+  await expect(sum(page)).toHaveText('(3+7+12) + 4 =26');
+  await page.keyboard.press('?');
+  await expect(overlay(page).getByText('Gift Card +10 (toggle)')).toBeVisible();
 });

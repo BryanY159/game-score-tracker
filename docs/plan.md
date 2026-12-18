@@ -476,6 +476,10 @@ Also adds the Settings "Merge a file" button (moved from M4).
 - Ticket to Ride: the ticket list sits above the keypad in a fixed-height scrolling box (FR-7 AC-6).
 - Monopoly net worth is shown in dollars, e.g. $2,000 (FR-10 AC-3). Stored values are unchanged.
 
+## 6c. After 1.0.0
+
+- **Flip 7: 12 Days of Flipmas edition (2026-12-18).** An Edition choice in setup, defaulting to the last Flip 7 game's (spec FR-3 AC-5). The Gift Card +10 modifier appears in Flipmas games only, saved as its own `giftCard` flag, with G on the keyboard (FR-8 AC-10, FR-20 AC-2, §6). The other Flipmas rules need no app change (FR-8 AC-11). Both editions count together in Stats.
+
 ## 7. Traceability
 
 | Requirement | Milestone(s) |

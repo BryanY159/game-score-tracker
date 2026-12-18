@@ -1,3 +1,4 @@
+import { FlipmasTag } from '../games/flip7/FlipmasTag';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useNavigate, useParams } from 'react-router-dom';
 import { BottomToolbar } from '../components/BottomToolbar';
@@ -38,7 +39,7 @@ export function MatchDetail() {
 
   return (
     <GameScreen>
-      <GameHeader title={game.name} sub={date} backTo="/history" />
+      <GameHeader title={game.name} sub={date} backTo="/history" trailing={<FlipmasTag match={match} />} />
       <main className="flex flex-1 flex-col gap-4 px-4 pb-6">
         <DetailContent bundle={bundle} />
       </main>
@@ -120,6 +121,7 @@ export function MatchDetailPanel({ matchId }: { matchId: string }) {
             {date}
           </NoWrap>
         </div>
+        <FlipmasTag match={match} />
         <Button icon={<PencilIcon />} onClick={() => navigate(`/history/${match.id}/edit`)}>
           Edit scores
         </Button>

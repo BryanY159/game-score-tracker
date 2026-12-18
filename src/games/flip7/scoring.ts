@@ -5,10 +5,18 @@ export const NUMBER_CARDS = Array.from({ length: 13 }, (_, i) => i);
 export const MODIFIERS = [2, 4, 6, 8, 10] as const;
 export const FLIP7_BONUS = 15;
 export const FLIP7_UNIQUE = 7;
+/** 12 Days of Flipmas: the Gift Card modifier, a flat +10 (FR-8 AC-10). */
+export const GIFT_CARD = 10;
+
+/** FR-3 AC-5: which Flip 7 edition a game uses. Saved in Match.settings.edition; games without one are Classic. */
+export type Flip7Edition = 'classic' | 'flipmas';
+export function editionOf(settings: Record<string, unknown> | undefined): Flip7Edition {
+  return settings?.edition === 'flipmas' ? 'flipmas' : 'classic';
+}
 
 export type Flip7Raw =
   | { mode: 'number'; value: number | null; bust: boolean; flip7: boolean }
-  | { mode: 'cards'; cards: number[]; mods: number[]; x2: boolean; bust: boolean };
+  | { mode: 'cards'; cards: number[]; mods: number[]; x2: boolean; bust: boolean; /** Flipmas Gift Card +10, kept apart from mods so it can be counted. */ giftCard?: boolean };
 
 export type EntryMode = Flip7Raw['mode'];
 export type CardsRaw = Extract<Flip7Raw, { mode: 'cards' }>;
@@ -19,7 +27,7 @@ export function blankRaw(mode: EntryMode): Flip7Raw {
 
 /** Whether the player has entered anything this round. */
 export function isEntered(raw: Flip7Raw): boolean {
-  return raw.bust || (raw.mode === 'number' ? raw.value !== null : raw.cards.length > 0 || raw.mods.length > 0);
+  return raw.bust || (raw.mode === 'number' ? raw.value !== null : raw.cards.length > 0 || raw.mods.length > 0 || !!raw.giftCard);
 }
 
 /** 7 different number cards (FR-8 AC-2): detected automatically in Cards mode. */
@@ -38,7 +46,7 @@ export function flip7Score(raw: Flip7Raw): number {
   if (raw.bust) return 0;
   if (raw.mode === 'number') return (raw.value ?? 0) + (raw.flip7 ? FLIP7_BONUS : 0);
   const numbers = raw.cards.reduce((a, b) => a + b, 0) * (raw.x2 ? 2 : 1);
-  const mods = raw.mods.reduce((a, b) => a + b, 0);
+  const mods = raw.mods.reduce((a, b) => a + b, 0) + (raw.giftCard ? GIFT_CARD : 0);
   return numbers + mods + (hasFlip7(raw) ? FLIP7_BONUS : 0);
 }
 
@@ -54,6 +62,11 @@ export function toggleNumber(raw: CardsRaw, n: number): CardsRaw {
 }
 
 /** Tapping a modifier toggles it too. */
+/** Flipmas: the Gift Card toggles like any modifier, and stacks with the +10. */
+export function toggleGiftCard(raw: CardsRaw): CardsRaw {
+  return raw.bust ? raw : { ...raw, giftCard: !raw.giftCard };
+}
+
 export function toggleX2(raw: CardsRaw): CardsRaw {
   return raw.bust ? raw : { ...raw, x2: !raw.x2 };
 }
