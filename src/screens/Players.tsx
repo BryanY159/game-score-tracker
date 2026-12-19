@@ -7,7 +7,8 @@ import { Avatar } from '../components/PlayerPill';
 import { EMOJIS } from '../components/Pickers';
 import { EmptyState, ScreenHeader } from '../components/Screen';
 import { db } from '../db/schema';
-import { gamesPlayedByPlayer, listPlayers, suggestColor } from '../db/repos/players';
+import { gamesPlayedByPlayer, listPlayers, listPlayersFrequent, suggestColor } from '../db/repos/players';
+import { Segmented } from '../components/Segmented';
 import { COLOR_HEX } from '../domain/colors';
 import type { Player } from '../domain/types';
 import { loadStats } from '../db/repos/stats';
@@ -17,8 +18,28 @@ import { PlayerEdit } from './PlayerEdit';
 
 type Editing = { mode: 'new' } | { mode: 'edit'; player: Player } | null;
 
+type Order = 'frequent' | 'az';
+const ORDER_KEY = 'players.order';
+/** The Players tab's sort, remembered on this device only (FR-2 AC-5). */
+function readOrder(): Order {
+  try {
+    return localStorage.getItem(ORDER_KEY) === 'az' ? 'az' : 'frequent';
+  } catch {
+    return 'frequent';
+  }
+}
+
 export function Players() {
-  const players = useLiveQuery(() => listPlayers(db), []);
+  const [order, setOrderState] = useState<Order>(readOrder);
+  const setOrder = (o: Order) => {
+    setOrderState(o);
+    try {
+      localStorage.setItem(ORDER_KEY, o);
+    } catch {
+      // Private browsing or blocked storage: the choice just isn't remembered.
+    }
+  };
+  const players = useLiveQuery(() => (order === 'frequent' ? listPlayersFrequent(db) : listPlayers(db)), [order]);
   const games = useLiveQuery(() => gamesPlayedByPlayer(db), []);
   const stats = useLiveQuery(async () => {
     const { records, players: ps, minGames } = await loadStats(db);
@@ -36,6 +57,21 @@ export function Players() {
           </Button>
         }
       />
+      {players && players.length > 0 && (
+        <div className="px-4 pb-2">
+          <div className="max-w-[240px]">
+            <Segmented
+              label="Sort players"
+              value={order}
+              onChange={setOrder}
+              options={[
+                { value: 'frequent', label: 'Frequent' },
+                { value: 'az', label: 'A–Z' },
+              ]}
+            />
+          </div>
+        </div>
+      )}
       {players && players.length === 0 && (
         <EmptyState title="No players yet" body="Saved players keep their history and stats over time." />
       )}

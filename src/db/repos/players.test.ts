@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ScoreDb } from '../schema';
 import { newRecord } from '../record';
 import {
+  listPlayersFrequent,
   createPlayer,
   deletePlayer,
   gamesPlayedByPlayer,
@@ -90,5 +91,36 @@ describe('players repo (FR-2)', () => {
       });
     await db.matchPlayers.bulkAdd([seat(finished.id), seat(inProgress.id)]);
     expect((await gamesPlayedByPlayer(db)).get(p.id)).toBe(1);
+  });
+
+  it('Frequent order: guests and deleted players are left out, and only finished games count (FR-2 AC-5)', async () => {
+    const now = Date.UTC(2026, 11, 19);
+    const day = 86_400_000;
+    const reg = await createPlayer(db, { ...alex, name: 'Regular' });
+    const fresh = await createPlayer(db, { ...alex, name: 'Fresh' });
+    const gone = await createPlayer(db, { ...alex, name: 'Gone' });
+    await deletePlayer(db, gone.id);
+    const guest = newRecord({ name: 'Guest', emoji: '🙂', color: 'blue' as const, hideFromStats: true, isGuest: true });
+    await db.players.add(guest);
+    const game = (status: Match['status'], endedAt: number | null) =>
+      newRecord<Omit<Match, keyof import('../../domain/types').BaseRecord>>({
+        gameKey: 'parcheesi', status, startedAt: 0, endedAt, pausedDurationMs: 0, pausedAt: null,
+        settings: {}, notes: '', endedEarly: false, log: [],
+      });
+    const seat = (matchId: string, playerId: string) =>
+      newRecord<Omit<MatchPlayer, keyof import('../../domain/types').BaseRecord>>({
+        matchId, playerId, seatOrder: 0, color: 'red', target: null, finalScore: null,
+        placement: 1, marginPastTarget: null, isWinner: true, details: {},
+      });
+    const done = [game('finished', now - 30 * day), game('finished', now - 40 * day)];
+    const live = game('inProgress', null); // a game in progress doesn't count, even for Fresh
+    await db.matches.bulkAdd([...done, live]);
+    await db.matchPlayers.bulkAdd([
+      ...done.map((m) => seat(m.id, reg.id)),
+      ...done.map((m) => seat(m.id, gone.id)),
+      ...done.map((m) => seat(m.id, guest.id)),
+      seat(live.id, fresh.id),
+    ]);
+    expect((await listPlayersFrequent(db, now)).map((p) => p.name)).toEqual(['Regular', 'Fresh']);
   });
 });

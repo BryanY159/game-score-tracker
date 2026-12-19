@@ -31,6 +31,8 @@ const SCREENS: Screen[] = [
   { name: 'players-empty', hash: '#/players', ready: 'Players' },
   { name: 'players-4', hash: '#/players', ready: 'Players', seed: { players: FOUR } },
   { name: 'players-8', hash: '#/players', ready: 'Players', seed: { players: EIGHT } },
+  // FR-2 AC-5: the Frequent / A–Z switch, with game history so the order means something.
+  { name: 'players-frequent', hash: '#/players', ready: 'Players', seed: STATS_HISTORY },
   {
     name: 'player-new',
     hash: '#/players',
