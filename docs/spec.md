@@ -38,6 +38,11 @@ Each profile has a name, an emoji, a color from the profile palette, and a hide-
 - AC-2: A profile set to hide from stats is left out of leaderboards and comparisons, but its games stay in history.
 - AC-3: Guests can be added during game setup. They appear in that game's history and are never included in stats. Each guest is stored as a Player with `isGuest` and `hideFromStats` set, and is hidden from the Players screen and the setup list.
 - AC-4: The emoji picker offers the preset emoji plus any single emoji via **Other…** (added 2026-12-19). Other… opens a sheet with one text field, a hint ("Tap 🌐 or 😀 on your keyboard to pick an emoji", since a web app can't open the emoji keyboard itself) and a preview of the profile's pill. The value is trimmed and must be exactly one emoji: one user-perceived character (`Intl.Segmenter`) that matches `/^\p{RGI_Emoji}$/v`, with a Unicode-property fallback where that isn't supported. Skin tones, flags, keycaps and joined (ZWJ) emoji count as one. Plain text, more than one emoji or nothing shows "Enter a single emoji" and keeps **Use** disabled. Use saves it like a picked emoji; Cancel changes nothing. A profile whose emoji isn't a preset shows it as the selected tile, just before Other…. On the iPad, Enter uses the emoji and Esc cancels. Nothing about the data changes: it's still one emoji string.
+- AC-5: **Regular players first** (added 2026-12-19). The Players tab and the setup picker order saved players (guests and deleted players are left out, as before) by their finished games of any type, using each game's end time:
+  1. Anyone who finished a game in the last `RECENT_WINDOW_HOURS` (72 hours) goes first: most total games first, then whoever played most recently.
+  2. Everyone else with games, by a regular-player score: each finished game adds `0.5 ^ (days since it / HALF_LIFE_DAYS)`, with `HALF_LIFE_DAYS` = 180, so a game counts 1 when new and ½ after 180 days. Highest score first; ties go to more total games, then A–Z.
+  3. Players with no finished games last, A–Z.
+  The two constants live in `src/domain/playerOrder.ts`. The Players tab has a **Frequent / A–Z** switch that defaults to Frequent and remembers the last choice on that device. Nothing is stored: the order is worked out from finished games each time, in one pass.
 
 ### FR-3 Game setup
 
@@ -54,6 +59,7 @@ Each profile has a name, an emoji, a color from the profile palette, and a hide-
 - AC-4: Starting a game starts its timer.
 - AC-5: Flip 7 setup has an **Edition** choice: **Classic** or **12 Days of Flipmas** (added 2026-12-18). It defaults to the edition of the most recently started Flip 7 game (not cancelled), and to Classic the first time. The edition is saved with the game (`Match.settings.edition`); games saved without one load and play as Classic.
 - AC-6: Setup can be pre-filled from a finished game (via **Play again**, FR-12 AC-3). It uses the same players in the same turn order, with the same first player. Guests reuse their guest profiles, and players deleted since are skipped. It keeps the same player colors (or piece colors), the same per-player targets in Flip 7 and Dutch Blitz, and the same Flip 7 edition. Everything stays editable, and Start works right away. Nothing is created until Start: Back from a pre-filled setup goes Home and creates no game.
+- AC-7: The list of saved players to add is in the Frequent order (FR-2 AC-5). Players already added keep their turn order.
 
 ### FR-4 Player colors
 

@@ -22,7 +22,7 @@ import { Toggle } from '../components/Pickers';
 import { Avatar, PlayerPill } from '../components/PlayerPill';
 import { Sheet } from '../components/Sheet';
 import { db } from '../db/schema';
-import { listPlayers } from '../db/repos/players';
+import { listPlayersFrequent } from '../db/repos/players';
 import { createMatch, getMatchBundle, lastFlip7Edition, type MatchBundle } from '../db/repos/matches';
 import { Segmented } from '../components/Segmented';
 import { editionOf, type Flip7Edition } from '../games/flip7/scoring';
@@ -76,7 +76,8 @@ function lineupFrom(game: GameDefinition, b: MatchBundle): SetupPlayer[] {
 
 function Setup({ game, prefill }: { game: GameDefinition; prefill: MatchBundle | null }) {
   const navigate = useNavigate();
-  const saved = useLiveQuery(() => listPlayers(db), []);
+  // FR-3 AC-7: regular players first. Players already added keep their turn order.
+  const saved = useLiveQuery(() => listPlayersFrequent(db), []);
   const [lineup, setLineup] = useState<SetupPlayer[]>(() => (prefill ? lineupFrom(game, prefill) : []));
   const [override, setOverride] = useState(false);
   const [options, setOptions] = useState<string | null>(null);

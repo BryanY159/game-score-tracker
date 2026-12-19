@@ -1,3 +1,4 @@
+import { frequentOrder, type Play } from '../../domain/playerOrder';
 import type { ScoreDb } from '../schema';
 import { newRecord, softDelete, touch } from '../record';
 import { PALETTE } from '../../domain/colors';
@@ -74,4 +75,24 @@ export async function gamesPlayedByPlayer(db: ScoreDb): Promise<Map<string, numb
     counts.set(mp.playerId, (counts.get(mp.playerId) ?? 0) + 1);
   }
   return counts;
+}
+
+/** Every seat in a finished game, with the game's end time (FR-2 AC-5). */
+export async function finishedPlays(db: ScoreDb): Promise<Play[]> {
+  const ended = new Map(
+    (await db.matches.where('status').equals('finished').toArray())
+      .filter((m) => m.deletedAt === null)
+      .map((m) => [m.id, m.endedAt ?? m.updatedAt]),
+  );
+  const plays: Play[] = [];
+  for (const mp of await db.matchPlayers.toArray()) {
+    const endedAt = ended.get(mp.matchId);
+    if (mp.deletedAt === null && endedAt !== undefined) plays.push({ playerId: mp.playerId, endedAt });
+  }
+  return plays;
+}
+
+/** Saved players (no guests, no deleted), regular players first (FR-2 AC-5, FR-3 AC-7). */
+export async function listPlayersFrequent(db: ScoreDb, now: number = Date.now()): Promise<Player[]> {
+  return frequentOrder(await listPlayers(db), await finishedPlays(db), now);
 }

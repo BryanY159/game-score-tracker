@@ -111,3 +111,34 @@ test('Other… emoji: any single emoji, validated, saved and shown everywhere (F
   await page.goto('./#/stats');
   await expect(page.getByText('👍🏽').first()).toBeVisible();
 });
+
+test('Players tab: Frequent / A–Z switch, remembered after a reload; setup uses Frequent (FR-2 AC-5, FR-3 AC-7)', async ({ page }) => {
+  const { STATS_HISTORY } = await import('./fixtures/stats');
+  const { NOW } = await import('./fixtures/matches');
+  const { frequentOrder } = await import('../src/domain/playerOrder');
+  const ended = new Map(STATS_HISTORY.matches.filter((m) => m.status === 'finished').map((m) => [m.id, m.endedAt!]));
+  const plays = STATS_HISTORY.matchPlayers.filter((mp) => ended.has(mp.matchId)).map((mp) => ({ playerId: mp.playerId, endedAt: ended.get(mp.matchId)! }));
+  const saved = STATS_HISTORY.players.filter((p) => !p.isGuest && p.deletedAt === null);
+  const frequent = frequentOrder(saved, plays, NOW).map((p) => p.name);
+  const az = [...saved].map((p) => p.name).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+  expect(frequent).not.toEqual(az); // the fixture tells the two orders apart
+
+  await openApp(page, '#/players', STATS_HISTORY);
+  const names = () => page.getByRole('main').getByRole('listitem').locator('span.text-\\[17px\\]').allInnerTexts();
+  const sort = page.getByRole('radiogroup', { name: 'Sort players' });
+  await expect(sort.getByRole('radio', { name: 'Frequent' })).toHaveAttribute('aria-checked', 'true');
+  await expect.poll(names).toEqual(frequent);
+  await sort.getByRole('radio', { name: 'A–Z' }).click();
+  await expect.poll(names).toEqual(az);
+  await page.reload();
+  await expect(page.getByRole('radiogroup', { name: 'Sort players' }).getByRole('radio', { name: 'A–Z' })).toHaveAttribute('aria-checked', 'true');
+  await expect.poll(names).toEqual(az);
+
+  // Setup's picker always uses Frequent, whatever the Players tab shows.
+  await page.goto('./#/new/parcheesi');
+  const chips = page.locator('section', { has: page.getByRole('heading', { name: 'Add players' }) }).getByRole('button');
+  await expect.poll(async () => (await chips.allInnerTexts()).map((t) => t.trim().split('\n').pop()!.trim()).filter((t) => t !== 'Guest')).toEqual(frequent);
+  // Adding one keeps the rest in Frequent order.
+  await chips.filter({ hasText: frequent[2]! }).click();
+  await expect.poll(async () => (await chips.allInnerTexts()).map((t) => t.trim().split('\n').pop()!.trim()).filter((t) => t !== 'Guest')).toEqual(frequent.filter((_, i) => i !== 2));
+});
