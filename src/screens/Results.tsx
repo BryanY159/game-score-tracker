@@ -4,7 +4,8 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import { BottomToolbar } from '../components/BottomToolbar';
 import { GameScreen, PrimaryToolButton, ToolButton } from '../components/GameChrome';
-import { CheckIcon, PencilIcon } from '../components/Icons';
+import { CheckIcon, PencilIcon, PlayIcon } from '../components/Icons';
+import { key, useShortcuts } from '../hooks/useShortcuts';
 import { NoWrap } from '../components/NoWrap';
 import { Avatar } from '../components/PlayerPill';
 import { Podium, type PodiumEntry } from '../components/Podium';
@@ -35,6 +36,9 @@ function ResultsView({ bundle }: { bundle: MatchBundle }) {
   const [saving, setSaving] = useState(false);
   const outcome = outcomeFor(bundle);
   const [tieOpen, setTieOpen] = useState(true);
+  // FR-20: P is Play again on Results, once any tie is settled (like Finalize).
+  const ready = outcome.complete && outcome.tie.length === 0 && !saving;
+  useShortcuts('Results', [{ keys: 'P', label: 'Play again (finalizes this game first)', match: key('p'), enabled: ready, run: () => void playAgain() }]);
   if (!outcome.complete) return <Navigate to={`/play/${match.id}`} replace />;
   const tied = outcome.tie;
   const isRounds = requireGame(match.gameKey).template === 'rounds';
@@ -64,13 +68,23 @@ function ResultsView({ bundle }: { bundle: MatchBundle }) {
   const rest = outcome.rows.slice(podium.length);
 
   async function finalize() {
+    await save();
+    navigate('/', { replace: true });
+  }
+
+  /** FR-12 AC-3: finalize, then open setup pre-filled from this game. */
+  async function playAgain() {
+    await save();
+    navigate(`/new/${match.gameKey}?from=${match.id}`, { replace: true });
+  }
+
+  async function save() {
     setSaving(true);
     // FR-7 AC-8: Ticket to Ride's turn log is deleted with it; the breakdown stays in details.
     await finalizeMatch(db, match.id, outcome.results, endedAt, undefined, {
       endedEarly: outcome.endedEarly,
       deleteTurnLog: match.gameKey === 'ticketToRide',
     });
-    navigate('/', { replace: true });
   }
 
   return (
@@ -132,9 +146,14 @@ function ResultsView({ bundle }: { bundle: MatchBundle }) {
       <BottomToolbar>
         <ToolButton
           icon={<PencilIcon />}
-          label="Edit scores"
+          // "Edit" fits beside Play again and Finalize at 375 px (NFR-6); the full name stays for screen readers.
+          label="Edit"
+          aria-label="Edit scores"
           onClick={() => navigate(match.gameKey === 'ticketToRide' ? `/play/${match.id}/final` : `/play/${match.id}`)}
         />
+        <PrimaryToolButton icon={<PlayIcon />} className="!bg-surface !text-text" disabled={saving || tied.length > 0} onClick={playAgain}>
+          Play again
+        </PrimaryToolButton>
         <PrimaryToolButton icon={<CheckIcon />} disabled={saving || tied.length > 0} onClick={finalize}>
           Finalize
         </PrimaryToolButton>

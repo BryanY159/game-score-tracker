@@ -52,6 +52,7 @@ Each profile has a name, an emoji, a color from the profile palette, and a hide-
 - AC-3: Flip 7 has no entry-mode choice (changed 2026-11-17, mockups `Flip7Cards` and `Flip7Keypad`). Play always uses the card selector, and any player's score can be typed instead from the keypad (FR-8 AC-7).
 - AC-4: Starting a game starts its timer.
 - AC-5: Flip 7 setup has an **Edition** choice: **Classic** or **12 Days of Flipmas** (added 2026-12-18). It defaults to the edition of the most recently started Flip 7 game (not cancelled), and to Classic the first time. The edition is saved with the game (`Match.settings.edition`); games saved without one load and play as Classic.
+- AC-6: Setup can be pre-filled from a finished game (via **Play again**, FR-12 AC-3). It uses the same players in the same turn order, with the same first player. Guests reuse their guest profiles, and players deleted since are skipped. It keeps the same player colors (or piece colors), the same per-player targets in Flip 7 and Dutch Blitz, and the same Flip 7 edition. Everything stays editable, and Start works right away. Nothing is created until Start: Back from a pre-filled setup goes Home and creates no game.
 
 ### FR-4 Player colors
 
@@ -144,6 +145,7 @@ Each profile has a name, an emoji, a color from the profile palette, and a hide-
 
 - AC-1: The results screen shows an animated podium in player colors, final scores, and margins past target where they apply.
 - AC-2: Finalize saves the game to history and marks it finished. A finished game can still be edited from History. The edit changes it in place: changes are a draft until Save, the game stays finished, and its length doesn't change.
+- AC-3: Results has **Play again** beside Finalize (added 2026-12-19). It finalizes the game the same way, then opens that game's setup pre-filled from it (FR-3 AC-6). Like Finalize, it's unavailable until any tie is settled.
 
 ### FR-13 History
 
@@ -244,6 +246,7 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
   - Ticket to Ride: Enter on the turn screen opens final scoring once play is over. In end-of-game scoring, a digit opens Add ticket starting with that digit, and Enter opens it empty. Inside it, C, X and Enter add tickets as described in AC-3, and Enter with nothing typed or Esc closes it. Outside it, the left and right arrows move between players and Esc goes back to the game.
   - Dutch Blitz: Tab skips the − and + buttons, since + and − (or =) do their job. The first arrow press goes to the first field. Holding + or − repeats through the keyboard's own key repeat.
   - On the iPad, Tab may only move between text fields unless keyboard navigation is on in Settings. Nothing in FR-20 needs Tab to reach a button.
+- AC-8: Results: P is Play again, once any tie is settled.
 
 ## 4. Non-functional requirements
 
