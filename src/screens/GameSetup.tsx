@@ -12,7 +12,7 @@ import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, v
 import { CSS } from '@dnd-kit/utilities';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
-import { Navigate, useNavigate, useParams } from 'react-router-dom';
+import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { BottomToolbar } from '../components/BottomToolbar';
 import { Button } from '../components/Button';
 import { GameHeader } from '../components/GameChrome';
@@ -23,9 +23,9 @@ import { Avatar, PlayerPill } from '../components/PlayerPill';
 import { Sheet } from '../components/Sheet';
 import { db } from '../db/schema';
 import { listPlayers } from '../db/repos/players';
-import { createMatch, lastFlip7Edition } from '../db/repos/matches';
+import { createMatch, getMatchBundle, lastFlip7Edition, type MatchBundle } from '../db/repos/matches';
 import { Segmented } from '../components/Segmented';
-import type { Flip7Edition } from '../games/flip7/scoring';
+import { editionOf, type Flip7Edition } from '../games/flip7/scoring';
 import { assignColor, COLOR_HEX, COLOR_NAME, freeColors } from '../domain/colors';
 import type { GameDefinition, Player, PlayerColor } from '../domain/types';
 import { getGame, playerLimits } from '../games/registry';
@@ -46,22 +46,45 @@ const GUEST_EMOJI = '🙂';
 /** FR-3: pick players, turn order, first player, colors, then start. */
 export function GameSetup() {
   const { gameKey } = useParams();
+  const [params] = useSearchParams();
+  // FR-3 AC-6: Play again opens setup pre-filled from the game that just ended (?from=<matchId>).
+  const from = params.get('from');
+  const prefill = useLiveQuery(async () => (from ? ((await getMatchBundle(db, from)) ?? null) : null), [from]);
   const game = getGame(gameKey ?? '');
   if (!game || !game.available) return <Navigate to="/new" replace />;
-  return <Setup game={game} />;
+  if (from && prefill === undefined) return null;
+  return <Setup game={game} prefill={prefill && prefill.match.gameKey === game.key ? prefill : null} />;
 }
 
-function Setup({ game }: { game: GameDefinition }) {
+/**
+ * The finished game's lineup: same players (guests reuse their guest profiles), turn order,
+ * first player, colors and targets. Players deleted since are skipped.
+ */
+function lineupFrom(game: GameDefinition, b: MatchBundle): SetupPlayer[] {
+  return b.seats
+    .filter((s) => s.player.deletedAt === null)
+    .map((s) => ({
+      key: s.player.id,
+      playerId: s.player.id,
+      name: s.player.name,
+      emoji: s.player.emoji,
+      profileColor: s.player.color,
+      color: s.mp.color,
+      target: game.defaultTarget === null ? null : (s.mp.target ?? game.defaultTarget),
+    }));
+}
+
+function Setup({ game, prefill }: { game: GameDefinition; prefill: MatchBundle | null }) {
   const navigate = useNavigate();
   const saved = useLiveQuery(() => listPlayers(db), []);
-  const [lineup, setLineup] = useState<SetupPlayer[]>([]);
+  const [lineup, setLineup] = useState<SetupPlayer[]>(() => (prefill ? lineupFrom(game, prefill) : []));
   const [override, setOverride] = useState(false);
   const [options, setOptions] = useState<string | null>(null);
   const [guestOpen, setGuestOpen] = useState(false);
   const [starting, setStarting] = useState(false);
   // FR-3 AC-5: Flip 7's edition defaults to the one used last, Classic the first time.
   const lastEdition = useLiveQuery(() => (game.key === 'flip7' ? lastFlip7Edition(db) : Promise.resolve(null)), [game.key]);
-  const [editionChoice, setEditionChoice] = useState<Flip7Edition | null>(null);
+  const [editionChoice, setEditionChoice] = useState<Flip7Edition | null>(() => (prefill && game.key === 'flip7' ? editionOf(prefill.match.settings) : null));
   const edition: Flip7Edition = editionChoice ?? lastEdition ?? 'classic';
 
   const limits = playerLimits(game, override);
@@ -136,7 +159,7 @@ function Setup({ game }: { game: GameDefinition }) {
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-3xl flex-col">
-      <GameHeader title={`${game.name} setup`} sub={countHint} backTo="/new" />
+      <GameHeader title={`${game.name} setup`} sub={countHint} backTo={prefill ? '/' : '/new'} />
 
       <main className="flex flex-1 flex-col gap-5 px-4 pb-6">
         {game.key === 'flip7' && (
