@@ -86,7 +86,7 @@ export function PlayerEdit({
         )}
         <section className="flex flex-col gap-2">
           <h3 className="m-0 text-[15px] font-extrabold">Emoji</h3>
-          <EmojiPicker value={form.emoji} onChange={(emoji) => set({ emoji })} />
+          <EmojiPicker value={form.emoji} name={form.name} color={form.color} onChange={(emoji) => set({ emoji })} />
         </section>
         <section className="flex flex-col gap-2">
           <h3 className="m-0 text-[15px] font-extrabold">Color</h3>
