@@ -52,6 +52,18 @@ const SCREENS: Screen[] = [
     },
   },
   {
+    // FR-2 AC-4: the Other… sheet, with a skin-tone emoji entered.
+    name: 'player-other-emoji',
+    hash: '#/players',
+    ready: 'Players',
+    seed: { players: EIGHT },
+    act: async (page) => {
+      await page.getByRole('button', { name: /Morgan/ }).click();
+      await page.getByRole('button', { name: 'Other…' }).click();
+      await page.getByRole('dialog', { name: 'Other emoji' }).getByRole('textbox', { name: 'Emoji' }).fill('👍🏽');
+    },
+  },
+  {
     name: 'player-delete-confirm',
     hash: '#/players',
     ready: 'Players',

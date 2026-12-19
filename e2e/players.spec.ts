@@ -46,3 +46,68 @@ test('edit, hide from stats, then delete', async ({ page }) => {
   }, RILEY.id);
   expect(stored.deletedAt).not.toBeNull();
 });
+
+test('Other… emoji: any single emoji, validated, saved and shown everywhere (FR-2 AC-4)', async ({ page }) => {
+  const { STATS_HISTORY } = await import('./fixtures/stats');
+  const { FLIP7_MID } = await import('./fixtures/flip7');
+  const { ALEX } = await import('./fixtures/players');
+  const seed = {
+    players: STATS_HISTORY.players,
+    matches: [...STATS_HISTORY.matches, ...FLIP7_MID.matches],
+    matchPlayers: [...STATS_HISTORY.matchPlayers, ...FLIP7_MID.matchPlayers],
+    rounds: [...STATS_HISTORY.rounds, ...FLIP7_MID.rounds],
+  };
+  await openApp(page, '#/players', seed);
+  await page.getByRole('button', { name: /^Alex/ }).click();
+  const edit = page.getByRole('dialog', { name: 'Edit player' });
+  const other = page.getByRole('dialog', { name: 'Other emoji' });
+  const field = other.getByRole('textbox', { name: 'Emoji' });
+  const use = other.getByRole('button', { name: 'Use' });
+
+  // Cancel changes nothing.
+  await edit.getByRole('button', { name: 'Other…' }).click();
+  await expect(other.getByText('Tap 🌐 or 😀 on your keyboard to pick an emoji.')).toBeVisible();
+  await expect(use).toBeDisabled();
+  await field.fill('🐙');
+  await other.getByRole('button', { name: 'Cancel' }).click();
+  await expect(other).toHaveCount(0);
+  await expect(edit.getByRole('radio', { name: '🦊' })).toHaveAttribute('aria-checked', 'true');
+
+  // Invalid input keeps Use disabled.
+  await edit.getByRole('button', { name: 'Other…' }).click();
+  for (const bad of ['abc', '🦊🐢', '🦊 hi', '   ']) {
+    await field.fill(bad);
+    await expect(use).toBeDisabled();
+    await expect(other.getByRole('alert')).toHaveText('Enter a single emoji');
+  }
+  // A skin-tone emoji, with spaces trimmed; the preview pill shows it.
+  await field.fill('  👍🏽 ');
+  await expect(use).toBeEnabled();
+  await expect(other.getByLabel('Preview')).toContainText('👍🏽');
+  await field.press('Enter'); // Enter uses it, as on the iPad keyboard
+  await expect(other).toHaveCount(0);
+  // Shown as the selected tile, just before Other….
+  const custom = edit.getByRole('radio', { name: '👍🏽' });
+  await expect(custom).toHaveAttribute('aria-checked', 'true');
+  await edit.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('button', { name: /^Alex/ })).toContainText('👍🏽');
+
+  // Reopening shows it selected; Esc cancels the Other… sheet.
+  await page.getByRole('button', { name: /^Alex/ }).click();
+  await expect(edit.getByRole('radio', { name: '👍🏽' })).toHaveAttribute('aria-checked', 'true');
+  await edit.getByRole('button', { name: 'Other…' }).click();
+  await field.fill('🇺🇸');
+  await page.keyboard.press('Escape');
+  await expect(other).toHaveCount(0);
+  await expect(edit).toBeVisible();
+  await edit.getByRole('button', { name: 'Cancel' }).click();
+
+  // In a game pill, History and Stats.
+  await page.goto(`./#/play/${FLIP7_MID.matches[0]!.id}`);
+  await expect(page.getByRole('button', { name: /^Alex, this round/ })).toContainText('👍🏽');
+  const alexGame = STATS_HISTORY.matchPlayers.find((mp) => mp.playerId === ALEX.id)!.matchId;
+  await page.goto(`./#/history/${alexGame}`);
+  await expect(page.getByRole('list', { name: 'Players' }).getByRole('listitem').filter({ hasText: 'Alex' })).toContainText('👍🏽');
+  await page.goto('./#/stats');
+  await expect(page.getByText('👍🏽').first()).toBeVisible();
+});
