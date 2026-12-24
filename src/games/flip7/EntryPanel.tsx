@@ -7,6 +7,15 @@ import { digitOf, isEscape, isPlus, key, shiftDigitOf, useShortcuts, type Shortc
 type Cards = Extract<Flip7Raw, { mode: 'cards' }>;
 type Typed = Extract<Flip7Raw, { mode: 'number' }>;
 export type Panel = 'cards' | 'keypad';
+type CardOrder = 'asc' | 'desc';
+const CARD_ORDER_KEY = 'flip7.cardOrder';
+function readCardOrder(): CardOrder {
+  try {
+    return localStorage.getItem(CARD_ORDER_KEY) === 'desc' ? 'desc' : 'asc';
+  } catch {
+    return 'asc';
+  }
+}
 
 const blankCards: Cards = { mode: 'cards', cards: [], mods: [], x2: false, bust: false };
 const blankTyped: Typed = { mode: 'number', value: null, bust: false, flip7: false };
@@ -62,6 +71,16 @@ export function EntryPanel({
   const input = useRef<HTMLInputElement>(null);
   // "+" waits for 2/4/6/8/0 to pick a modifier (FR-20 AC-2).
   const [plus, setPlus] = useState(false);
+  // FR-8 AC-13: number cards 0→12 or 12→0, remembered on this device. Keys still map to card values.
+  const [order, setOrderState] = useState<CardOrder>(readCardOrder);
+  const setOrder = (o: CardOrder) => {
+    setOrderState(o);
+    try {
+      localStorage.setItem(CARD_ORDER_KEY, o);
+    } catch {
+      // Storage blocked: the choice just isn't remembered.
+    }
+  };
   const text = typed.value === null ? '' : String(typed.value);
   const setValue = (v: number | null) => onChange({ ...typed, value: v, bust: false });
   // Every card is a toggle: tap to select, tap again to unselect (FR-8 AC-2).
@@ -186,10 +205,23 @@ export function EntryPanel({
   return (
     <div className="flex flex-col gap-2 rounded-[24px] bg-surface p-3" role="group" aria-label={`${name}'s cards`}>
       {/* A long sum moves to its own line rather than cutting the heading short (NFR-6). */}
-      <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-        <NoWrap truncate className="max-w-full text-[15px] font-bold">
-          {name}'s cards
-        </NoWrap>
+      <div className="flex flex-wrap items-center justify-between gap-x-2">
+        <span className="flex min-w-0 max-w-full items-center gap-1">
+          <NoWrap truncate className="text-[15px] font-bold">
+            {name}'s cards
+          </NoWrap>
+          <button
+            type="button"
+            onClick={() => setOrder(order === 'asc' ? 'desc' : 'asc')}
+            aria-label={order === 'asc' ? 'Cards 0 to 12. Tap to show 12 to 0.' : 'Cards 12 to 0. Tap to show 0 to 12.'}
+            className="tabular -my-1.5 flex h-11 min-w-11 shrink-0 items-center justify-center"
+          >
+            {/* A 30 px chip inside a 44 pt target. */}
+            <span className="flex h-[30px] items-center rounded-full border-[1.5px] border-border bg-bg px-2.5 text-[13px] font-extrabold text-text">
+              <NoWrap>{order === 'asc' ? '0→12' : '12→0'}</NoWrap>
+            </span>
+          </button>
+        </span>
         <NoWrap className="ml-auto text-[14px] text-text-2" aria-label="Round sum">
           {plus && <b className="mr-1.5 text-text" aria-label="Modifier: press 2, 4, 6, 8 or 0">+…</b>}
           {note && raw.mode === 'cards' && !raw.cards.length && !raw.mods.length && !raw.giftCard && !raw.bust ? note : sumLine(raw)}
@@ -199,7 +231,7 @@ export function EntryPanel({
         </NoWrap>
       </div>
       <div className="grid grid-cols-5 gap-1.5">
-        {NUMBER_CARDS.map((n) => {
+        {(order === 'asc' ? NUMBER_CARDS : [...NUMBER_CARDS].reverse()).map((n) => {
           const on = cards.cards.includes(n);
           return (
             <button

@@ -221,3 +221,17 @@ test('Flipmas: G toggles the Gift Card, and the ? overlay lists it (FR-20 AC-2)'
   await page.keyboard.press('?');
   await expect(overlay(page).getByText('Gift Card +10 (toggle)')).toBeVisible();
 });
+
+test('card order 12→0: digit keys still toggle the card with that value (FR-20 AC-2)', async ({ page }) => {
+  await openApp(page, `#/play/${FLIP7_FLIPMAS.matches[0]!.id}`, FLIP7_FLIPMAS);
+  await page.getByRole('button', { name: /^Alex, this round/ }).click();
+  await page.getByRole('button', { name: 'Cards 0 to 12. Tap to show 12 to 0.' }).click();
+  await page.locator('body').click({ position: { x: 5, y: 5 } }); // leave the button, so keys go to the shortcuts
+  await page.keyboard.press('5');
+  await expect(page.getByRole('button', { name: 'Card 5', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Shift+Digit1'); // 10
+  await expect(page.getByRole('button', { name: 'Card 10', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('3'); // already selected in the fixture: unselects
+  await expect(page.getByRole('button', { name: 'Card 3', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  await expect(sum(page)).toHaveText('(7+12+5+10) + 4 =38');
+});

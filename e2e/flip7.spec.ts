@@ -282,3 +282,26 @@ test('a Classic game has no Flipmas tag', async ({ page }) => {
   await openApp(page, `#/play/${FLIP7_MID.matches[0]!.id}`, FLIP7_MID);
   await expect(page.getByLabel('12 Days of Flipmas edition')).toHaveCount(0);
 });
+
+test('card order: 0→12 or 12→0, remembered after a reload; selected cards stay selected (FR-8 AC-13)', async ({ page }) => {
+  await openApp(page, `#/play/${FLIP7_CARDS.matches[0]!.id}`, FLIP7_CARDS);
+  await page.getByRole('button', { name: /^Alex, this round/ }).click();
+  const group = page.getByRole('group', { name: "Alex's cards" });
+  const order = () => group.getByRole('button', { name: /^Card \d+$/ }).evaluateAll((bs) => bs.map((b) => b.getAttribute('aria-label')));
+  const toggle = group.getByRole('button', { name: /^Cards (0 to 12|12 to 0)\./ });
+  await expect(toggle).toHaveAccessibleName('Cards 0 to 12. Tap to show 12 to 0.');
+  expect((await order())[0]).toBe('Card 0');
+  await toggle.click();
+  await expect(toggle).toHaveAccessibleName('Cards 12 to 0. Tap to show 0 to 12.');
+  expect(await order()).toEqual(Array.from({ length: 13 }, (_, i) => `Card ${12 - i}`));
+  // Alex's 3, 7 and 12 are still selected, and the sum is unchanged.
+  for (const n of [3, 7, 12]) await expect(group.getByRole('button', { name: `Card ${n}`, exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByLabel('Round sum')).toHaveText('(3+7+12) + 4 =26');
+  // The modifiers and the other buttons stay where they were.
+  await expect(group.getByRole('button', { name: '+2', exact: true })).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: /^Alex, this round/ }).click();
+  expect((await order())[0]).toBe('Card 12');
+  await toggle.click();
+  expect((await order())[0]).toBe('Card 0');
+});

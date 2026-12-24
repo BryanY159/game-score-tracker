@@ -126,6 +126,7 @@ Each profile has a name, an emoji, a color from the profile palette, and a hide-
 - AC-11: **Other 12 Days of Flipmas rules need no app support.** Don't build these:
   - **Gift Wrap:** the wrapped number card still counts toward points and toward a Flip 7, so it's entered as a normal number card.
   - **Gift Exchange** (the special Zero) and **Gift Three:** these only change which cards a player ends up with, which the card selector already records.
+- AC-13: **Card order** (added 2026-12-24). A small button in the card selector's header switches the number cards between 0 → 12 (the default) and 12 → 0. Its accessible name gives the current order and what tapping does. Only the number cards move: modifiers, Gift Card, Bust and Clear stay put, and selected cards stay selected. The choice is remembered on the device. Keyboard shortcuts still map to each card's value (FR-20 AC-2), whatever the order.
 
 ### FR-9 Dutch Blitz (Rounds template)
 
