@@ -5,7 +5,7 @@ import { CASEY, EIGHT, FOUR, MORGAN } from './fixtures/players';
 import { NOW } from './fixtures/matches';
 import { MONOPOLY_EIGHT, MONOPOLY_MID, MONOPOLY_SHARED } from './fixtures/monopoly';
 import { BLITZ_DONE, BLITZ_EIGHT, BLITZ_HANDICAP, BLITZ_MID, BLITZ_TIE } from './fixtures/dutchBlitz';
-import { FLIP7_CARDS, FLIP7_FLIPMAS, FLIP7_FLIPMAS_DONE, FLIP7_DONE, FLIP7_EIGHT, FLIP7_MID, FLIP7_TIE } from './fixtures/flip7';
+import { FLIP7_CARDS, FLIP7_FLIPMAS, FLIP7_FLIPMAS_DONE, FLIP7_NEAR, FLIP7_NEAR_EIGHT, FLIP7_DONE, FLIP7_EIGHT, FLIP7_MID, FLIP7_TIE } from './fixtures/flip7';
 import { TTR_END, TTR_FINAL_ROUND, TTR_FIVE, TTR_MID, TTR_TIE } from './fixtures/ticketToRide';
 import { STATS_HISTORY } from './fixtures/stats';
 import { IPAD_FILE } from './fixtures/merge';
@@ -283,6 +283,20 @@ const SCREENS: Screen[] = [
       await page.getByRole('radio', { name: '12 Days of Flipmas' }).click();
     },
   },
+  {
+    // FR-8 AC-12: live "more to win" with 4 players, Jordan being entered.
+    name: 'flip7-more-to-win',
+    hash: `#/play/${FLIP7_NEAR.matches[0]!.id}`,
+    ready: 'Flip 7',
+    seed: FLIP7_NEAR,
+    act: async (page) => {
+      for (const n of [10, 11]) await page.getByRole('button', { name: `Card ${n}`, exact: true }).click();
+      await page.getByRole('button', { name: /^Jordan, this round/ }).click();
+      await page.getByRole('button', { name: 'Card 12', exact: true }).click();
+    },
+  },
+  // The same with 8 players (compact rows), one of them busted.
+  { name: 'flip7-more-to-win-eight', hash: `#/play/${FLIP7_NEAR_EIGHT.matches[0]!.id}`, ready: 'Flip 7', seed: FLIP7_NEAR_EIGHT },
   {
     name: 'flip7-round-edit',
     hash: `#/play/${FLIP7_MID.matches[0]!.id}`,

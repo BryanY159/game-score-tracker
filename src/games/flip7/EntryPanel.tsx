@@ -49,7 +49,10 @@ export function EntryPanel({
   note,
   onEnter,
   flipmas = false,
+  status = null,
 }: {
+  /** FR-8 AC-12: "Jordan · 26 so far · 11 more to beat Alex · 10 more ties". Information only. */
+  status?: string | null;
   /** 12 Days of Flipmas edition: adds the Gift Card +10 modifier (FR-8 AC-10). */
   flipmas?: boolean;
   /** Enter (FR-20 AC-2); defaults to onNext. Play makes it Confirm round once everyone is in. */
@@ -152,6 +155,11 @@ export function EntryPanel({
             <NoWrap>Back to cards</NoWrap>
           </button>
         </div>
+        {status && (
+          <p className="m-0 text-[14px] leading-snug font-bold text-text" role="status" aria-label="More to win">
+            {status}
+          </p>
+        )}
         <input
           ref={input}
           aria-label={`${name}'s round score`}
@@ -230,6 +238,11 @@ export function EntryPanel({
           )}
         </NoWrap>
       </div>
+      {status && (
+        <p className="m-0 text-[14px] leading-snug font-bold text-text" role="status" aria-label="More to win">
+          {status}
+        </p>
+      )}
       <div className="grid grid-cols-5 gap-1.5">
         {(order === 'asc' ? NUMBER_CARDS : [...NUMBER_CARDS].reverse()).map((n) => {
           const on = cards.cards.includes(n);

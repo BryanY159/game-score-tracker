@@ -24,7 +24,10 @@ export function Flip7Row({
   disabled,
   leader = false,
   crownPop = false,
+  status = null,
 }: {
+  /** FR-8 AC-12: "Needs 37 to win", "11 more to win", "Winning" or "Leading". */
+  status?: string | null;
   seat: Seat;
   raw: Flip7Raw;
   total: number;
@@ -42,7 +45,7 @@ export function Flip7Row({
 }) {
   const name = seat.player.name;
   const entry = raw.bust ? 'Bust' : isEntered(raw) ? `+${flip7Score(raw)}` : '–';
-  const sub = showTarget ? `to ${target}` : '';
+  const sub = [showTarget ? `to ${target}` : null, status].filter(Boolean).join(' · ');
   return (
     <div
       className={`flex w-full items-center gap-2 rounded-[24px] pr-3 pl-1.5 text-white ${compact ? 'h-12' : 'h-[52px]'}`}
@@ -74,7 +77,11 @@ export function Flip7Row({
             )}
             {hasFlip7(raw) && <NoWrap className="text-[12px] font-extrabold">Flip 7</NoWrap>}
           </span>
-          {sub && <NoWrap className="text-[12px]">{sub}</NoWrap>}
+          {sub && (
+            <NoWrap className="text-[12px]" aria-label={status ? `${name}: ${status}` : undefined}>
+              {sub}
+            </NoWrap>
+          )}
         </span>
       </button>
       <button

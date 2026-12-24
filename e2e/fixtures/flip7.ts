@@ -107,3 +107,22 @@ export const FLIP7_FLIPMAS_DONE = flip7Game(
   null,
   { settings: { edition: 'flipmas' } },
 );
+
+/** Everyone to 200, close to it after 4 rounds: Alex 180, Sam 170, Jordan 160, Riley 150 (FR-8 AC-12). */
+export const FLIP7_NEAR = flip7Game(
+  four.map((p) => ({ ...p, target: 200 })),
+  [
+    [45, 40, 40, 30],
+    [45, 45, 40, 40],
+    [45, 40, 40, 40],
+    [45, 45, 40, 40],
+  ],
+  null,
+);
+
+/** 8 players, Alex's cards taking him past 200 (screenshots of the pill lines). */
+export const FLIP7_NEAR_EIGHT = flip7Game(
+  eight.map((p) => ({ ...p, target: 200 })),
+  [eight.map((_, i) => 180 - i * 6)],
+  [{ mode: 'cards', cards: [10, 11], mods: [], x2: false, bust: false }, null, { mode: 'cards', cards: [12], mods: [], x2: false, bust: false }, { mode: 'number', value: null, bust: true, flip7: false }, null, null, null, null],
+);
