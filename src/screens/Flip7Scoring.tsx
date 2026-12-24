@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { BottomToolbar } from '../components/BottomToolbar';
 import { GameBody, GameHeader, GameScreen, PrimaryToolButton, TimerChip, ToolButton, TwoPaneGame } from '../components/GameChrome';
 import { useLandscape } from '../hooks/useLandscape';
+import { headerLine, pillLine, projectRound } from '../games/flip7/projection';
 import { PausedOverlay, PauseButton, useGameControls, useGameShortcuts } from '../components/GameControls';
 import { CancelIcon, RoundsIcon, UndoIcon } from '../components/Icons';
 import { NoWrap } from '../components/NoWrap';
@@ -104,6 +105,11 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
 
   useGameShortcuts(game.name, match, { back: controls.exitToHome, undo: { run: undo, enabled: blank && confirmedCount > 0 } });
 
+  // FR-8 AC-12: live "more to win", worked out on every change to anyone's entry.
+  const projection = over
+    ? null
+    : projectRound(seats.map((s, i) => ({ playerId: s.player.id, name: s.player.name, total: totals[s.player.id] ?? 0, target: targets[i]!, raw: raws[s.player.id]! })));
+
   const raw = raws[active]!;
   const activeName = seats.find((s) => s.player.id === active)!.player.name;
   const bustNow = () => {
@@ -173,6 +179,7 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
                 setPanel('keypad');
               }}
               compact={seats.length > 5}
+              status={pillLine(projection?.standings[s.player.id])}
               disabled={paused || over}
               onSelect={() => {
                 setActive(s.player.id);
@@ -196,6 +203,7 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
       onNext={nextPlayer}
       onEnter={() => (allEntered ? void confirm() : nextPlayer())}
       flipmas={flipmas}
+      status={projection ? headerLine(activeName, projection.standings[active], projection.leaderName) : null}
     />
   );
   const toolbar = (

@@ -282,3 +282,49 @@ test('a Classic game has no Flipmas tag', async ({ page }) => {
   await openApp(page, `#/play/${FLIP7_MID.matches[0]!.id}`, FLIP7_MID);
   await expect(page.getByLabel('12 Days of Flipmas edition')).toHaveCount(0);
 });
+
+test('live "more to win": appears past 200, counts down, switches leader, disappears (FR-8 AC-12)', async ({ page }) => {
+  const { FLIP7_NEAR } = await import('./fixtures/flip7');
+  const { ALEX, JORDAN, SAM } = await import('./fixtures/players');
+  await openApp(page, `#/play/${FLIP7_NEAR.matches[0]!.id}`, FLIP7_NEAR);
+  const pill = (id: string) => page.locator(`#flip7-row-${id}`);
+  const status = page.getByRole('status', { name: 'More to win' });
+  const card = (n: number) => page.getByRole('button', { name: `Card ${n}`, exact: true });
+  const pick = (name: string) => page.getByRole('button', { name: new RegExp(`^${name}, this round`) }).click();
+
+  // Nobody is projected over 200 yet: nothing shows.
+  await expect(pill(JORDAN.id)).not.toContainText('to win');
+  await expect(status).toHaveCount(0);
+
+  // Alex 180 + 10 + 11 = 201: the lines appear on the other pills and in the header.
+  await pick('Alex');
+  await card(10).click();
+  await card(11).click();
+  await expect(pill(ALEX.id)).toContainText('Leading');
+  await expect(pill(SAM.id)).toContainText('Needs 32 to win');
+  await expect(pill(JORDAN.id)).toContainText('Needs 42 to win');
+  await expect(status).toHaveText('Alex · leading');
+
+  // Jordan's cards count the number down.
+  await pick('Jordan');
+  await expect(status).toHaveText('Jordan · 0 so far · 42 more to beat Alex · 41 more ties');
+  await card(12).click();
+  await expect(pill(JORDAN.id)).toContainText('30 more to win');
+  await expect(status).toHaveText('Jordan · 12 so far · 30 more to beat Alex · 29 more ties');
+
+  // Unselect Alex's 10: Alex 191, nobody over 200, the lines disappear.
+  await pick('Alex');
+  await card(10).click();
+  await expect(pill(JORDAN.id)).not.toContainText('to win');
+  await expect(status).toHaveCount(0);
+  await card(10).click(); // back to 201
+
+  // Jordan passes Alex (160 + 12 + 11 + 10 + 9 = 202): the leader switches.
+  await pick('Jordan');
+  for (const n of [11, 10, 9]) await card(n).click();
+  await expect(pill(JORDAN.id)).toContainText('Leading');
+  await expect(pill(ALEX.id)).toContainText('2 more to win');
+  await expect(status).toHaveText('Jordan · leading');
+  // Information only: Confirm round still waits for everyone, nothing is blocked.
+  await expect(page.getByRole('button', { name: 'Confirm round' })).toBeDisabled();
+});
