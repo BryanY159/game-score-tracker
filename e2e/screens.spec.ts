@@ -220,6 +220,17 @@ const SCREENS: Screen[] = [
   { name: 'flip7-mid', hash: `#/play/${FLIP7_MID.matches[0]!.id}`, ready: 'Flip 7', seed: FLIP7_MID },
   { name: 'flip7-cards', hash: `#/play/${FLIP7_CARDS.matches[0]!.id}`, ready: 'Flip 7', seed: FLIP7_CARDS },
   {
+    // FR-8 AC-13: number cards 12→0.
+    name: 'flip7-cards-desc',
+    hash: `#/play/${FLIP7_CARDS.matches[0]!.id}`,
+    ready: 'Flip 7',
+    seed: FLIP7_CARDS,
+    act: async (page) => {
+      await page.getByRole('button', { name: /^Alex, this round/ }).click();
+      await page.getByRole('button', { name: 'Cards 0 to 12. Tap to show 12 to 0.' }).click();
+    },
+  },
+  {
     // Several modifiers selected: each shows the ring and ✓ (FR-8 AC-2).
     name: 'flip7-modifiers',
     hash: `#/play/${FLIP7_CARDS.matches[0]!.id}`,

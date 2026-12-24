@@ -133,6 +133,7 @@ Each profile has a name, an emoji, a color from the profile palette, and a hide-
   - **Pill line** (white, under the name, one line): the leader shows "Leading"; others show "Needs 37 to win" with nothing entered, "11 more to win" when partly entered, or "Winning" if already enough. A busted player shows nothing.
   - **Header** of the card selector and keypad, for the player being entered: "Jordan · 26 so far · 11 more to beat Alex", plus "· 10 more ties" when a tie is possible ("· tied now" at 0). The leader's header reads "Alex · leading".
   - **Example:** everyone to 200. Alex is at 200 and enters 12, so he's projected at 212 (+12) and leads. Jordan is at 180 with nothing entered: "Needs 33 to win" (32 ties). With 26 entered: "7 more to win" (6 ties). If Jordan's entries take him past Alex, Jordan leads and Alex shows his own number. With handicaps, Alex at 262 against 250 (+12) and Jordan at 190 against 200: Jordan needs 23, since at +12 his 212 is less than 262, so no tie is possible.
+- AC-13: **Card order** (added 2026-12-24). A small button in the card selector's header switches the number cards between 0 → 12 (the default) and 12 → 0. Its accessible name gives the current order and what tapping does. Only the number cards move: modifiers, Gift Card, Bust and Clear stay put, and selected cards stay selected. The choice is remembered on the device. Keyboard shortcuts still map to each card's value (FR-20 AC-2), whatever the order.
 
 ### FR-9 Dutch Blitz (Rounds template)
 
