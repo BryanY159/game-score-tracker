@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { headerLine, neededToBeat, pillLine, projectRound, type ProjectionRow } from './projection';
+import { neededToBeat, projectRound, type ProjectionRow } from './projection';
+import { shortStatus as pillLine, stripParts } from './badges';
+const headerLine = (_name: string, s: Parameters<typeof stripParts>[0], leader: string) => {
+  const p = stripParts(s, leader);
+  return p ? `${p.before}${p.name ?? ''}${p.after ?? ''}` : null;
+};
 import { blankRaw, type Flip7Raw } from './scoring';
 
 const typed = (value: number, flip7 = false): Flip7Raw => ({ mode: 'number', value, bust: false, flip7 });
@@ -18,13 +23,13 @@ describe('live "more to win" (FR-8 AC-12)', () => {
     expect(p.leaderId).toBe('Alex');
     expect(p.standings.Alex).toEqual({ kind: 'leader' });
     expect(p.standings.Jordan).toMatchObject({ win: 33, tie: 32, entered: false });
-    expect(pillLine(p.standings.Jordan)).toBe('Needs 33 to win');
+    expect(pillLine(p.standings.Jordan)).toBe('Needs 33');
     expect(pillLine(p.standings.Alex)).toBe('Leading');
 
     p = projectRound([row('Alex', 200, typed(12)), row('Jordan', 180, typed(26))])!;
     expect(p.standings.Jordan).toMatchObject({ win: 7, tie: 6, entered: true, soFar: 26 });
-    expect(pillLine(p.standings.Jordan)).toBe('7 more to win');
-    expect(headerLine('Jordan', p.standings.Jordan, p.leaderName)).toBe('Jordan · 26 so far · 7 more to beat Alex · 6 more ties');
+    expect(pillLine(p.standings.Jordan)).toBe('7 more');
+    expect(headerLine('Jordan', p.standings.Jordan, p.leaderName)).toBe('7 more to beat Alex · 6 more ties');
   });
 
   it('handicaps compare margins past each own target, then totals', () => {
@@ -32,7 +37,7 @@ describe('live "more to win" (FR-8 AC-12)', () => {
     const p = projectRound([row('Alex', 250, typed(12), 250), row('Jordan', 190, blankRaw('cards'), 200)])!;
     expect(p.leaderId).toBe('Alex');
     expect(p.standings.Jordan).toMatchObject({ win: 23, tie: null });
-    expect(headerLine('Jordan', p.standings.Jordan, p.leaderName)).toBe('Jordan · 0 so far · 23 more to beat Alex');
+    expect(headerLine('Jordan', p.standings.Jordan, p.leaderName)).toBe('23 more to beat Alex');
     // The other way round: a higher own target wins on equal margins, so matching the margin is enough.
     expect(neededToBeat({ total: 190, target: 250 }, { total: 212, target: 200 })).toEqual({ win: 72, tie: null });
     // Equal targets: matching ties, one more wins.
@@ -46,7 +51,7 @@ describe('live "more to win" (FR-8 AC-12)', () => {
     expect(p.leaderId).toBe('Jordan');
     expect(pillLine(p.standings.Jordan)).toBe('Leading');
     expect(p.standings.Alex).toMatchObject({ win: 9, tie: 8, entered: true });
-    expect(pillLine(p.standings.Alex)).toBe('9 more to win');
+    expect(pillLine(p.standings.Alex)).toBe('9 more');
   });
 
   it('a busted player shows nothing', () => {
@@ -58,7 +63,7 @@ describe('live "more to win" (FR-8 AC-12)', () => {
 
   it('"Winning" once already enough', () => {
     expect(pillLine({ kind: 'chasing', soFar: 40, entered: true, win: 0, tie: null })).toBe('Winning');
-    expect(headerLine('Jordan', { kind: 'chasing', soFar: 40, entered: true, win: 0, tie: null }, 'Alex')).toBe('Jordan · 40 so far · winning');
+    expect(headerLine('Jordan', { kind: 'chasing', soFar: 40, entered: true, win: 0, tie: null }, 'Alex')).toBe('Winning');
   });
 
   it('the Flip 7 bonus and modifiers count toward the amount', () => {
@@ -75,6 +80,6 @@ describe('live "more to win" (FR-8 AC-12)', () => {
   it('an exact tie right now reads "tied now"', () => {
     const p = projectRound([row('Alex', 200, typed(12)), row('Jordan', 200, typed(12))])!;
     expect(p.leaderId).toBe('Alex'); // seat order breaks the display tie
-    expect(headerLine('Jordan', p.standings.Jordan, p.leaderName)).toBe('Jordan · 12 so far · 1 more to beat Alex · tied now');
+    expect(headerLine('Jordan', p.standings.Jordan, p.leaderName)).toBe('1 more to beat Alex · tied now');
   });
 });

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { openApp } from './helpers/app';
+import { pill } from './helpers/flip7';
 import { FOUR, RILEY } from './fixtures/players';
 
 // Interaction flows for FR-2, run once (iPhone 390, light).
@@ -104,7 +105,7 @@ test('Other… emoji: any single emoji, validated, saved and shown everywhere (F
 
   // In a game pill, History and Stats.
   await page.goto(`./#/play/${FLIP7_MID.matches[0]!.id}`);
-  await expect(page.getByRole('button', { name: /^Alex, this round/ })).toContainText('👍🏽');
+  await expect(pill(page, 'Alex')).toContainText('👍🏽');
   const alexGame = STATS_HISTORY.matchPlayers.find((mp) => mp.playerId === ALEX.id)!.matchId;
   await page.goto(`./#/history/${alexGame}`);
   await expect(page.getByRole('list', { name: 'Players' }).getByRole('listitem').filter({ hasText: 'Alex' })).toContainText('👍🏽');

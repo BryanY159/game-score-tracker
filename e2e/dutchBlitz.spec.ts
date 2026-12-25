@@ -51,7 +51,7 @@ test('a full game with a handicap target, editing a past round (FR-9, FR-5 AC-4,
 
   // Edit round 1: Sam actually had 30 Dutch cards and blitzed (+30, not +16).
   await page.getByRole('button', { name: 'Rounds', exact: true }).click();
-  await page.getByRole('button', { name: 'Round 1' }).click();
+  await page.getByRole('button', { name: 'Round 1', exact: true }).click();
   const sheet = page.getByRole('dialog', { name: 'Edit round 1' });
   await sheet.getByRole('textbox', { name: 'Dutch cards for Sam' }).fill('30');
   await sheet.getByRole('textbox', { name: 'Blitz cards for Sam' }).fill('0');

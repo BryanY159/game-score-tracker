@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openApp } from './helpers/app';
+import { openKeypad } from './helpers/flip7';
 import { FLIP7_DONE, FLIP7_LEAD } from './fixtures/flip7';
 import { TTR_BEFORE_FINAL } from './fixtures/ticketToRide';
 import { MONOPOLY_MID } from './fixtures/monopoly';
@@ -22,15 +23,15 @@ for (const motion of ['no-preference', 'reduce'] as const) {
       else expect(await running(page)).toBe(0); // AC-3: nothing moves
     };
 
-    test('Flip 7, the lead change crown, count-up totals and sliding rows (AC-1, AC-2)', async ({ page }) => {
+    test('Flip 7, the lead change crown, count-up totals, rows stay in seat order (AC-1, AC-2, FR-8 AC-14)', async ({ page }) => {
       await openApp(page, `#/play/${FLIP7_LEAD.matches[0]!.id}`, FLIP7_LEAD);
-      const rows = page.locator('[data-flip-key]');
-      await expect(rows.first()).toContainText('Alex'); // Alex leads after round 1
-      await expect(page.getByRole('img', { name: 'Leader' })).toHaveCount(1);
+      const rows = page.locator('[id^="flip7-row-"]');
+      await expect(rows.first()).toContainText('Alex'); // seat order: Alex, then Sam
+      await expect(rows.first().getByRole('img', { name: 'Leader' })).toBeVisible(); // Alex leads after round 1: 1st with the crown
 
       // Alex busts; Sam's score is typed with Flip 7!
       await page.getByRole('group', { name: "Alex's cards" }).getByRole('button', { name: 'Bust' }).click();
-      await page.getByRole('button', { name: "Type Sam's round score" }).click();
+      await openKeypad(page, 'Sam');
       await digits(page, '35');
       await keypad(page).getByRole('button', { name: 'Flip 7!' }).click();
       await expect(celebration(page)).toHaveAttribute('data-celebration', 'flip7');
@@ -38,13 +39,15 @@ for (const motion of ['no-preference', 'reduce'] as const) {
       await expectMotion(page);
 
       await page.getByRole('button', { name: 'Confirm round' }).click();
-      // Sam 90 + 50 = 140 passes Alex's 100: new leader, crown, rows slide.
+      // Sam 90 + 50 = 140 passes Alex's 100: new leader and crown, but the rows don't move.
       await expect(celebration(page)).toHaveAttribute('data-celebration', 'leadChange');
       await expect(celebration(page)).toContainText('Sam takes the lead');
       await expectMotion(page);
       await expect(page.getByLabel('Sam total')).toHaveText('140');
-      await expect(rows.first()).toContainText('Sam');
-      await expect(rows.first().getByRole('img', { name: 'Leader' })).toBeVisible();
+      await expect(rows.first()).toContainText('Alex'); // still seat order
+      await expect(rows.nth(1).getByRole('img', { name: 'Leader' })).toBeVisible(); // Sam's badge: 1st with the crown
+      await expect(rows.nth(1).locator('[data-badge]')).toHaveText('1st');
+      await expect(rows.first().locator('[data-badge]')).toHaveText('2nd');
     });
 
     test('the Ticket to Ride final round (AC-2)', async ({ page }) => {

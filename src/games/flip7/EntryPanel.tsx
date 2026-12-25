@@ -49,10 +49,10 @@ export function EntryPanel({
   note,
   onEnter,
   flipmas = false,
-  status = null,
+  strip = null,
 }: {
-  /** FR-8 AC-12: "Jordan · 26 so far · 11 more to beat Alex · 10 more ties". Information only. */
-  status?: string | null;
+  /** FR-8 AC-12/14: "12 more to beat Kylie · 11 more ties", while anyone is projected over. Information only. */
+  strip?: { before: string; name?: string; after?: string } | null;
   /** 12 Days of Flipmas edition: adds the Gift Card +10 modifier (FR-8 AC-10). */
   flipmas?: boolean;
   /** Enter (FR-20 AC-2); defaults to onNext. Play makes it Confirm round once everyone is in. */
@@ -155,11 +155,7 @@ export function EntryPanel({
             <NoWrap>Back to cards</NoWrap>
           </button>
         </div>
-        {status && (
-          <p className="m-0 text-[14px] leading-snug font-bold text-text" role="status" aria-label="More to win">
-            {status}
-          </p>
-        )}
+        {strip && <Strip strip={strip} />}
         <input
           ref={input}
           aria-label={`${name}'s round score`}
@@ -238,11 +234,7 @@ export function EntryPanel({
           )}
         </NoWrap>
       </div>
-      {status && (
-        <p className="m-0 text-[14px] leading-snug font-bold text-text" role="status" aria-label="More to win">
-          {status}
-        </p>
-      )}
+      {strip && <Strip strip={strip} />}
       <div className="grid grid-cols-5 gap-1.5">
         {(order === 'asc' ? NUMBER_CARDS : [...NUMBER_CARDS].reverse()).map((n) => {
           const on = cards.cards.includes(n);
@@ -254,7 +246,7 @@ export function EntryPanel({
               aria-pressed={on}
               disabled={cards.bust || (full && !on)}
               onClick={() => tapCard(n)}
-              className="tabular relative h-[52px] rounded-[10px] border-[1.5px] text-[28px] font-black disabled:opacity-40"
+              className="tabular relative h-11 rounded-[10px] border-[1.5px] text-[26px] font-black disabled:opacity-40"
               style={{ background: FLIP7.numberCard, borderColor: FLIP7.numberCardBorder, color: FLIP7.numerals[n], boxShadow: on ? ring : undefined, ...outlined(1.5) }}
             >
               {n}
@@ -294,10 +286,10 @@ export function EntryPanel({
         )}
       </div>
       <div className="grid grid-cols-4 gap-1.5">
-        <button type="button" aria-pressed={raw.bust} onClick={onBust} className="h-12 rounded-[14px] text-[16px] font-extrabold" style={{ background: FLIP7.bust, color: FLIP7.bustText }}>
+        <button type="button" aria-pressed={raw.bust} onClick={onBust} className="h-11 rounded-[14px] text-[16px] font-extrabold" style={{ background: FLIP7.bust, color: FLIP7.bustText }}>
           <NoWrap>Bust</NoWrap>
         </button>
-        <button type="button" onClick={() => onChange(blankCards)} className="h-12 rounded-[14px] border-[1.5px] border-text bg-bg text-[16px] font-bold text-text">
+        <button type="button" onClick={() => onChange(blankCards)} className="h-11 rounded-[14px] border-[1.5px] border-text bg-bg text-[16px] font-bold text-text">
           <NoWrap>Clear</NoWrap>
         </button>
         <NextButton label={nextLabel} onClick={onNext} />
@@ -309,7 +301,7 @@ export function EntryPanel({
 
 function NextButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className="col-span-2 flex h-12 items-center justify-center gap-1.5 rounded-[14px] bg-btn text-[16px] font-extrabold text-btn-text">
+    <button type="button" onClick={onClick} className="col-span-2 flex h-11 items-center justify-center gap-1.5 rounded-[14px] bg-btn text-[16px] font-extrabold text-btn-text">
       <NoWrap>{label}</NoWrap>
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
         <path d="M9 6l6 6-6 6" />
@@ -326,5 +318,22 @@ function Check() {
         <path d="M5 12l5 5L19 7" />
       </svg>
     </span>
+  );
+}
+
+/** One line under the panel header (NFR-6): only the leader's name may truncate. */
+function Strip({ strip }: { strip: { before: string; name?: string; after?: string } }) {
+  const text = `${strip.before}${strip.name ?? ''}${strip.after ?? ''}`;
+  return (
+    <p className="m-0 flex min-w-0 items-baseline rounded-[10px] bg-bg px-2.5 py-1 text-[14px] font-bold text-text" role="status" aria-label={text}>
+      {/* Spaces at the edges of each piece would collapse between flex items: keep them. */}
+      <NoWrap>{strip.before.replace(/ $/, '\u00a0')}</NoWrap>
+      {strip.name && (
+        <NoWrap truncate className="min-w-0">
+          {strip.name}
+        </NoWrap>
+      )}
+      {strip.after && <NoWrap className="shrink-0">{strip.after.replace(/^ /, '\u00a0')}</NoWrap>}
+    </p>
   );
 }

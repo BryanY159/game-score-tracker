@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { BottomToolbar } from '../components/BottomToolbar';
-import { GameBody, GameHeader, GameScreen, PrimaryToolButton, TimerChip, ToolButton, TwoPaneGame } from '../components/GameChrome';
+import { GameHeader, PrimaryToolButton, TimerChip, ToolButton, TwoPaneGame } from '../components/GameChrome';
 import { useLandscape } from '../hooks/useLandscape';
-import { headerLine, pillLine, projectRound } from '../games/flip7/projection';
+import { projectRound } from '../games/flip7/projection';
+import { badgeFor, ranks, stripParts } from '../games/flip7/badges';
 import { PausedOverlay, PauseButton, useGameControls, useGameShortcuts } from '../components/GameControls';
 import { CancelIcon, RoundsIcon, UndoIcon } from '../components/Icons';
 import { NoWrap } from '../components/NoWrap';
@@ -12,11 +13,10 @@ import type { MatchBundle } from '../db/repos/matches';
 import { confirmDraft, listRounds, reopenLastRound, saveDraft, updateRound } from '../db/repos/rounds';
 import type { Round } from '../domain/types';
 import { EntryPanel, type Panel } from '../games/flip7/EntryPanel';
-import { Flip7Row } from '../games/flip7/Flip7Row';
+import { Flip7Row, Flip7Tile } from '../games/flip7/Flip7Row';
 import { blankRaw, editionOf, flip7Entry, hasFlip7, isEntered, rawOf, type EntryMode, type Flip7Raw } from '../games/flip7/scoring';
 import { useCelebrate } from '../components/Celebration';
 import { useStandings } from '../hooks/useStandings';
-import { useFlip } from '../hooks/useFlip';
 import { RoundEditor } from '../games/RoundEditor';
 import { RoundsSheet } from '../games/dutchBlitz/RoundsSheets';
 import { outcomeFor } from '../games/outcome';
@@ -59,7 +59,6 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
     seats.map((s, i) => ({ playerId: s.player.id, name: s.player.name, total: totals[s.player.id] ?? 0, target: targets[i]! })),
     confirmedCount,
   );
-  const listRef = useFlip<HTMLDivElement>(standing.order.join());
 
   function set(playerId: string, raw: Flip7Raw) {
     // A Flip 7 gets a mini celebration (FR-19 AC-2).
@@ -127,10 +126,13 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
         : { ...blankRaw('cards'), bust: raw.bust } as Flip7Raw;
 
   const land = useLandscape();
+  // FR-8 AC-14: half-width pills in two columns for 4 or more players on the phone.
+  const grid = !land && seats.length >= 4;
   const header = (
     <GameHeader
       title={game.name}
       sub={`Round ${over ? confirmedCount : roundNumber}`}
+      oneLine={!land}
       onBack={controls.exitToHome}
       trailing={
         <TimerChip match={match}>
@@ -151,44 +153,65 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
           Game over: a player reached their target. Edit a round or Undo to keep playing.
         </p>
       )}
-      <div className="flex justify-between px-2 text-[13px] text-text-2">
-        <NoWrap>Tap a round score to type it</NoWrap>
-        <NoWrap>Round · Total</NoWrap>
-      </div>
+      {land && (
+        <div className="flex justify-between px-2 text-[13px] text-text-2">
+          <NoWrap>Tap a round score to type it</NoWrap>
+          <NoWrap>Round · Total</NoWrap>
+        </div>
+      )}
     </>
   );
-  const rows = (
-    <div ref={listRef} className={`grid grid-cols-1 gap-2 ${land ? '' : 'md:grid-cols-2'}`}>
-      {standing.order.map((id) => {
-        const i = ids.indexOf(id);
-        const s = seats[i]!;
-        return (
-          <div key={s.mp.id} id={`flip7-row-${s.player.id}`} data-flip-key={s.player.id} className={land ? '' : 'scroll-mt-24 scroll-mb-[400px]'}>
-            <Flip7Row
-              leader={standing.leaders.includes(s.player.id)}
-              crownPop={standing.popFor === s.player.id}
-              seat={s}
-              raw={raws[s.player.id]!}
-              total={totals[s.player.id] ?? 0}
-              target={targets[i]!}
-              showTarget={handicap}
-              active={!over && s.player.id === active}
-              typing={!over && s.player.id === active && panel === 'keypad'}
-              onType={() => {
-                setActive(s.player.id);
-                setPanel('keypad');
-              }}
-              compact={seats.length > 5}
-              status={pillLine(projection?.standings[s.player.id])}
-              disabled={paused || over}
-              onSelect={() => {
-                setActive(s.player.id);
-                setPanel('cards');
-              }}
-            />
-          </div>
-        );
-      })}
+  // FR-8 AC-14: rows stay in seat order; standings show as badges (ranks once a round is
+  // confirmed, or the AC-12 status while anyone is projected over).
+  const placed = confirmedCount > 0 ? ranks(seats.map((s, i) => ({ playerId: s.player.id, total: totals[s.player.id] ?? 0, target: targets[i]! }))) : null;
+  const badge = (id: string) => (over ? null : badgeFor(id, placed?.[id] ?? null, projection));
+  const rows = grid ? (
+    <div className="grid grid-cols-2 gap-2" data-layout="grid">
+      {seats.map((s) => (
+        <div key={s.mp.id} id={`flip7-row-${s.player.id}`} className="min-w-0">
+          <Flip7Tile
+            seat={s}
+            raw={raws[s.player.id]!}
+            total={totals[s.player.id] ?? 0}
+            badge={badge(s.player.id)}
+            crownPop={standing.popFor === s.player.id}
+            active={!over && s.player.id === active}
+            disabled={paused || over}
+            onOpen={() => {
+              setActive(s.player.id);
+              setPanel('keypad');
+            }}
+          />
+        </div>
+      ))}
+    </div>
+  ) : (
+    <div className="grid grid-cols-1 gap-2">
+      {seats.map((s, i) => (
+        <div key={s.mp.id} id={`flip7-row-${s.player.id}`}>
+          <Flip7Row
+            badge={badge(s.player.id)}
+            crownPop={standing.popFor === s.player.id}
+            seat={s}
+            raw={raws[s.player.id]!}
+            total={totals[s.player.id] ?? 0}
+            target={targets[i]!}
+            showTarget={handicap}
+            active={!over && s.player.id === active}
+            typing={!over && s.player.id === active && panel === 'keypad'}
+            onType={() => {
+              setActive(s.player.id);
+              setPanel('keypad');
+            }}
+            compact={seats.length > 5}
+            disabled={paused || over}
+            onSelect={() => {
+              setActive(s.player.id);
+              setPanel('cards');
+            }}
+          />
+        </div>
+      ))}
     </div>
   );
   const entry = !over && !paused && (
@@ -203,7 +226,7 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
       onNext={nextPlayer}
       onEnter={() => (allEntered ? void confirm() : nextPlayer())}
       flipmas={flipmas}
-      status={projection ? headerLine(activeName, projection.standings[active], projection.leaderName) : null}
+      strip={projection ? stripParts(projection.standings[active], projection.leaderName) : null}
     />
   );
   const toolbar = (
@@ -261,15 +284,16 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
   }
 
   return (
-    <GameScreen>
+    <div className="mx-auto flex h-dvh w-full max-w-3xl flex-col overflow-hidden" data-layout="flip7">
       {header}
-      <GameBody className="gap-2 px-4 pt-1 pb-3">
+      <main className="relative flex min-h-0 flex-1 flex-col">
         <PausedOverlay match={match} />
-        {banners}
-        {rows}
-      </GameBody>
-
-      <div className="pb-safe sticky bottom-0 z-10 bg-bg">
+        <div data-testid="flip7-list" className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain px-4 pt-1 pb-3">
+          {banners}
+          {rows}
+        </div>
+      </main>
+      <div className="pb-safe shrink-0 bg-bg">
         {entry && (
           <div className="border-t border-border px-3 pt-2 pb-1">
             <div className="mx-auto max-w-lg">{entry}</div>
@@ -278,6 +302,6 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
         {toolbar}
       </div>
       {sheets}
-    </GameScreen>
+    </div>
   );
 }

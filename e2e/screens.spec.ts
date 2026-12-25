@@ -1,11 +1,12 @@
 import { test } from '@playwright/test';
 import { expectLayoutClean } from './helpers/noWrap';
 import { openApp } from './helpers/app';
+import { openKeypad, pickForCards } from './helpers/flip7';
 import { CASEY, EIGHT, FOUR, MORGAN } from './fixtures/players';
 import { NOW } from './fixtures/matches';
 import { MONOPOLY_EIGHT, MONOPOLY_MID, MONOPOLY_SHARED } from './fixtures/monopoly';
 import { BLITZ_DONE, BLITZ_EIGHT, BLITZ_HANDICAP, BLITZ_MID, BLITZ_TIE } from './fixtures/dutchBlitz';
-import { FLIP7_CARDS, FLIP7_FLIPMAS, FLIP7_FLIPMAS_DONE, FLIP7_NEAR, FLIP7_NEAR_EIGHT, FLIP7_DONE, FLIP7_EIGHT, FLIP7_MID, FLIP7_TIE } from './fixtures/flip7';
+import { FLIP7_CARDS, FLIP7_FLIPMAS, FLIP7_FLIPMAS_DONE, FLIP7_NEAR, FLIP7_NEAR_EIGHT, FLIP7_THREE, FLIP7_THREE_NEAR, FLIP7_DONE, FLIP7_EIGHT, FLIP7_MID, FLIP7_TIE } from './fixtures/flip7';
 import { TTR_END, TTR_FINAL_ROUND, TTR_FIVE, TTR_MID, TTR_TIE } from './fixtures/ticketToRide';
 import { STATS_HISTORY } from './fixtures/stats';
 import { IPAD_FILE } from './fixtures/merge';
@@ -226,7 +227,7 @@ const SCREENS: Screen[] = [
     ready: 'Flip 7',
     seed: FLIP7_CARDS,
     act: async (page) => {
-      await page.getByRole('button', { name: /^Alex, this round/ }).click();
+      await pickForCards(page, 'Alex');
       await page.getByRole('button', { name: 'Cards 0 to 12. Tap to show 12 to 0.' }).click();
     },
   },
@@ -237,18 +238,21 @@ const SCREENS: Screen[] = [
     ready: 'Flip 7',
     seed: FLIP7_CARDS,
     act: async (page) => {
-      await page.getByRole('button', { name: /^Alex, this round/ }).click();
+      await pickForCards(page, 'Alex');
       for (const m of ['+2', '+10', '×2']) await page.getByRole('button', { name: m, exact: true }).click();
     },
   },
   { name: 'flip7-eight', hash: `#/play/${FLIP7_EIGHT.matches[0]!.id}`, ready: 'Flip 7', seed: FLIP7_EIGHT },
+  // FR-8 AC-14: 3 players (one column, no scrolling), and with Alex past 200.
+  { name: 'flip7-three', hash: `#/play/${FLIP7_THREE.matches[0]!.id}`, ready: 'Flip 7', seed: FLIP7_THREE },
+  { name: 'flip7-three-near', hash: `#/play/${FLIP7_THREE_NEAR.matches[0]!.id}`, ready: 'Flip 7', seed: FLIP7_THREE_NEAR },
   {
     name: 'flip7-keypad',
     hash: `#/play/${FLIP7_MID.matches[0]!.id}`,
     ready: 'Flip 7',
     seed: FLIP7_MID,
     act: async (page) => {
-      await page.getByRole('button', { name: "Type Riley's round score" }).click();
+      await openKeypad(page, 'Riley');
     },
   },
   {
@@ -269,7 +273,7 @@ const SCREENS: Screen[] = [
     ready: 'Flip 7',
     seed: FLIP7_FLIPMAS,
     act: async (page) => {
-      await page.getByRole('button', { name: /^Alex, this round/ }).click();
+      await pickForCards(page, 'Alex');
       for (const m of ['+10', '×2', 'Gift Card +10']) await page.getByRole('button', { name: m, exact: true }).click();
     },
   },
@@ -291,7 +295,7 @@ const SCREENS: Screen[] = [
     seed: FLIP7_NEAR,
     act: async (page) => {
       for (const n of [10, 11]) await page.getByRole('button', { name: `Card ${n}`, exact: true }).click();
-      await page.getByRole('button', { name: /^Jordan, this round/ }).click();
+      await pickForCards(page, 'Jordan');
       await page.getByRole('button', { name: 'Card 12', exact: true }).click();
     },
   },
@@ -304,7 +308,7 @@ const SCREENS: Screen[] = [
     seed: FLIP7_MID,
     act: async (page) => {
       await page.getByRole('button', { name: 'Rounds', exact: true }).click();
-      await page.getByRole('button', { name: 'Round 2' }).click();
+      await page.getByRole('button', { name: 'Round 2', exact: true }).click();
       await page.getByRole('dialog', { name: 'Edit round 2' }).waitFor();
     },
   },
@@ -347,7 +351,7 @@ const SCREENS: Screen[] = [
     seed: BLITZ_MID,
     act: async (page) => {
       await page.getByRole('button', { name: 'Rounds', exact: true }).click();
-      await page.getByRole('button', { name: 'Round 2' }).click();
+      await page.getByRole('button', { name: 'Round 2', exact: true }).click();
       await page.getByRole('dialog', { name: 'Edit round 2' }).waitFor();
     },
   },

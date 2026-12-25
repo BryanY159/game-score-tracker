@@ -64,20 +64,3 @@ export function projectRound(rows: ProjectionRow[]): Projection | null {
   }
   return { leaderId: leader.playerId, leaderName: leader.name, standings };
 }
-
-/** The short line on a player's pill: "Needs 37 to win", "11 more to win", "Winning", "Leading". */
-export function pillLine(s: Standing | undefined): string | null {
-  if (!s || s.kind === 'bust') return null;
-  if (s.kind === 'leader') return 'Leading';
-  if (s.win === 0) return 'Winning';
-  return s.entered ? `${s.win} more to win` : `Needs ${s.win} to win`;
-}
-
-/** The full line in the card selector and keypad: "Jordan · 26 so far · 11 more to beat Alex · 10 more ties". */
-export function headerLine(name: string, s: Standing | undefined, leaderName: string): string | null {
-  if (!s || s.kind === 'bust') return null;
-  if (s.kind === 'leader') return `${name} · leading`;
-  const parts = [name, `${s.soFar} so far`, s.win === 0 ? 'winning' : `${s.win} more to beat ${leaderName}`];
-  if (s.win > 0 && s.tie !== null) parts.push(s.tie === 0 ? 'tied now' : `${s.tie} more ties`);
-  return parts.join(' · ');
-}
