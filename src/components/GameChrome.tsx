@@ -14,7 +14,10 @@ export function GameHeader({
   trailing,
   backTo = '/',
   onBack,
+  oneLine = false,
 }: {
+  /** One compact line: "Flip 7 · Round 9" beside back and the trailing item (FR-8 AC-14). */
+  oneLine?: boolean;
   title: string;
   sub?: ReactNode;
   trailing?: ReactNode;
@@ -24,17 +27,27 @@ export function GameHeader({
   const navigate = useNavigate();
   return (
     <header className="pt-safe">
-      <div className="flex items-center gap-3 px-5 pt-4 pb-3">
+      <div className={`flex items-center gap-3 ${oneLine ? 'px-4 py-1.5' : 'px-5 pt-4 pb-3'}`}>
         {backTo !== null && (
           <IconButton label="Back" onClick={() => (onBack ? onBack() : navigate(backTo))}>
             <BackIcon />
           </IconButton>
         )}
-        <div className="flex min-w-0 flex-1 flex-col">
-          <NoWrap as="h1" truncate className="m-0 text-[22px] leading-tight font-extrabold">
+        <div className={`flex min-w-0 flex-1 ${oneLine ? 'items-baseline gap-1.5' : 'flex-col'}`}>
+          <NoWrap as="h1" truncate={!oneLine} className={`m-0 leading-tight font-extrabold ${oneLine ? 'text-[19px]' : 'text-[22px]'}`}>
             {title}
           </NoWrap>
-          {sub !== undefined && (
+          {oneLine && sub !== undefined && (
+            <>
+              <span className="text-[16px] font-bold text-text-2" aria-hidden="true">
+                ·
+              </span>
+              <NoWrap truncate className="text-[16px] font-bold text-text-2">
+                {sub}
+              </NoWrap>
+            </>
+          )}
+          {!oneLine && sub !== undefined && (
             <NoWrap truncate className="text-[14px] text-text-2">
               {sub}
             </NoWrap>

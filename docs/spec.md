@@ -130,10 +130,18 @@ Each profile has a name, an emoji, a color from the profile palette, and a hide-
   - **When:** each player's projected total is their total before this round plus what's entered for them now (cards being toggled, modifiers, Gift Card, Flip 7 bonus, or a typed score). As soon as anyone is projected at or past their own target, it shows, and it updates on every change. It disappears when no one is projected past their target.
   - **Projected leader:** the FR-11 rule on projected totals: the largest margin past own target, then the higher total. Seat order breaks an exact tie for the display. The leader can switch mid-round.
   - **How much more:** with x more round points, a player's margin and total both rise by x. Let gap = leader's margin − player's margin. If the player's target is higher than the leader's, x = gap wins (equal margins, higher total). If it's lower, x = gap + 1. If it's equal, x = gap ties (which means "Play another round", FR-11 AC-4) and gap + 1 wins.
-  - **Pill line** (white, under the name, one line): the leader shows "Leading"; others show "Needs 37 to win" with nothing entered, "11 more to win" when partly entered, or "Winning" if already enough. A busted player shows nothing.
-  - **Header** of the card selector and keypad, for the player being entered: "Jordan · 26 so far · 11 more to beat Alex", plus "· 10 more ties" when a tie is possible ("· tied now" at 0). The leader's header reads "Alex · leading".
+  - **Pill badge** (changed 2026-12-25, AC-14): while anyone is projected past their target, each pill's rank badge is replaced by the short status: "Needs 45", "12 more", "Winning" (white on a dark translucent chip) or "Leading" (dark on white, with the crown). A busted player has no badge. When no one is projected past their target, the badges go back to ranks.
+  - **Panel strip** (changed 2026-12-25): a one-line strip under the card selector's and keypad's header, only while someone is projected past their target, for the player being entered: "12 more to beat Kylie · 11 more ties" (no ties part when no tie is possible, "· tied now" at 0), "Leading" or "Winning". Only the leader's name may truncate.
   - **Example:** everyone to 200. Alex is at 200 and enters 12, so he's projected at 212 (+12) and leads. Jordan is at 180 with nothing entered: "Needs 33 to win" (32 ties). With 26 entered: "7 more to win" (6 ties). If Jordan's entries take him past Alex, Jordan leads and Alex shows his own number. With handicaps, Alex at 262 against 250 (+12) and Jordan at 190 against 200: Jordan needs 23, since at +12 his 212 is less than 262, so no tie is possible.
 - AC-13: **Card order** (added 2026-12-24). A small button in the card selector's header switches the number cards between 0 → 12 (the default) and 12 → 0. Its accessible name gives the current order and what tapping does. Only the number cards move: modifiers, Gift Card, Bust and Clear stay put, and selected cards stay selected. The choice is remembered on the device. Keyboard shortcuts still map to each card's value (FR-20 AC-2), whatever the order.
+- AC-14: **Layout: seat order, two columns, no scrolling** (added 2026-12-25; replaces the M12 decision to sort Flip 7 rows by standings).
+  - **Seat order:** player rows always stay in seat order, the turn order from setup, and never re-sort during a game. Standings show as a **rank badge** on each pill (1st, 2nd, 3rd…, by the FR-11 order), with the crown on 1st. Ties share a rank (1st, 1st, 3rd). There are no badges before the first round is confirmed. Totals still count up, the crown still pops on a lead change and the badges update, but rows don't slide or move. Results and the Rounds sheet keep full standings.
+  - **2–3 players (iPhone):** one column of full-width rows. The list doesn't scroll or bounce when everyone fits.
+  - **4–8 players (iPhone):** a two-column grid of half-width pills, filled left to right then down, in seat order. Each pill is about 56 pt tall, in the player's color with white text: the emoji in a 32 pt circle; the name (truncated only if it doesn't fit) with the badge on the right; then the round chip ("+26", "Bust" or "–") and the total (21 pt, tabular). The player being entered gets the light ring, and their chip turns solid white. The whole pill is one button (the chip is under 44 pt), labelled like "Bryan, round 26, total 175, 12 more", and it opens that player's keypad.
+  - **Fit:** with 8 players, the one-line header ("Flip 7 · Round 9", back and timer), the grid, the card selector (44 pt number cards in 5 columns; modifiers in one row in Classic, two rows of 4 with the Gift Card spanning 2 in Flipmas; Bust, Clear and Next player in one row) and the toolbar fit a 390×844 screen with no scrolling. Everything stays at least 44 pt.
+  - **375×667:** if the players don't all fit, only the player list scrolls; the card panel and toolbar stay fixed.
+  - **Next player and tapping a pill:** move the entered player's row fully into view above the card panel wherever the list can scroll.
+  - **iPad landscape:** the two-pane layout stays, with full-width rows in seat order and the same badges.
 
 ### FR-9 Dutch Blitz (Rounds template)
 
@@ -158,7 +166,7 @@ Each profile has a name, an emoji, a color from the profile palette, and a hide-
 
 ### FR-12 Results and Finalize
 
-- AC-1: The results screen shows an animated podium in player colors, final scores, and margins past target where they apply.
+- AC-1: The results screen shows an animated podium in player colors, final scores, and margins past target where they apply. Results are always in standings order, even for Flip 7, whose play screen keeps seat order (FR-8 AC-14).
 - AC-2: Finalize saves the game to history and marks it finished. A finished game can still be edited from History. The edit changes it in place: changes are a draft until Save, the game stays finished, and its length doesn't change.
 - AC-3: Results has **Play again** beside Finalize (added 2026-12-19). It finalizes the game the same way, then opens that game's setup pre-filled from it (FR-3 AC-6). Like Finalize, it's unavailable until any tie is settled.
 
@@ -221,12 +229,12 @@ Each profile has a name, an emoji, a color from the profile palette, and a hide-
 
 ### FR-19 Feedback and motion
 
-- AC-1: Scores count up, and player pills slide when the rankings change.
+- AC-1: Scores count up, and player pills slide when the rankings change (Dutch Blitz). Flip 7 rows stay in seat order and its rank badges update instead (FR-8 AC-14).
 - AC-2: Mini celebrations play for a Flip 7, a lead change (the new leader briefly gets a crown), the Ticket to Ride final round, and a Monopoly bankruptcy or all four Parcheesi pawns home.
 - AC-3: All animation is turned off when iOS Reduce Motion is on: no CSS transitions or animations at all, and no JavaScript motion.
 - AC-4: How it works:
   - Totals count up over about half a second in Flip 7, Dutch Blitz and Ticket to Ride.
-  - In Flip 7 and Dutch Blitz, once a round is confirmed, the player rows are shown in standings order (margin past target, then total), so they slide when the ranking changes. Before the first round they're in seat order, and the order never changes while a round is being entered.
+  - In Dutch Blitz, once a round is confirmed, the player rows are shown in standings order (margin past target, then total), so they slide when the ranking changes. Before the first round they're in seat order, and the order never changes while a round is being entered. Flip 7 keeps seat order throughout (FR-8 AC-14).
   - The leader has a crown, which pops in when the lead changes.
   - A celebration is a short message with a burst (about 1.6 s), with a light vibration where the device supports it (spec C-3).
   - The podium's steps rise from 3rd to 1st, then the crown pops.
@@ -270,7 +278,7 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
 - **NFR-3 Layout:** iPhone is the primary target. iPad uses wider multi-column layouts. Tap targets are at least 44 pt. The iPad is used in landscape with a keyboard case: at 1180×820, scoring screens use two panes (players and scoreboard on the left, the entry panel on the right), and History and Stats show the list and the detail side by side. Portrait and iPhone layouts don't change.
 - **NFR-4 Theme:** supports light and dark modes and follows the device setting.
 - **NFR-5 Sync-ready data:** every record has a UUID `id`, `createdAt`, `updatedAt` and `deletedAt` (for soft deletes).
-- **NFR-6 No wrapped labels:** short UI text never wraps onto a second line at 375 px and 390 px widths. This covers buttons, tile and stat labels, chips, pill names and toolbar labels. If a label doesn't fit, fix it in this order: shorten the wording, change the layout (for example, list rows instead of tiles), or as a last resort truncate it to one line with an ellipsis.
+- **NFR-6 No wrapped labels:** short UI text never wraps onto a second line at 375 px and 390 px widths. This covers buttons, tile and stat labels, chips, pill names and toolbar labels. If a label doesn't fit, fix it in this order: shorten the wording, change the layout (for example, list rows instead of tiles), or as a last resort truncate it to one line with an ellipsis. Flip 7's pill badges and the panel strip count as short labels too, and must fit on one line at 375 px and 390 px. In the half-width pills only the name may truncate, and in the strip only the leader's name.
 - **NFR-7 Visual checks:** Playwright screenshot tests render every screen at iPhone (375×667, 390×844) and iPad (820×1180 portrait, 1180×820 landscape) sizes, in light and dark mode. They're reviewed for wrapping, overflow and clipping before each milestone is merged.
 
 ## 5. Data model

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openApp } from './helpers/app';
+import { pickForCards, pill } from './helpers/flip7';
 import { FLIP7_FLIPMAS, FLIP7_MID } from './fixtures/flip7';
 import { BLITZ_MID } from './fixtures/dutchBlitz';
 import { TTR_END, TTR_MID } from './fixtures/ticketToRide';
@@ -65,7 +66,7 @@ test('Flip 7 by keyboard: cards, Shift digits, a modifier, ×2, Enter confirms, 
   // B busts Sam and moves on to Jordan.
   await page.keyboard.press('b');
   await expect(page.getByRole('group', { name: "Jordan's score keypad" })).toBeVisible();
-  await expect(page.getByRole('button', { name: "Type Sam's round score" })).toHaveText('Bust');
+  await expect(pill(page, 'Sam')).toContainText('Bust');
 
   // While typing in the score field, letters don't fire (AC-5); Enter still does.
   await page.getByLabel("Jordan's round score", { exact: true }).focus();
@@ -88,7 +89,7 @@ test('Flip 7 by keyboard: cards, Shift digits, a modifier, ×2, Enter confirms, 
   await expect(overlay(page).getByText('Undo')).toBeVisible();
   // Game keys wait under the overlay.
   await page.keyboard.press('b');
-  await expect(page.getByRole('button', { name: "Type Riley's round score" })).not.toHaveText('Bust');
+  await expect(pill(page, 'Riley')).not.toContainText('Bust');
   await page.keyboard.press('Escape');
   await expect(overlay(page)).toHaveCount(0);
   // Esc on the game screen goes back Home and pauses.
@@ -209,7 +210,7 @@ test('Space presses a focused button instead of pausing, and focus rings show (A
 
 test('Flipmas: G toggles the Gift Card, and the ? overlay lists it (FR-20 AC-2)', async ({ page }) => {
   await openApp(page, `#/play/${FLIP7_FLIPMAS.matches[0]!.id}`, FLIP7_FLIPMAS);
-  await page.getByRole('button', { name: /^Alex, this round/ }).click();
+  await pickForCards(page, 'Alex');
   const gift = page.getByRole('button', { name: 'Gift Card +10' });
   await expect(sum(page)).toHaveText('(3+7+12) + 4 =26');
   await page.keyboard.press('g');
@@ -224,7 +225,7 @@ test('Flipmas: G toggles the Gift Card, and the ? overlay lists it (FR-20 AC-2)'
 
 test('card order 12→0: digit keys still toggle the card with that value (FR-20 AC-2)', async ({ page }) => {
   await openApp(page, `#/play/${FLIP7_FLIPMAS.matches[0]!.id}`, FLIP7_FLIPMAS);
-  await page.getByRole('button', { name: /^Alex, this round/ }).click();
+  await pickForCards(page, 'Alex');
   await page.getByRole('button', { name: 'Cards 0 to 12. Tap to show 12 to 0.' }).click();
   await page.locator('body').click({ position: { x: 5, y: 5 } }); // leave the button, so keys go to the shortcuts
   await page.keyboard.press('5');

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openApp } from './helpers/app';
+import { openKeypad, pickForCards, pill } from './helpers/flip7';
 import { NOW } from './fixtures/matches';
 import { FOUR } from './fixtures/players';
 import { FLIP7_CARDS, FLIP7_FLIPMAS_DONE, FLIP7_MID, FLIP7_TIE } from './fixtures/flip7';
@@ -10,7 +11,6 @@ const keypad = (page: Page) => page.getByRole('group', { name: /score keypad$/ }
 const digits = async (page: Page, v: string) => {
   for (const d of v) await keypad(page).getByRole('button', { name: d, exact: true }).click();
 };
-const chip = (page: Page, name: string) => page.getByRole('button', { name: `Type ${name}'s round score` });
 
 test('a full game: card selector, keypad from a score chip, bust, toggling a card, Flip 7 (FR-8)', async ({ page }) => {
   await openApp(page, '#/', { players: FOUR });
@@ -24,7 +24,7 @@ test('a full game: card selector, keypad from a score chip, bust, toggling a car
   // Round 1: the card selector is showing; Alex's score is typed from the chip (FR-8 AC-7).
   await expect(page.getByText('Round 1', { exact: true })).toBeVisible();
   await expect(page.getByRole('group', { name: "Alex's cards" })).toBeVisible();
-  await chip(page, 'Alex').click();
+  await openKeypad(page, 'Alex');
   await expect(keypad(page)).toBeVisible();
   await digits(page, '25');
   const confirm = page.getByRole('button', { name: 'Confirm round' });
@@ -40,7 +40,7 @@ test('a full game: card selector, keypad from a score chip, bust, toggling a car
   await page.getByRole('button', { name: 'Back to cards' }).click();
   for (const n of [0, 1, 2, 3, 4, 5, 6]) await page.getByRole('button', { name: `Card ${n}`, exact: true }).click();
   // 7 different numbers: a Flip 7, detected automatically: 21 + 15 (AC-2).
-  await expect(chip(page, 'Alex')).toHaveText('+36');
+  await expect(pill(page, 'Alex')).toContainText('+36');
   await page.getByRole('group', { name: "Alex's cards" }).getByRole('button', { name: 'Next player' }).click();
 
   await page.getByRole('button', { name: 'Card 5', exact: true }).click();
@@ -52,7 +52,7 @@ test('a full game: card selector, keypad from a score chip, bust, toggling a car
   await page.getByRole('button', { name: '×2' }).click();
   // ×2 doubles number cards only: (5 + 9) × 2 + 10.
   await expect(page.getByLabel('Round sum')).toHaveText('2×(9+5) + 10 =38');
-  await expect(chip(page, 'Sam')).toHaveText('+38');
+  await expect(pill(page, 'Sam')).toContainText('+38');
   await confirm.click();
 
   await expect(page.getByRole('heading', { name: 'Alex wins' })).toBeVisible();
@@ -72,7 +72,7 @@ test('a full game: card selector, keypad from a score chip, bust, toggling a car
 
 test('the keypad opens from a score chip, and Back to cards returns (FR-8 AC-7)', async ({ page }) => {
   await openApp(page, `#/play/${FLIP7_MID.matches[0]!.id}`, FLIP7_MID);
-  await chip(page, 'Riley').click();
+  await openKeypad(page, 'Riley');
   await expect(page.getByRole('group', { name: "Riley's score keypad" })).toBeVisible();
   await expect(page.getByLabel("Riley's round score", { exact: true })).toHaveValue('23');
   await page.getByRole('button', { name: 'Back to cards' }).click();
@@ -91,7 +91,7 @@ test('a bust on the card selector comes only from the Bust button', async ({ pag
   await expect(page.getByRole('button', { name: 'Card 8', exact: true })).toHaveAttribute('aria-pressed', 'false');
   await page.getByRole('button', { name: 'Card 8', exact: true }).click();
   await page.getByRole('group', { name: "Alex's cards" }).getByRole('button', { name: 'Bust', exact: true }).click(); // only the Bust button busts
-  await expect(chip(page, 'Alex')).toHaveText('Bust');
+  await expect(pill(page, 'Alex')).toContainText('Bust');
   await expect(page.getByRole('group', { name: "Sam's cards" })).toBeVisible(); // moved on
 });
 
@@ -115,11 +115,11 @@ test('games saved before the change still load and play (FR-8 AC-9)', async ({ p
   // Old games carry entryMode settings and number-mode or cards-mode rounds.
   await openApp(page, `#/play/${FLIP7_MID.matches[0]!.id}`, FLIP7_MID);
   await expect(total(page, 'Jordan')).toHaveText('127');
-  await expect(chip(page, 'Riley')).toHaveText('+23');
+  await expect(pill(page, 'Riley')).toContainText('+23');
   await page.getByRole('button', { name: 'Confirm round' }).click();
   await expect(page.getByText('Round 7', { exact: true })).toBeVisible();
   await openApp(page, `#/play/${FLIP7_CARDS.matches[0]!.id}`, FLIP7_CARDS);
-  await expect(chip(page, 'Alex')).toHaveText('+26'); // a cards-mode draft: 3+7+12+4
+  await expect(pill(page, 'Alex')).toContainText('+26'); // a cards-mode draft: 3+7+12+4
 });
 
 test('tie: play another round, everyone plays, running totals, Alex wins (FR-11 AC-4)', async ({ page }) => {
@@ -129,7 +129,7 @@ test('tie: play another round, everyone plays, running totals, Alex wins (FR-11 
   await tie.getByRole('button', { name: 'Play another round' }).click();
   await expect(page.getByText('Tie-break round: everyone plays one more round.')).toBeVisible();
   await expect(page.getByText('Round 3', { exact: true })).toBeVisible();
-  await chip(page, 'Alex').click();
+  await openKeypad(page, 'Alex');
   await digits(page, '20');
   await keypad(page).getByRole('button', { name: 'Next player' }).click();
   await keypad(page).getByRole('button', { name: 'Bust' }).click();
@@ -143,7 +143,7 @@ test('editing a past round opens the keypad (FR-5 AC-4, FR-8 AC-8)', async ({ pa
   await openApp(page, `#/play/${FLIP7_MID.matches[0]!.id}`, FLIP7_MID);
   await expect(total(page, 'Jordan')).toHaveText('127');
   await page.getByRole('button', { name: 'Rounds', exact: true }).click();
-  await page.getByRole('button', { name: 'Round 1' }).click();
+  await page.getByRole('button', { name: 'Round 1', exact: true }).click();
   const sheet = page.getByRole('dialog', { name: 'Edit round 1' });
   await sheet.getByRole('button', { name: /Jordan/ }).click();
   await expect(sheet.getByRole('group', { name: "Jordan's score keypad" })).toBeVisible();
@@ -155,7 +155,7 @@ test('editing a past round opens the keypad (FR-5 AC-4, FR-8 AC-8)', async ({ pa
 
 test('every card toggles: a second tap unselects, the score goes back, and selected cards show the ring and ✓ (FR-8 AC-2)', async ({ page }) => {
   await openApp(page, `#/play/${FLIP7_CARDS.matches[0]!.id}`, FLIP7_CARDS);
-  await page.getByRole('button', { name: /^Alex, this round/ }).click();
+  await pickForCards(page, 'Alex');
   const group = page.getByRole('group', { name: "Alex's cards" });
   const sumText = page.getByLabel('Round sum');
   await expect(sumText).toHaveText('(3+7+12) + 4 =26');
@@ -283,55 +283,57 @@ test('a Classic game has no Flipmas tag', async ({ page }) => {
   await expect(page.getByLabel('12 Days of Flipmas edition')).toHaveCount(0);
 });
 
-test('live "more to win": appears past 200, counts down, switches leader, disappears (FR-8 AC-12)', async ({ page }) => {
+test('live "more to win": badges switch to the status, the strip shows, the leader switches, it disappears (FR-8 AC-12, AC-14)', async ({ page }) => {
   const { FLIP7_NEAR } = await import('./fixtures/flip7');
   const { ALEX, JORDAN, SAM } = await import('./fixtures/players');
   await openApp(page, `#/play/${FLIP7_NEAR.matches[0]!.id}`, FLIP7_NEAR);
-  const pill = (id: string) => page.locator(`#flip7-row-${id}`);
-  const status = page.getByRole('status', { name: 'More to win' });
+  const badge = (id: string) => page.locator(`#flip7-row-${id} [data-badge]`);
+  const strip = page.getByRole('status').filter({ hasText: /more to beat|Leading|Winning/ });
   const card = (n: number) => page.getByRole('button', { name: `Card ${n}`, exact: true });
-  const pick = (name: string) => page.getByRole('button', { name: new RegExp(`^${name}, this round`) }).click();
+  const pick = (name: string) => pickForCards(page, name);
 
-  // Nobody is projected over 200 yet: nothing shows.
-  await expect(pill(JORDAN.id)).not.toContainText('to win');
-  await expect(status).toHaveCount(0);
+  // Nobody is projected over 200 yet: rank badges (Alex 180 leads), no strip.
+  await expect(badge(ALEX.id)).toHaveText('1st');
+  await expect(badge(JORDAN.id)).toHaveText('3rd');
+  await expect(strip).toHaveCount(0);
 
-  // Alex 180 + 10 + 11 = 201: the lines appear on the other pills and in the header.
+  // Alex 180 + 10 + 11 = 201: the badges turn into the status, and the strip appears.
   await pick('Alex');
   await card(10).click();
   await card(11).click();
-  await expect(pill(ALEX.id)).toContainText('Leading');
-  await expect(pill(SAM.id)).toContainText('Needs 32 to win');
-  await expect(pill(JORDAN.id)).toContainText('Needs 42 to win');
-  await expect(status).toHaveText('Alex · leading');
+  await expect(badge(ALEX.id)).toHaveText('Leading');
+  await expect(badge(ALEX.id)).toHaveAttribute('data-badge', 'status');
+  await expect(badge(SAM.id)).toHaveText('Needs 32');
+  await expect(badge(JORDAN.id)).toHaveText('Needs 42');
+  await expect(strip).toHaveText('Leading');
 
-  // Jordan's cards count the number down.
+  // Jordan's cards count the number down; the strip has the full sentence.
   await pick('Jordan');
-  await expect(status).toHaveText('Jordan · 0 so far · 42 more to beat Alex · 41 more ties');
+  await expect(strip).toHaveText('42 more to beat Alex · 41 more ties');
   await card(12).click();
-  await expect(pill(JORDAN.id)).toContainText('30 more to win');
-  await expect(status).toHaveText('Jordan · 12 so far · 30 more to beat Alex · 29 more ties');
+  await expect(badge(JORDAN.id)).toHaveText('30 more');
+  await expect(strip).toHaveText('30 more to beat Alex · 29 more ties');
 
-  // Unselect Alex's 10: Alex 191, nobody over 200, the lines disappear.
+  // Unselect Alex's 10: Alex 191, nobody over 200, back to rank badges and no strip.
   await pick('Alex');
   await card(10).click();
-  await expect(pill(JORDAN.id)).not.toContainText('to win');
-  await expect(status).toHaveCount(0);
+  await expect(badge(JORDAN.id)).toHaveAttribute('data-badge', 'rank');
+  await expect(strip).toHaveCount(0);
   await card(10).click(); // back to 201
 
   // Jordan passes Alex (160 + 12 + 11 + 10 + 9 = 202): the leader switches.
   await pick('Jordan');
   for (const n of [11, 10, 9]) await card(n).click();
-  await expect(pill(JORDAN.id)).toContainText('Leading');
-  await expect(pill(ALEX.id)).toContainText('2 more to win');
-  await expect(status).toHaveText('Jordan · leading');
+  await expect(badge(JORDAN.id)).toHaveText('Leading');
+  await expect(badge(ALEX.id)).toHaveText('2 more');
+  await expect(strip).toHaveText('Leading');
   // Information only: Confirm round still waits for everyone, nothing is blocked.
   await expect(page.getByRole('button', { name: 'Confirm round' })).toBeDisabled();
 });
 
 test('card order: 0→12 or 12→0, remembered after a reload; selected cards stay selected (FR-8 AC-13)', async ({ page }) => {
   await openApp(page, `#/play/${FLIP7_CARDS.matches[0]!.id}`, FLIP7_CARDS);
-  await page.getByRole('button', { name: /^Alex, this round/ }).click();
+  await pickForCards(page, 'Alex');
   const group = page.getByRole('group', { name: "Alex's cards" });
   const order = () => group.getByRole('button', { name: /^Card \d+$/ }).evaluateAll((bs) => bs.map((b) => b.getAttribute('aria-label')));
   const toggle = group.getByRole('button', { name: /^Cards (0 to 12|12 to 0)\./ });
@@ -346,7 +348,7 @@ test('card order: 0→12 or 12→0, remembered after a reload; selected cards st
   // The modifiers and the other buttons stay where they were.
   await expect(group.getByRole('button', { name: '+2', exact: true })).toBeVisible();
   await page.reload();
-  await page.getByRole('button', { name: /^Alex, this round/ }).click();
+  await pickForCards(page, 'Alex');
   expect((await order())[0]).toBe('Card 12');
   await toggle.click();
   expect((await order())[0]).toBe('Card 0');

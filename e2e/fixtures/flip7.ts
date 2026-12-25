@@ -126,3 +126,16 @@ export const FLIP7_NEAR_EIGHT = flip7Game(
   [eight.map((_, i) => 180 - i * 6)],
   [{ mode: 'cards', cards: [10, 11], mods: [], x2: false, bust: false }, null, { mode: 'cards', cards: [12], mods: [], x2: false, bust: false }, { mode: 'number', value: null, bust: true, flip7: false }, null, null, null, null],
 );
+
+/** 6 players, one round in (the two-column grid, FR-8 AC-14). */
+export const FLIP7_SIX = flip7Game(eight.slice(0, 6).map((p) => ({ ...p, target: 200 })), [[40, 35, 30, 45, 20, 25]], null);
+
+/** 3 players, one round in (one column, no scrolling). */
+export const FLIP7_THREE = flip7Game([four[0]!, four[1]!, four[2]!].map((p) => ({ ...p, target: 200 })), [[40, 35, 30]], null);
+
+/** 3 players, Alex about to pass 200. */
+export const FLIP7_THREE_NEAR = flip7Game(
+  [four[0]!, four[1]!, four[2]!].map((p) => ({ ...p, target: 200 })),
+  [[100, 90, 80], [80, 70, 75]],
+  [{ mode: 'cards', cards: [10, 11], mods: [], x2: false, bust: false }, null, null],
+);
