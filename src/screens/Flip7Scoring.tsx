@@ -14,7 +14,9 @@ import { confirmDraft, listRounds, reopenLastRound, saveDraft, updateRound } fro
 import type { Round } from '../domain/types';
 import { EntryPanel, type Panel } from '../games/flip7/EntryPanel';
 import { Flip7Row, Flip7Tile } from '../games/flip7/Flip7Row';
-import { blankRaw, editionOf, flip7Entry, hasFlip7, isEntered, rawOf, type EntryMode, type Flip7Raw } from '../games/flip7/scoring';
+import { blankRaw, flip7Entries, flip7Score, hasFlip7, isEntered, rawOf, roundScores, rulesOf, type EntryMode, type Flip7Raw } from '../games/flip7/scoring';
+import { Flip7ChoiceSheet } from '../games/flip7/Flip7ChoiceSheet';
+import { editionTag } from '../games/flip7/FlipmasTag';
 import { useCelebrate } from '../components/Celebration';
 import { useStandings } from '../hooks/useStandings';
 import { RoundEditor } from '../games/RoundEditor';
@@ -33,7 +35,10 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
   const outcome = outcomeFor(bundle);
   // Saved games may carry an old `entryMode` setting; it's ignored now (FR-8 AC-9).
   const mode: EntryMode = 'cards';
-  const flipmas = editionOf(match.settings) === 'flipmas';
+  // FR-8 AC-15: the edition's scoring, and Brutal Mode (With a Vengeance only).
+  const rules = rulesOf(match.settings);
+  const flipmas = rules.edition === 'flipmas';
+  const brutal = rules.edition === 'vengeance' && rules.brutal;
   const ids = seats.map((s) => s.player.id);
   const confirmedCount = rounds.filter((r) => r.confirmed).length;
   const roundNumber = confirmedCount + 1;
@@ -50,6 +55,9 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
   const [panel, setPanel] = useState<Panel>('cards');
   const [listOpen, setListOpen] = useState(false);
   const [editing, setEditing] = useState<Round | null>(null);
+  // FR-8 AC-16: whose Brutal Flip 7 choice is open.
+  const [choiceFor, setChoiceFor] = useState<string | null>(null);
+  const entriesOf = (r: Record<string, Flip7Raw>) => flip7Entries(ids.map((id) => ({ playerId: id, raw: r[id]! })), rules);
   const allEntered = ids.every((id) => isEntered(raws[id]!));
   const blank = ids.every((id) => !isEntered(raws[id]!));
   const over = outcome.complete;
@@ -60,15 +68,24 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
     confirmedCount,
   );
 
-  function set(playerId: string, raw: Flip7Raw) {
+  function set(playerId: string, input: Flip7Raw) {
+    let raw = input;
+    const newFlip7 = hasFlip7(raw) && !hasFlip7(raws[playerId]!);
     // A Flip 7 gets a mini celebration (FR-19 AC-2).
-    if (hasFlip7(raw) && !hasFlip7(raws[playerId]!)) celebrate('flip7', seats.find((s) => s.player.id === playerId)!.player.name);
+    // In Brutal Mode the "flipped 7!" sheet is the moment instead: its +15 may be given away.
+    if (newFlip7 && !brutal) celebrate('flip7', seats.find((s) => s.player.id === playerId)!.player.name);
+    // FR-8 AC-16: a Brutal Flip 7 asks what it does (it starts as +15); the choice clears when the Flip 7 goes.
+    if (!hasFlip7(raw) && raw.flip7Choice) raw = { ...raw, flip7Choice: undefined };
+    if (brutal && newFlip7 && !raw.flip7Choice) {
+      raw = { ...raw, flip7Choice: { type: 'bonus' } };
+      setChoiceFor(playerId);
+    }
     const next = { ...raws, [playerId]: raw };
     setRaws(next);
     void saveDraft(
       db,
       match.id,
-      ids.map((id) => flip7Entry(id, next[id]!)),
+      entriesOf(next),
       null, // no dealer in Flip 7 (removed 2026-11-18); old rounds keep theirs, unused
     );
   }
@@ -90,7 +107,7 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
   }, [outcome.complete, confirmedCount, match.id, navigate]);
 
   async function confirm() {
-    const entries = ids.map((id) => flip7Entry(id, raws[id]!));
+    const entries = entriesOf(raws);
     setRaws(rawsOf(undefined));
     setActive(ids[0]!);
     justConfirmed.current = true;
@@ -104,10 +121,12 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
 
   useGameShortcuts(game.name, match, { back: controls.exitToHome, undo: { run: undo, enabled: blank && confirmedCount > 0 } });
 
+  // This round's points per player, round-level (a Brutal −15 lands on its target).
+  const points = roundScores(ids.map((id) => ({ playerId: id, raw: raws[id]! })), rules);
   // FR-8 AC-12: live "more to win", worked out on every change to anyone's entry.
   const projection = over
     ? null
-    : projectRound(seats.map((s, i) => ({ playerId: s.player.id, name: s.player.name, total: totals[s.player.id] ?? 0, target: targets[i]!, raw: raws[s.player.id]! })));
+    : projectRound(seats.map((s, i) => ({ playerId: s.player.id, name: s.player.name, total: totals[s.player.id] ?? 0, target: targets[i]!, raw: raws[s.player.id]!, points: points[s.player.id] })));
 
   const raw = raws[active]!;
   const activeName = seats.find((s) => s.player.id === active)!.player.name;
@@ -133,6 +152,7 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
       title={game.name}
       sub={`Round ${over ? confirmedCount : roundNumber}`}
       oneLine={!land}
+      tag={editionTag(match)}
       onBack={controls.exitToHome}
       trailing={
         <TimerChip match={match}>
@@ -170,6 +190,7 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
       {seats.map((s) => (
         <div key={s.mp.id} id={`flip7-row-${s.player.id}`} className="min-w-0">
           <Flip7Tile
+            points={points[s.player.id]}
             seat={s}
             raw={raws[s.player.id]!}
             total={totals[s.player.id] ?? 0}
@@ -190,6 +211,7 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
       {seats.map((s, i) => (
         <div key={s.mp.id} id={`flip7-row-${s.player.id}`}>
           <Flip7Row
+            points={points[s.player.id]}
             badge={badge(s.player.id)}
             crownPop={standing.popFor === s.player.id}
             seat={s}
@@ -226,6 +248,15 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
       onNext={nextPlayer}
       onEnter={() => (allEntered ? void confirm() : nextPlayer())}
       flipmas={flipmas}
+      rules={rules}
+      flip7Choice={
+        brutal && hasFlip7(raw)
+          ? {
+              label: raw.flip7Choice?.type === 'penalty' ? `−15 to ${seats.find((s) => s.player.id === (raw.flip7Choice as { targetPlayerId: string }).targetPlayerId)?.player.name ?? '?'}` : '+15',
+              onOpen: () => setChoiceFor(active),
+            }
+          : null
+      }
       strip={projection ? stripParts(projection.standings[active], projection.leaderName) : null}
     />
   );
@@ -248,11 +279,28 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
   const sheets = (
     <>
       {controls.element}
+      {choiceFor && (
+        <Flip7ChoiceSheet
+          name={seats.find((s) => s.player.id === choiceFor)!.player.name}
+          withBonus={flip7Score({ ...raws[choiceFor]!, flip7Choice: { type: 'bonus' } }, rules)}
+          others={seats.filter((s) => s.player.id !== choiceFor).map((s) => ({ seat: s, total: totals[s.player.id] ?? 0 }))}
+          onBonus={() => {
+            set(choiceFor, { ...raws[choiceFor]!, flip7Choice: { type: 'bonus' } });
+            setChoiceFor(null);
+          }}
+          onPenalty={(targetPlayerId) => {
+            set(choiceFor, { ...raws[choiceFor]!, flip7Choice: { type: 'penalty', targetPlayerId } });
+            setChoiceFor(null);
+          }}
+          onClose={() => setChoiceFor(null)}
+        />
+      )}
       {listOpen && !editing && <RoundsSheet seats={seats} rounds={rounds} onClose={() => setListOpen(false)} onOpen={(r) => setEditing(r)} />}
       {editing && (
         <RoundEditor
           gameKey={match.gameKey}
           flipmas={flipmas}
+          rules={rules}
           seats={seats}
           round={editing}
           onClose={() => setEditing(null)}

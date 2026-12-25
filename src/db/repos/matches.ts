@@ -1,4 +1,4 @@
-import { editionOf, type Flip7Edition } from '../../games/flip7/scoring';
+import { rulesOf, type Flip7Edition, type Flip7Rules } from '../../games/flip7/scoring';
 import type { ScoreDb } from '../schema';
 import { newRecord, softDelete, touch } from '../record';
 import type { GameKey, Match, MatchEvent, MatchPlayer, Player, PlayerColor, Round, TurnLogEntry } from '../../domain/types';
@@ -270,7 +270,12 @@ export async function updateSeatDetails(db: ScoreDb, matchPlayerId: string, patc
 
 /** FR-3 AC-5: the edition of the most recently started Flip 7 game (not cancelled), or Classic. */
 export async function lastFlip7Edition(db: ScoreDb): Promise<Flip7Edition> {
+  return (await lastFlip7Rules(db)).edition;
+}
+
+/** FR-3 AC-5: the edition and Brutal Mode of the most recently started Flip 7 game, or Classic. */
+export async function lastFlip7Rules(db: ScoreDb): Promise<Flip7Rules> {
   const games = await db.matches.where('gameKey').equals('flip7').toArray();
   const last = games.filter((m) => m.deletedAt === null && m.status !== 'cancelled').sort((a, b) => b.startedAt - a.startedAt || b.updatedAt - a.updatedAt)[0];
-  return editionOf(last?.settings);
+  return rulesOf(last?.settings);
 }

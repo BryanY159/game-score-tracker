@@ -1,3 +1,6 @@
+import { rawOf, rulesOf } from '../games/flip7/scoring';
+import { sumLine } from '../games/flip7/EntryPanel';
+import { num } from '../domain/targets';
 import { FlipmasTag } from '../games/flip7/FlipmasTag';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -98,6 +101,7 @@ function DetailContent({ bundle }: { bundle: MatchBundle }) {
             <Tile label="Players" value={String(bundle.seats.length)} />
           )}
         </div>
+      <VengeanceRounds bundle={bundle} />
     </>
   );
 }
@@ -127,6 +131,40 @@ export function MatchDetailPanel({ matchId }: { matchId: string }) {
         </Button>
       </div>
       <DetailContent bundle={bundle} />
+    </section>
+  );
+}
+
+/**
+ * FR-13 AC-2, FR-8 AC-15: for With a Vengeance games, each round's breakdown per player:
+ * the number cards, ÷2, minus cards, the Zero and what a Flip 7 did.
+ */
+function VengeanceRounds({ bundle }: { bundle: MatchBundle }) {
+  const rules = rulesOf(bundle.match.settings);
+  if (bundle.match.gameKey !== 'flip7' || rules.edition !== 'vengeance') return null;
+  const name = (id: string) => bundle.seats.find((s) => s.player.id === id)?.player.name ?? '?';
+  const rounds = bundle.rounds.filter((r) => r.confirmed).sort((a, b) => a.number - b.number);
+  return (
+    <section className="flex flex-col gap-2" aria-label="Rounds">
+      <h2 className="m-0 text-[17px] font-extrabold">Rounds</h2>
+      {rounds.map((r) => (
+        <div key={r.id} className="flex flex-col gap-1 rounded-2xl bg-surface px-3.5 py-2.5">
+          <NoWrap className="text-[14px] font-extrabold">Round {r.number}</NoWrap>
+          {bundle.seats.map((s) => {
+            const e = r.entries.find((x) => x.playerId === s.player.id);
+            const raw = rawOf(e, 'cards');
+            const choice = raw.flip7Choice?.type === 'penalty' ? ` · gave −15 to ${name(raw.flip7Choice.targetPlayerId)}` : '';
+            return (
+              <p key={s.mp.id} className="m-0 flex items-baseline justify-between gap-2 text-[14px] leading-snug">
+                <span className="min-w-0">
+                  <b>{s.player.name}</b> <span className="text-text-2">{sumLine(raw, rules)}{choice}</span>
+                </span>
+                <span className="tabular shrink-0 font-extrabold">{num(e?.score ?? 0)}</span>
+              </p>
+            );
+          })}
+        </div>
+      ))}
     </section>
   );
 }

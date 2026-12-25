@@ -139,3 +139,29 @@ export const FLIP7_THREE_NEAR = flip7Game(
   [[100, 90, 80], [80, 70, 75]],
   [{ mode: 'cards', cards: [10, 11], mods: [], x2: false, bust: false }, null, null],
 );
+
+// With a Vengeance (FR-8 AC-15, AC-16).
+const three = [four[0]!, four[1]!, four[2]!].map((p) => ({ ...p, target: 200 }));
+/** Standard Vengeance, 3 players, round 2; Alex's hand: 13, Lucky 13, the Zero… with ÷2 and −4. */
+export const VENG_THREE = flip7Game(three, [[40, 30, 20]], [{ mode: 'cards', cards: [13, 5], mods: [], x2: false, bust: false, lucky13: true, divideBy2: true, minus: [4] }, null, null], {
+  settings: { edition: 'vengeance', brutal: false },
+});
+/** Brutal, 3 players: Sam has gone negative (−5). */
+export const VENG_BRUTAL_THREE = flip7Game(three, [[60, -10, 30], [50, 5, 40]], null, { settings: { edition: 'vengeance', brutal: true } });
+/** Brutal, 8 players, round 2, one negative total. */
+export const VENG_BRUTAL_EIGHT = flip7Game(
+  eight.map((p) => ({ ...p, target: 200 })),
+  [eight.map((_, i) => (i === 3 ? -12 : 30 + i * 4))],
+  [{ mode: 'cards', cards: [2, 9, 13], mods: [], x2: false, bust: false, minus: [6] }, null, null, null, null, null, null, null],
+  { settings: { edition: 'vengeance', brutal: true } },
+);
+/** A finished Brutal game: Alex reaches 210. */
+export const VENG_BRUTAL_DONE = flip7Game(
+  three,
+  [
+    [100, 40, -5],
+    [110, 30, 20],
+  ],
+  null,
+  { settings: { edition: 'vengeance', brutal: true } },
+);

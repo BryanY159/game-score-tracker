@@ -83,3 +83,16 @@ describe('live "more to win" (FR-8 AC-12)', () => {
     expect(headerLine('Jordan', p.standings.Jordan, p.leaderName)).toBe('1 more to beat Alex · tied now');
   });
 });
+
+describe('"more to win" with negative scores (Vengeance Brutal, FR-8 AC-15)', () => {
+  it('measures against the leader with negative totals and negative round points', () => {
+    // Alex 190 + 12 = 202 leads; Sam is at −20 and this round is at −6 so far.
+    const p = projectRound([
+      { ...row('Alex', 190), points: 12 },
+      { ...row('Sam', -20, typed(1)), points: -6 },
+    ])!;
+    expect(p.leaderId).toBe('Alex');
+    // Sam: −26 against 202 → gap (2) − (−226) = 228 ties, 229 wins.
+    expect(p.standings.Sam).toMatchObject({ soFar: -6, win: 229, tie: 228 });
+  });
+});

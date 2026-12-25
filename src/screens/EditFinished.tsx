@@ -14,7 +14,7 @@ import { TieScreen } from '../components/TieScreen';
 import { COLOR_HEX } from '../domain/colors';
 import { RoundsList } from '../games/dutchBlitz/RoundsSheets';
 import { RoundEditor } from '../games/RoundEditor';
-import { editionOf } from '../games/flip7/scoring';
+import { editionOf, rulesOf } from '../games/flip7/scoring';
 import { ParcheesiBoard } from '../games/parcheesi/ParcheesiBoard';
 import { parcheesiState } from '../games/parcheesi/scoring';
 import { MonopolyBoard } from '../games/monopoly/MonopolyBoard';
@@ -91,6 +91,7 @@ function RoundsEdit({ bundle }: { bundle: MatchBundle }) {
         <RoundEditor
           gameKey={match.gameKey}
           flipmas={match.gameKey === 'flip7' && editionOf(match.settings) === 'flipmas'}
+          rules={match.gameKey === 'flip7' ? rulesOf(match.settings) : undefined}
           seats={seats}
           round={editing}
           onClose={() => setEditing(null)}

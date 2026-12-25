@@ -2,7 +2,7 @@ import type { MatchBundle, Seat, SeatResult } from '../db/repos/matches';
 import type { MatchEvent } from '../domain/types';
 import { completedAt, parcheesiResults, parcheesiState } from './parcheesi/scoring';
 import { formatMoney, monopolyResults, monopolyState } from './monopoly/scoring';
-import { signed } from '../domain/targets';
+import { num, signed } from '../domain/targets';
 import { roundsResult } from './rounds';
 import { flip7Details } from './flip7/stats';
 import { rankTtr, ttrState, ticketsCompleted, type TieDecision as TtrTie, type TtrFinal } from './ticketToRide/scoring';
@@ -82,7 +82,7 @@ export function outcomeFor(b: MatchBundle, log: MatchEvent[] = b.match.log, roun
       seat: seatOf(r.playerId),
       place: r.place,
       isWinner: r.isWinner,
-      value: String(r.total),
+      value: num(r.total),
       detail: `${signed(r.margin)} · to ${r.target}`,
     }));
     const winners = res.ranking.rows.filter((r) => r.isWinner);
@@ -93,7 +93,7 @@ export function outcomeFor(b: MatchBundle, log: MatchEvent[] = b.match.log, roun
       complete: res.over,
       endedAt: res.over && last ? last.updatedAt : null,
       endedEarly: false,
-      subtitle: lead ? `${signed(lead.margin)} past target · ${lead.total} points` : '',
+      subtitle: lead ? `${signed(lead.margin)} past target · ${num(lead.total)} points` : '',
       rows,
       tie: res.over ? res.ranking.unresolvedTie.map(seatOf) : [],
       roundCount: res.confirmed,

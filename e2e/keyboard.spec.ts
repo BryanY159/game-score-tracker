@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openApp } from './helpers/app';
 import { pickForCards, pill } from './helpers/flip7';
-import { FLIP7_FLIPMAS, FLIP7_MID } from './fixtures/flip7';
+import { FLIP7_FLIPMAS, FLIP7_MID, VENG_BRUTAL_THREE } from './fixtures/flip7';
 import { BLITZ_MID } from './fixtures/dutchBlitz';
 import { TTR_END, TTR_MID } from './fixtures/ticketToRide';
 
@@ -235,4 +235,44 @@ test('card order 12→0: digit keys still toggle the card with that value (FR-20
   await page.keyboard.press('3'); // already selected in the fixture: unselects
   await expect(page.getByRole('button', { name: 'Card 3', exact: true })).toHaveAttribute('aria-pressed', 'false');
   await expect(sum(page)).toHaveText('(7+12+5+10) + 4 =38');
+});
+
+test('With a Vengeance by keyboard: ⇧4, L, /, − then a number; Brutal Flip 7 sheet with Enter and the arrows (FR-20 AC-2)', async ({ page }) => {
+  await openApp(page, `#/play/${VENG_BRUTAL_THREE.matches[0]!.id}`, VENG_BRUTAL_THREE);
+  await pickForCards(page, 'Alex');
+  await page.locator('body').click({ position: { x: 5, y: 5 } });
+  const btn = (name: string) => page.getByRole('button', { name, exact: true });
+  await page.keyboard.press('Shift+Digit4');
+  await expect(btn('Card 13')).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('l');
+  await expect(btn('Lucky 13')).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('/');
+  await expect(btn('Divide by 2')).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('-');
+  await page.keyboard.press('4');
+  await expect(btn('Minus 4')).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('-');
+  await page.keyboard.press('0'); // −0 is −10
+  await expect(btn('Minus 10')).toHaveAttribute('aria-pressed', 'true');
+  await expect(sum(page)).toHaveText('(13+L13) ÷2 − 4 − 10 =−1'); // Brutal: no floor
+  await page.keyboard.press('?');
+  const overlay = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+  await expect(overlay.getByText('Lucky 13 (toggle)')).toBeVisible();
+  await expect(overlay.getByText('÷2 (toggle)')).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // A Flip 7: Enter takes +15.
+  for (const k of ['1', '2', '3', '4', '5']) await page.keyboard.press(k);
+  const sheet = page.getByRole('dialog', { name: 'Alex flipped 7!' });
+  await expect(sheet).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Flip 7: \+15/ })).toBeVisible();
+  // Reopen it: the arrows move to a player, Enter gives them −15.
+  await page.getByRole('button', { name: /^Flip 7: \+15/ }).click();
+  await page.keyboard.press('ArrowDown'); // Sam
+  await page.keyboard.press('ArrowDown'); // Jordan
+  await page.keyboard.press('Enter');
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Flip 7: −15 to Jordan/ })).toBeVisible();
 });
