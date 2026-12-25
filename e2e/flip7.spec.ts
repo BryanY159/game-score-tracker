@@ -98,7 +98,8 @@ test('a bust on the card selector comes only from the Bust button', async ({ pag
 test('the card colors match the Flip 7 tokens (spec §6)', async ({ page }) => {
   await openApp(page, `#/play/${FLIP7_MID.matches[0]!.id}`, FLIP7_MID);
   const hex = (rgb: string) => '#' + rgb.match(/\d+/g)!.slice(0, 3).map((n) => Number(n).toString(16).padStart(2, '0')).join('').toUpperCase();
-  for (let n = 0; n <= 12; n++) {
+  // The 0 has the special striped style instead (§6), checked in flip7Cards.spec.
+  for (let n = 1; n <= 12; n++) {
     const css = await page.getByRole('button', { name: `Card ${n}`, exact: true }).evaluate((el) => {
       const s = getComputedStyle(el);
       return [s.color, s.backgroundColor, s.borderTopColor];
