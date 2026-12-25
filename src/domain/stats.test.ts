@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gameSpecific, headToHead, overall, perGame, winShare, winTrend, winningMargin, type GameRecord, type StatSeat } from './stats';
+import { gameSpecific, headToHead, overall, perGame, winShare, winTrend, winningLead, type GameRecord, type StatSeat } from './stats';
 import type { GameKey } from './types';
 
 let n = 0;
@@ -45,7 +45,7 @@ describe('per-game stats (FR-14 AC-1 to AC-3)', () => {
   it('rates and averages, not totals (AC-2)', () => {
     const s = perGame(recs, 'parcheesi', P, 1);
     const alex = s.find((x) => x.playerId === 'alex')!;
-    expect(alex).toMatchObject({ games: 4, winRate: (1 + 0 + 1 + 0.5) / 4, avgPlacement: 1.25, avgMargin: null });
+    expect(alex).toMatchObject({ games: 4, winRate: (1 + 0 + 1 + 0.5) / 4, avgPlacement: 1.25, avgVsTarget: null, avgLead: null });
   });
   it('shows a player only after the minimum number of games (AC-3)', () => {
     const s = perGame(recs, 'parcheesi', P, 4);
@@ -56,14 +56,30 @@ describe('per-game stats (FR-14 AC-1 to AC-3)', () => {
     ]);
     expect(perGame(recs, 'parcheesi', P, 5).every((x) => !x.eligible)).toBe(true);
   });
-  it('target games average the margin past target', () => {
+  it('avg vs target is the old avg margin, unchanged: final total minus own target, wins and losses (AC-6a)', () => {
     const r = [game('dutchBlitz', [seat('alex', 1, { marginPastTarget: 6 }), seat('sam', 2, { marginPastTarget: -10 })]), game('dutchBlitz', [seat('alex', 2, { marginPastTarget: -4 }), seat('sam', 1, { marginPastTarget: 2 })])];
-    expect(perGame(r, 'dutchBlitz', P, 1).find((x) => x.playerId === 'alex')!.avgMargin).toBe(1);
+    const s = perGame(r, 'dutchBlitz', P, 1);
+    expect(s.find((x) => x.playerId === 'alex')!.avgVsTarget).toBe(1); // (6 − 4) / 2, the old number
+    expect(s.find((x) => x.playerId === 'sam')!.avgVsTarget).toBe(-4);
+    // Winning lead: only games won, past target. Alex 6 vs Sam −10 → 16; Sam 2 vs Alex −4 → 6.
+    expect(s.find((x) => x.playerId === 'alex')!.avgLead).toBe(16);
+    expect(s.find((x) => x.playerId === 'sam')!.avgLead).toBe(6);
   });
-  it('Ticket to Ride margin is the winner minus the runner-up, in games won (A-7)', () => {
+  it('Ticket to Ride: avg winning lead is the old avg margin (winner minus runner-up, in games won)', () => {
     const r = game('ticketToRide', [seat('alex', 1, { finalScore: 121 }), seat('sam', 2, { finalScore: 110 }), seat('jo', 3, { finalScore: 90 })]);
-    expect(winningMargin(r, 'alex')).toBe(11);
-    expect(winningMargin(r, 'sam')).toBeNull();
+    expect(winningLead(r, 'alex')).toBe(11);
+    expect(winningLead(r, 'sam')).toBeNull();
+    const s = perGame([r], 'ticketToRide', P, 1);
+    expect(s.find((x) => x.playerId === 'alex')).toMatchObject({ avgLead: 11, avgVsTarget: null });
+  });
+  it('winning lead with handicaps uses margin past target, so a lower total can lead', () => {
+    // Alex (target 150) finishes 160 = +10; Sam (target 200) finishes 195 = −5. Alex leads by 15, not −35.
+    const r = game('flip7', [seat('alex', 1, { finalScore: 160, target: 150, marginPastTarget: 10 }), seat('sam', 2, { finalScore: 195, target: 200, marginPastTarget: -5 })]);
+    expect(winningLead(r, 'alex')).toBe(15);
+  });
+  it('a shared win has no winning lead', () => {
+    const r = game('dutchBlitz', [seat('alex', 1, { marginPastTarget: 5 }), seat('sam', 1, { marginPastTarget: 5 })]);
+    expect(winningLead(r, 'alex')).toBeNull();
   });
 });
 

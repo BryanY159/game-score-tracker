@@ -2,7 +2,7 @@ import type { ScoreDb } from '../schema';
 import { readSettings } from './settings';
 import { elapsedMs } from '../../domain/timer';
 import type { GameRecord, StatPlayer } from '../../domain/stats';
-import { editionOf } from '../../games/flip7/scoring';
+import { editionOf, rulesOf } from '../../games/flip7/scoring';
 
 /**
  * Everything Stats needs. Players in stats are saved profiles that aren't
@@ -18,12 +18,18 @@ export async function loadStats(db: ScoreDb): Promise<{ records: GameRecord[]; p
     readSettings(db),
   ]);
   const live = matches.filter((m) => m.deletedAt === null);
+  const roundsOf = (matchId: string) => rounds.filter((r) => r.matchId === matchId && r.confirmed && r.deletedAt === null).sort((a, b) => a.number - b.number);
   const records: GameRecord[] = live.map((m) => ({
     matchId: m.id,
     gameKey: m.gameKey === 'flip7' && editionOf(m.settings) === 'vengeance' ? 'flip7Vengeance' : m.gameKey,
     endedAt: m.endedAt ?? m.updatedAt,
     lengthMs: elapsedMs(m),
-    rounds: rounds.filter((r) => r.matchId === m.id && r.confirmed && r.deletedAt === null).length,
+    rounds: roundsOf(m.id).length,
+    // FR-14 AC-8: Flip 7's round and card stats read each round's entries.
+    flip7:
+      m.gameKey === 'flip7'
+        ? { brutal: rulesOf(m.settings).brutal, rounds: roundsOf(m.id).map((r) => r.entries.map((e) => ({ playerId: e.playerId, score: e.score, raw: e.raw, flags: e.flags }))) }
+        : undefined,
     seats: mps
       .filter((mp) => mp.matchId === m.id && mp.deletedAt === null)
       .map((mp) => ({

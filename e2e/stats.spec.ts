@@ -49,9 +49,11 @@ test('game records and the trend chart (AC-5)', async ({ page }) => {
   const recs = page.getByRole('list', { name: 'Records' });
   await expect(recs).toContainText('Most triple doublets in one game');
   await expect(recs).toContainText('Triple doublets per player per game');
+  // Flip 7 tabs show sections instead (FR-14 AC-12).
   await page.getByRole('tab', { name: 'Flip 7' }).click();
-  await expect(recs).toContainText('Fewest rounds to 200 · 3 players');
-  await expect(recs).toContainText('Lowest bust rate');
+  await expect(recs).toHaveCount(0);
+  await expect(page.getByRole('list', { name: 'Rounds stats' })).toContainText('Fewest rounds to 200');
+  await expect(page.getByRole('list', { name: 'Rounds stats' })).toContainText('3 players');
   await page.getByRole('tab', { name: 'Dutch Blitz' }).click();
   await expect(recs).toContainText('Rounds to finish, on average6');
   await page.getByRole('tab', { name: 'Monopoly' }).click();
@@ -66,4 +68,29 @@ test('the Players screen shows overall win %', async ({ page }) => {
   await expect(page.getByRole('button', { name: /Alex/ })).toContainText(/26 games · \d+% wins/);
   await expect(page.getByRole('button', { name: /Casey/ })).toContainText('1 game · stats after 5');
   await expect(page.getByRole('button', { name: /Morgan/ })).not.toContainText('wins');
+});
+
+test('margins: "Avg vs target" and "Avg winning lead" with signs and explanations, and "When ahead" (FR-14 AC-6a)', async ({ page }) => {
+  await openApp(page, '#/stats', STATS_HISTORY);
+  await page.getByRole('tab', { name: 'Dutch Blitz' }).click();
+  const alex = page.getByRole('list', { name: 'Win rate' }).getByRole('listitem').filter({ hasText: 'Alex' });
+  // Alex: +7, +7, −15, −15, +7 past target → −1.8; won 3 by 22 over the runner-up.
+  await expect(alex).toContainText('Avg vs target −2 · Avg winning lead +22');
+  const key = page.getByLabel('What the margins mean');
+  await expect(key).toContainText('Avg vs target: how far past their target they usually finish');
+  await expect(key).toContainText('Avg winning lead: when they win, how far ahead of the runner-up, past target.');
+  // Ticket to Ride has a winning lead but no target.
+  await page.getByRole('tab', { name: 'Ticket to Ride' }).click();
+  await expect(page.getByRole('list', { name: 'Win rate' })).not.toContainText('Avg vs target');
+  await expect(page.getByRole('list', { name: 'Win rate' }).getByRole('listitem').filter({ hasText: 'Sam' })).toContainText('Avg winning lead +11');
+  await expect(key).not.toContainText('Avg vs target');
+  // Parcheesi stays on average placement.
+  await page.getByRole('tab', { name: 'Parcheesi' }).click();
+  await expect(page.getByRole('list', { name: 'Win rate' })).not.toContainText('Avg');
+  await expect(page.getByRole('list', { name: 'Win rate' })).toContainText('avg place');
+  // Head to head.
+  await page.getByRole('tab', { name: 'Dutch Blitz' }).click();
+  await expect(page.getByText(/^When ahead: \w+ by \d+/)).toBeVisible();
+  await expect(page.getByText('Average points ahead in the games each one won.')).toBeVisible();
+  await expect(page.getByText('Avg margin when winning')).toHaveCount(0);
 });

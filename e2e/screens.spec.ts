@@ -9,7 +9,7 @@ import { BLITZ_DONE, BLITZ_EIGHT, BLITZ_HANDICAP, BLITZ_MID, BLITZ_TIE } from '.
 import { VENG_BRUTAL_EIGHT, VENG_BRUTAL_THREE, VENG_THREE } from './fixtures/flip7';
 import { FLIP7_CARDS, FLIP7_FLIPMAS, FLIP7_FLIPMAS_DONE, FLIP7_NEAR, FLIP7_NEAR_EIGHT, FLIP7_THREE, FLIP7_THREE_NEAR, FLIP7_DONE, FLIP7_EIGHT, FLIP7_MID, FLIP7_TIE } from './fixtures/flip7';
 import { TTR_END, TTR_FINAL_ROUND, TTR_FIVE, TTR_MID, TTR_TIE } from './fixtures/ticketToRide';
-import { STATS_HISTORY } from './fixtures/stats';
+import { STATS_FLIP7, STATS_HISTORY } from './fixtures/stats';
 import { IPAD_FILE } from './fixtures/merge';
 import { HISTORY, merge, PARCHEESI_DONE, PARCHEESI_MID, PARCHEESI_PAUSED, RECENT } from './fixtures/parcheesi';
 
@@ -125,6 +125,29 @@ const SCREENS: Screen[] = [
     seed: STATS_HISTORY,
     act: async (page) => {
       await page.getByRole('tab', { name: 'Flip 7' }).click();
+      await page.getByRole('img', { name: 'Win percentage over time' }).waitFor();
+    },
+  },
+  // FR-14 AC-8 to AC-12: the Flip 7 tabs' sections.
+  {
+    name: 'stats-flip7-sections',
+    hash: '#/stats',
+    ready: 'Stats',
+    seed: STATS_FLIP7,
+    act: async (page) => {
+      await page.getByRole('tab', { name: /^Flip 7 ?\d*$/ }).click();
+      await page.locator('[data-stat="cardsPerRound"]').getByRole('button').click();
+      await page.getByRole('img', { name: 'Win percentage over time' }).waitFor();
+    },
+  },
+  {
+    name: 'stats-vengeance',
+    hash: '#/stats',
+    ready: 'Stats',
+    seed: STATS_FLIP7,
+    act: async (page) => {
+      await page.getByRole('tab', { name: 'Flip 7: Vengeance' }).click();
+      await page.locator('[data-stat="nemesis"]').getByRole('button').click();
       await page.getByRole('img', { name: 'Win percentage over time' }).waitFor();
     },
   },

@@ -116,3 +116,89 @@ export const STATS_HISTORY = {
   rounds: games.flatMap((g) => g.rounds),
   players: [ALEX, SAM, JORDAN, RILEY, CASEY, MORGAN],
 };
+
+// FR-14 AC-8 to AC-12: Flip 7 and Vengeance games with real rounds, for the round and card stats.
+import { flip7Entries, hasFlip7, type Flip7Raw } from '../../src/games/flip7/scoring';
+
+let seed = 7;
+const rand = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+const pick = (pool: number[], k: number) => {
+  const p = [...pool];
+  const out: number[] = [];
+  while (out.length < k && p.length) out.push(p.splice(Math.floor(rand() * p.length), 1)[0]!);
+  return out;
+};
+
+function flip7Played(edition: 'classic' | 'flipmas' | 'vengeance', brutal: boolean, who: Player[], daysAgo: number) {
+  const vengeance = edition === 'vengeance';
+  const rules = { edition, brutal } as const;
+  const rounds: ReturnType<typeof flip7Entries>[] = [];
+  const totals = new Map(who.map((p) => [p.id, 0]));
+  while (rounds.length < 12 && ![...totals.values()].some((t) => t >= 200)) {
+    const r = rounds.length;
+    const raws = who.map((p, i) => {
+      const bust = rand() < 0.2;
+      const typed = (r + i) % 5 === 4; // some rounds typed, not card-entered
+      if (typed) return { playerId: p.id, raw: { mode: 'number', value: bust ? null : 10 + Math.floor(rand() * 30), bust, flip7: false } as Flip7Raw };
+      const k = rand() < 0.15 ? 7 : 2 + Math.floor(rand() * 4);
+      const pool = vengeance ? [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13] : [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+      const raw: Flip7Raw = {
+        mode: 'cards',
+        cards: pick(pool, k),
+        mods: vengeance || rand() < 0.6 ? [] : [[2, 4, 6, 8, 10][Math.floor(rand() * 5)]!],
+        x2: !vengeance && rand() < 0.1,
+        bust,
+        ...(edition === 'flipmas' && rand() < 0.3 ? { giftCard: true } : {}),
+        ...(vengeance && rand() < 0.25 ? { lucky13: true } : {}),
+        ...(vengeance && rand() < 0.2 ? { divideBy2: true } : {}),
+        ...(vengeance && rand() < 0.35 ? { minus: [[2, 4, 6, 8, 10][Math.floor(rand() * 5)]!] } : {}),
+      };
+      if (brutal && hasFlip7(raw)) {
+        const other = who[(i + 1 + (r % (who.length - 1))) % who.length]!;
+        raw.flip7Choice = rand() < 0.6 ? { type: 'penalty', targetPlayerId: other.id } : { type: 'bonus' };
+      }
+      return { playerId: p.id, raw };
+    });
+    const entries = flip7Entries(raws, rules);
+    entries.forEach((e) => totals.set(e.playerId, totals.get(e.playerId)! + e.score));
+    rounds.push(entries);
+  }
+  const order = [...who].sort((a, b) => totals.get(b.id)! - totals.get(a.id)!);
+  const g = finished(
+    'flip7',
+    order.map((p, i) => {
+      const own = rounds.map((r) => r.find((e) => e.playerId === p.id)!);
+      let run = 0;
+      const to200 = own.findIndex((e) => (run += e.score) >= 200);
+      return {
+        player: p,
+        place: i + 1,
+        score: totals.get(p.id)!,
+        margin: totals.get(p.id)! - 200,
+        target: 200,
+        details: { flip7Count: own.filter((e) => e.flags.includes('flip7')).length, busts: own.filter((e) => e.flags.includes('bust')).length, roundsTo200: to200 < 0 ? null : to200 + 1 },
+      };
+    }),
+    daysAgo,
+    rounds.length,
+    40,
+  );
+  g.matches[0]!.settings = vengeance ? { edition, brutal } : { edition };
+  g.rounds.forEach((r, i) => (r.entries = rounds[i]!));
+  return g;
+}
+
+const flip7Games = [
+  ...[0, 1, 2, 3].map((i) => flip7Played('classic', false, [ALEX, SAM, JORDAN], 30 - i)),
+  flip7Played('flipmas', false, [ALEX, SAM, JORDAN], 25),
+  ...[0, 1].map((i) => flip7Played('vengeance', false, [ALEX, SAM, JORDAN], 20 - i)),
+  ...[0, 1, 2].map((i) => flip7Played('vengeance', true, [ALEX, SAM, JORDAN, RILEY], 15 - i)),
+];
+
+/** 5 Flip 7 (one Flipmas) and 5 Vengeance (3 Brutal) games, played with the card selector and some typed rounds. */
+export const STATS_FLIP7 = {
+  matches: flip7Games.flatMap((g) => g.matches),
+  matchPlayers: flip7Games.flatMap((g) => g.matchPlayers),
+  rounds: flip7Games.flatMap((g) => g.rounds),
+  players: [ALEX, SAM, JORDAN, RILEY],
+};

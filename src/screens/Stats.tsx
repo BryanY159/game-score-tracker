@@ -7,7 +7,9 @@ import { Sheet } from '../components/Sheet';
 import { db } from '../db/schema';
 import { loadStats } from '../db/repos/stats';
 import { COLOR_HEX } from '../domain/colors';
-import { busiestPair, flip7Rates, gameSpecific, headToHead, overall, perGame, winTrend, type GameRecord } from '../domain/stats';
+import { busiestPair, gameSpecific, headToHead, overall, perGame, TARGET_STAT_GAMES, winTrend, type GameRecord } from '../domain/stats';
+import { flip7Sections, type StatRow, type StatSection } from '../domain/flip7Stats';
+import { signed } from '../domain/targets';
 import type { Player } from '../domain/types';
 import { STAT_GAMES, statGameName, type StatKey } from '../domain/stats';
 import { useLandscape } from '../hooks/useLandscape';
@@ -31,8 +33,8 @@ export function Stats() {
             <Leaderboard records={records} players={players} minGames={minGames} tab={tab} profile={profile} />
             <div className="flex flex-col gap-5">
               <HeadToHead records={records} players={players} tab={tab} profile={profile} />
-              {(tab === 'flip7' || tab === 'flip7Vengeance') && <Flip7Rates records={records} players={players} minGames={minGames} profile={profile} gameKey={tab} />}
-              {tab && <GameRecords records={records} tab={tab} eligible={new Set(perGame(records, tab, players, minGames).filter((s) => s.eligible).map((s) => s.playerId))} profile={profile} />}
+              {(tab === 'flip7' || tab === 'flip7Vengeance') && <Sections sections={flip7Sections(records, tab, players, minGames)} profile={profile} />}
+              {tab && tab !== 'flip7' && tab !== 'flip7Vengeance' && <GameRecords records={records} tab={tab} eligible={new Set(perGame(records, tab, players, minGames).filter((s) => s.eligible).map((s) => s.playerId))} profile={profile} />}
             </div>
           </div>
           <section className="flex flex-col gap-2 px-4">
@@ -106,10 +108,9 @@ function Leaderboard({
         eligible: s.eligible,
         rate: s.winRate,
         games: s.games,
-        sub: [
-          s.avgPlacement !== null ? `avg place ${s.avgPlacement.toFixed(1)}` : null,
-          s.avgMargin !== null ? `avg margin ${s.avgMargin >= 0 ? '+' : '−'}${Math.abs(Math.round(s.avgMargin))}` : null,
-        ]
+        sub: s.avgPlacement !== null ? `avg place ${s.avgPlacement.toFixed(1)}` : '',
+        // FR-14 AC-6a: the margin stats, on a line of their own.
+        margins: [s.avgVsTarget !== null ? `Avg vs target ${signed(Math.round(s.avgVsTarget))}` : null, s.avgLead !== null ? `Avg winning lead ${signed(Math.round(s.avgLead))}` : null]
           .filter(Boolean)
           .join(' · '),
       }))
@@ -119,7 +120,9 @@ function Leaderboard({
         rate: s.winRate,
         games: s.games,
         sub: s.eligible ? `across ${s.gamesCounted} ${s.gamesCounted === 1 ? 'game' : 'games'}` : '',
+        margins: '',
       }));
+  const shownMargins = rows.some((r) => r.eligible && r.margins);
   const shown = rows.filter((r) => r.games > 0);
   return (
     <section className="flex flex-col gap-2">
@@ -156,6 +159,11 @@ function Leaderboard({
                     <NoWrap truncate className="text-[13px] text-text-2">
                       {[`${r.games} ${r.games === 1 ? 'game' : 'games'}`, r.sub].filter(Boolean).join(' · ')}
                     </NoWrap>
+                    {r.margins && (
+                      <NoWrap truncate className="tabular text-[13px] text-text-2">
+                        {r.margins}
+                      </NoWrap>
+                    )}
                   </>
                 )}
               </div>
@@ -163,6 +171,18 @@ function Leaderboard({
           );
         })}
       </ul>
+      {shownMargins && tab && (
+        <div className="flex flex-col gap-0.5 text-[13px] leading-snug text-text-2" aria-label="What the margins mean">
+          {TARGET_STAT_GAMES.includes(tab) && (
+            <p className="m-0">
+              <b className="text-text">Avg vs target:</b> how far past their target they usually finish, wins and losses.
+            </p>
+          )}
+          <p className="m-0">
+            <b className="text-text">Avg winning lead:</b> when they win, how far ahead of the runner-up{TARGET_STAT_GAMES.includes(tab) ? ', past target' : ''}.
+          </p>
+        </div>
+      )}
     </section>
   );
 }
@@ -206,9 +226,13 @@ function HeadToHead({ records, players, tab, profile }: { records: GameRecord[];
               <div style={{ width: `${(h.bWins / h.games) * 100}%`, background: COLOR_HEX[pb.color] }} />
             </div>
             {(h.aAvgMargin !== null || h.bAvgMargin !== null) && (
-              <p className="m-0 text-[13px] text-text-2">
-                Avg margin when winning: {pa.name} {h.aAvgMargin !== null ? `+${Math.round(h.aAvgMargin)}` : '–'}, {pb.name} {h.bAvgMargin !== null ? `+${Math.round(h.bAvgMargin)}` : '–'}
-              </p>
+              <div className="flex flex-col gap-0.5">
+                <p className="m-0 text-[14px] font-bold">
+                  When ahead:{' '}
+                  {[h.aAvgMargin !== null ? `${pa.name} by ${Math.round(h.aAvgMargin)}` : null, h.bAvgMargin !== null ? `${pb.name} by ${Math.round(h.bAvgMargin)}` : null].filter(Boolean).join(', ')}
+                </p>
+                <p className="m-0 text-[13px] text-text-2">Average points ahead in the games each one won.</p>
+              </div>
             )}
           </>
         )}
@@ -318,51 +342,108 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
   );
 }
 
-/** FR-14 AC-5 (M13): Flip 7 rate and bust rate per player, as % of rounds played. */
-function Flip7Rates({ records, players, minGames, profile, gameKey }: { records: GameRecord[]; players: { id: string; name: string }[]; minGames: number; profile: (id: string) => Player; gameKey: 'flip7' | 'flip7Vengeance' }) {
-  const rows = flip7Rates(records, players, minGames, gameKey);
-  if (!rows.length) return null;
+
+/**
+ * FR-14 AC-12: the Flip 7 tabs' stats in sections (Winning, Rounds, Cards, Brutal).
+ * Each section collapses; a per-player row expands to show every eligible player.
+ */
+function Sections({ sections, profile }: { sections: StatSection[]; profile: (id: string) => Player }) {
+  const [closed, setClosed] = useState<Set<string>>(new Set());
+  if (!sections.length) return null;
   return (
-    <section className="flex flex-col gap-2">
-      <div className="flex items-baseline justify-between">
-        <h2 className="m-0 text-[17px] font-extrabold">Flip 7 and bust rates</h2>
-        <NoWrap className="text-[13px] text-text-2">% of rounds</NoWrap>
+    <div className="flex flex-col gap-4">
+      {sections.map((sec) => {
+        const open = !closed.has(sec.title);
+        return (
+          <section key={sec.title} className="flex flex-col" aria-label={sec.title}>
+            <button
+              type="button"
+              aria-expanded={open}
+              onClick={() => setClosed((c) => (c.has(sec.title) ? new Set([...c].filter((t) => t !== sec.title)) : new Set([...c, sec.title])))}
+              className="flex h-11 items-center justify-between text-left"
+            >
+              <h2 className="m-0 text-[17px] font-extrabold">{sec.title}</h2>
+              <Chevron open={open} />
+            </button>
+            {open && (
+              <ul className="m-0 flex list-none flex-col p-0" aria-label={`${sec.title} stats`}>
+                {sec.rows.map((r) => (
+                  <StatRowItem key={r.id} row={r} profile={profile} />
+                ))}
+              </ul>
+            )}
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+function StatRowItem({ row, profile }: { row: StatRow; profile: (id: string) => Player }) {
+  const [open, setOpen] = useState(false);
+  const leader = row.playerId ? profile(row.playerId) : null;
+  const value = <NoWrap className="tabular text-xl font-extrabold">{row.value}</NoWrap>;
+  return (
+    <li className="flex min-h-14 flex-col gap-0.5 border-b border-border py-1.5 last:border-b-0" data-stat={row.id}>
+      <div className="flex min-h-11 items-center justify-between gap-3">
+        <NoWrap className="text-[15px] font-bold">{row.label}</NoWrap>
+        {row.all ? (
+          // A per-player stat: the value opens every eligible player's (44 pt).
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-label={`${row.label}: ${row.value}. ${open ? 'Hide' : 'Show'} each player`}
+            onClick={() => setOpen(!open)}
+            className="-mr-2 flex h-11 min-w-11 shrink-0 items-center justify-end gap-1.5 rounded-xl px-2"
+          >
+            {value}
+            <Chevron open={open} />
+          </button>
+        ) : (
+          value
+        )}
       </div>
-      <ul className="m-0 flex list-none flex-col p-0" aria-label="Flip 7 and bust rates">
-        {rows.map((r) => {
-          const p = profile(r.playerId);
-          return (
-            <li key={r.playerId} className="flex min-h-12 items-center gap-3 border-b border-border py-1 last:border-b-0">
-              <span className="rounded-full" style={{ background: COLOR_HEX[p.color] }}>
-                <Avatar emoji={p.emoji} size={36} />
-              </span>
-              <NoWrap truncate className="min-w-0 flex-1 text-base font-bold">
-                {p.name}
+      <div className="flex items-start justify-between gap-3">
+        <span className="min-w-0 flex-1 text-[13px] leading-snug text-text-2">{row.explain}</span>
+        {(leader || row.detail) && (
+          <span className="flex max-w-[48%] shrink-0 flex-col items-end">
+            {leader && (
+              <NoWrap truncate className="max-w-full text-[14px] font-bold">
+                {leader.emoji} {leader.name}
               </NoWrap>
-              {r.eligible ? (
-                <div className="flex shrink-0 gap-3 text-right">
-                  <span className="flex flex-col leading-tight">
-                    <NoWrap className="text-[12px] text-text-2">Flip 7</NoWrap>
-                    <NoWrap className="tabular text-base font-extrabold" aria-label={`${p.name} Flip 7 rate`}>
-                      {pct(r.flip7Rate)}
-                    </NoWrap>
-                  </span>
-                  <span className="flex flex-col leading-tight">
-                    <NoWrap className="text-[12px] text-text-2">Bust</NoWrap>
-                    <NoWrap className="tabular text-base font-extrabold" aria-label={`${p.name} bust rate`}>
-                      {pct(r.bustRate)}
-                    </NoWrap>
-                  </span>
-                </div>
-              ) : (
-                <NoWrap className="text-[13px] text-text-2">
-                  {r.games} of {minGames} games played
+            )}
+            {row.detail && (
+              <NoWrap truncate className="tabular max-w-full text-[12px] text-text-2">
+                {row.detail}
+              </NoWrap>
+            )}
+          </span>
+        )}
+      </div>
+      {open && row.all && (
+        <ul className="m-0 mt-1 mb-1 flex list-none flex-col rounded-2xl bg-surface p-0 px-3 py-1" aria-label={`${row.label} by player`}>
+          {row.all.map((v) => {
+            const p = profile(v.playerId);
+            return (
+              <li key={v.playerId} className="flex h-10 items-center gap-2 text-[14px]">
+                <NoWrap truncate className="min-w-0 flex-1 font-bold">
+                  {p.emoji} {p.name}
                 </NoWrap>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-    </section>
+                {v.detail && <NoWrap className="tabular text-[13px] text-text-2">{v.detail}</NoWrap>}
+                <NoWrap className="tabular min-w-14 text-right font-extrabold">{v.value}</NoWrap>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </li>
+  );
+}
+
+function Chevron({ open }: { open: boolean }) {
+  return (
+    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" className={`shrink-0 text-text-2 transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`}>
+      <path d="M3 5l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }
