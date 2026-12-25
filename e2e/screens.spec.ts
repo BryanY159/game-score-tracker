@@ -6,6 +6,7 @@ import { CASEY, EIGHT, FOUR, MORGAN } from './fixtures/players';
 import { NOW } from './fixtures/matches';
 import { MONOPOLY_EIGHT, MONOPOLY_MID, MONOPOLY_SHARED } from './fixtures/monopoly';
 import { BLITZ_DONE, BLITZ_EIGHT, BLITZ_HANDICAP, BLITZ_MID, BLITZ_TIE } from './fixtures/dutchBlitz';
+import { FLIP7_FLIPMAS_EIGHT, FLIP7_FLIPMAS_TWO, FLIP7_LEAD } from './fixtures/flip7';
 import { VENG_BRUTAL_EIGHT, VENG_BRUTAL_THREE, VENG_THREE } from './fixtures/flip7';
 import { FLIP7_CARDS, FLIP7_FLIPMAS, FLIP7_FLIPMAS_DONE, FLIP7_NEAR, FLIP7_NEAR_EIGHT, FLIP7_THREE, FLIP7_THREE_NEAR, FLIP7_DONE, FLIP7_EIGHT, FLIP7_MID, FLIP7_TIE } from './fixtures/flip7';
 import { TTR_END, TTR_FINAL_ROUND, TTR_FIVE, TTR_MID, TTR_TIE } from './fixtures/ticketToRide';
@@ -264,6 +265,83 @@ const SCREENS: Screen[] = [
     act: async (page) => {
       await pickForCards(page, 'Alex');
       for (const m of ['+2', '+10', '×2']) await page.getByRole('button', { name: m, exact: true }).click();
+    },
+  },
+  // FR-8 AC-10/13: the special Zero and the Flipmas grid, both orders, 2 and 8 players.
+  {
+    name: 'cards-classic-2-asc',
+    hash: `#/play/${FLIP7_LEAD.matches[0]!.id}`,
+    ready: 'Flip 7',
+    seed: FLIP7_LEAD,
+    act: async (page) => {
+      await pickForCards(page, 'Alex');
+    },
+  },
+  {
+    name: 'cards-classic-2-desc',
+    hash: `#/play/${FLIP7_LEAD.matches[0]!.id}`,
+    ready: 'Flip 7',
+    seed: FLIP7_LEAD,
+    act: async (page) => {
+      await pickForCards(page, 'Alex');
+      await page.getByRole('button', { name: 'Cards 0 to 12. Tap to show 12 to 0.' }).click();
+    },
+  },
+  {
+    name: 'cards-classic-8-asc',
+    hash: `#/play/${FLIP7_EIGHT.matches[0]!.id}`,
+    ready: 'Flip 7',
+    seed: FLIP7_EIGHT,
+    act: async (page) => {
+      await pickForCards(page, 'Alex');
+    },
+  },
+  {
+    name: 'cards-classic-8-desc',
+    hash: `#/play/${FLIP7_EIGHT.matches[0]!.id}`,
+    ready: 'Flip 7',
+    seed: FLIP7_EIGHT,
+    act: async (page) => {
+      await pickForCards(page, 'Alex');
+      await page.getByRole('button', { name: 'Cards 0 to 12. Tap to show 12 to 0.' }).click();
+    },
+  },
+  {
+    name: 'cards-flipmas-2-asc',
+    hash: `#/play/${FLIP7_FLIPMAS_TWO.matches[0]!.id}`,
+    ready: 'Flip 7',
+    seed: FLIP7_FLIPMAS_TWO,
+    act: async (page) => {
+      await pickForCards(page, 'Alex');
+    },
+  },
+  {
+    name: 'cards-flipmas-2-desc',
+    hash: `#/play/${FLIP7_FLIPMAS_TWO.matches[0]!.id}`,
+    ready: 'Flip 7',
+    seed: FLIP7_FLIPMAS_TWO,
+    act: async (page) => {
+      await pickForCards(page, 'Alex');
+      await page.getByRole('button', { name: 'Cards 0 to 12. Tap to show 12 to 0.' }).click();
+    },
+  },
+  {
+    name: 'cards-flipmas-8-asc',
+    hash: `#/play/${FLIP7_FLIPMAS_EIGHT.matches[0]!.id}`,
+    ready: 'Flip 7',
+    seed: FLIP7_FLIPMAS_EIGHT,
+    act: async (page) => {
+      await pickForCards(page, 'Alex');
+    },
+  },
+  {
+    name: 'cards-flipmas-8-desc',
+    hash: `#/play/${FLIP7_FLIPMAS_EIGHT.matches[0]!.id}`,
+    ready: 'Flip 7',
+    seed: FLIP7_FLIPMAS_EIGHT,
+    act: async (page) => {
+      await pickForCards(page, 'Alex');
+      await page.getByRole('button', { name: 'Cards 0 to 12. Tap to show 12 to 0.' }).click();
     },
   },
   { name: 'flip7-eight', hash: `#/play/${FLIP7_EIGHT.matches[0]!.id}`, ready: 'Flip 7', seed: FLIP7_EIGHT },

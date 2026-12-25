@@ -311,14 +311,15 @@ export function EntryPanel({
             ? NUMBER_CARDS
             : [...NUMBER_CARDS].reverse()
         ).map((n) => {
-          if (n === LUCKY || (vengeance && n === 0)) {
+          // The Zero (and Lucky 13) get the special striped style in every edition (§6); it scores as a normal 0.
+          if (n === LUCKY || n === 0) {
             const lucky = n === LUCKY;
             const on = lucky ? !!cards.lucky13 : cards.cards.includes(0);
             return (
               <button
                 key={lucky ? 'lucky' : 0}
                 type="button"
-                aria-label={lucky ? 'Lucky 13' : 'The Zero'}
+                aria-label={lucky ? 'Lucky 13' : vengeance ? 'The Zero' : 'Card 0'}
                 aria-pressed={on}
                 disabled={cards.bust || (full && !on)}
                 onClick={() => (lucky ? tapLucky() : tapCard(0))}
@@ -350,8 +351,23 @@ export function EntryPanel({
             </button>
           );
         })}
+        {/* Flipmas: the Gift Card fills the two spaces after the last number tile (FR-8 AC-10). */}
+        {giftCards && (
+          <button
+            type="button"
+            data-gift-card=""
+            aria-pressed={!!cards.giftCard}
+            disabled={cards.bust}
+            onClick={() => onChange(toggleGiftCard(cards))}
+            className="relative col-span-2 h-11 rounded-[10px] border-[1.5px] px-2 text-[16px] font-extrabold disabled:opacity-40"
+            style={{ background: FLIP7.giftCard, borderColor: FLIP7.giftCardBorder, color: FLIP7.giftCardText, boxShadow: cards.giftCard ? ring : undefined }}
+          >
+            <NoWrap>Gift Card +{GIFT_CARD}</NoWrap>
+            {cards.giftCard && <Check />}
+          </button>
+        )}
       </div>
-      {/* Classic: one row of 6. Flipmas: 7 buttons need two rows to stay 44 pt wide at 375 px (+2 to +8, then +10, ×2 and the Gift Card). */}
+      {/* Modifiers: one row of 6 in every edition (Vengeance: ÷2 and the minus cards). */}
       {vengeance ? (
         <div className="grid grid-cols-6 gap-1.5">
           {[
@@ -374,7 +390,7 @@ export function EntryPanel({
           ))}
         </div>
       ) : (
-      <div className={`grid gap-1.5 ${giftCards ? 'grid-cols-4' : 'grid-cols-6'}`}>
+      <div className="grid grid-cols-6 gap-1.5">
         {[...MODIFIERS.map((m) => ({ key: `+${m}`, on: cards.mods.includes(m), press: () => onChange(toggleMod(cards, m)) })), { key: '×2', on: cards.x2, press: () => onChange(toggleX2(cards)) }].map((m) => (
           <button
             key={m.key}
@@ -389,19 +405,6 @@ export function EntryPanel({
             {m.on && <Check />}
           </button>
         ))}
-        {giftCards && (
-          <button
-            type="button"
-            aria-pressed={!!cards.giftCard}
-            disabled={cards.bust}
-            onClick={() => onChange(toggleGiftCard(cards))}
-            className="relative col-span-2 h-11 rounded-[10px] border-[1.5px] px-2 text-[16px] font-extrabold disabled:opacity-40"
-            style={{ background: FLIP7.giftCard, borderColor: FLIP7.giftCardBorder, color: FLIP7.giftCardText, boxShadow: cards.giftCard ? ring : undefined }}
-          >
-            <NoWrap>Gift Card +{GIFT_CARD}</NoWrap>
-            {cards.giftCard && <Check />}
-          </button>
-        )}
       </div>
       )}
       <div className="grid grid-cols-4 gap-1.5">

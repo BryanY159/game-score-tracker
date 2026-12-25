@@ -165,3 +165,7 @@ export const VENG_BRUTAL_DONE = flip7Game(
   null,
   { settings: { edition: 'vengeance', brutal: true } },
 );
+
+/** Flipmas with 2 and 8 players, for the card selector layout (FR-8 AC-10). */
+export const FLIP7_FLIPMAS_TWO = flip7Game([four[0]!, four[1]!].map((p) => ({ ...p, target: 200 })), [[100, 90]], null, { settings: { edition: 'flipmas' } });
+export const FLIP7_FLIPMAS_EIGHT = flip7Game(eight, [eight.map((_, i) => 20 + i * 3)], null, { settings: { edition: 'flipmas' } });
