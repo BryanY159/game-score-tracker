@@ -189,10 +189,10 @@ Each profile has a name, an emoji, a color from the profile palette, and a hide-
 ### FR-14 Stats
 
 - AC-1: Stats are shown per game, plus an overall win comparison across all games.
-- AC-2: Stats are rates and averages, never raw totals: win %, average margin, average placement.
+- AC-2: Stats are rates and averages, never raw totals: win %, avg vs target, avg winning lead, average placement. The exceptions are records and counts the owner asked for (best round, comebacks, streaks, penalties and the other Flip 7 counts in AC-8 to AC-11).
   - A shared win among k players counts as 1/k of a win for each of them.
   - The overall win comparison is the mean of a player's per-game win %, using only games where they've reached the minimum.
-  - Average margin: past target in Flip 7 and Dutch Blitz, and the winner's score minus the runner-up's in Ticket to Ride. Parcheesi and Monopoly use average placement only.
+  - Margins: see AC-6a. Parcheesi and Monopoly use average placement only.
   - Fewest rounds to 200 (Flip 7) counts only players whose target was 200, grouped by player count.
 - AC-3: A player's stats for a game appear only after they've played the minimum number of games of it (default 5, adjustable in Settings).
 - AC-4: Head-to-head records only count games where both players took part. Whoever placed higher wins the matchup, and a shared placement counts as a tie.
@@ -207,9 +207,27 @@ Each profile has a name, an emoji, a color from the profile palette, and a hide-
   - Each game tab has a win-rate board (players under the minimum show "3 of 5 games played"), head to head, the game's records, and a win % over time chart (owner decision). "All games" shows the overall figure.
   - Game-specific stats are shown as rates or averages, each with the leading player (for example "Most Flip 7s per game", "Lowest bust rate", "Best ticket completion rate", "Longest path most often"). Group-level figures (Dutch Blitz rounds to finish, Monopoly game length, triple doublets per player per game) have no player.
   - Fewest rounds to 200 is listed for each player count.
-  - Head to head opens on the two players with the most games together. The picker can switch either player.
+  - Head to head opens on the two players with the most games together. The picker can switch either player. Under the score it shows **"When ahead: Alex by 18, Sam by 11"**: each player's average points ahead in the games they won against the other (renamed from "Avg margin when winning", same number).
   - The Players screen shows each player's overall win %, or "stats after N".
 - AC-7: **Flip 7: Vengeance** is its own game in Stats (added 2026-12-25): its own tab next to Flip 7, which keeps Classic and Flipmas together. It has the same stats as Flip 7 (win %, Flip 7 rate, bust rate, fewest rounds to 200 and the rest), Brutal games included, and it counts as its own game in the "All games" overall average. Games are still saved as Flip 7 with their edition; only Stats splits them.
+- AC-6a: **Clear margin labels** (added 2026-12-25; "margin" used to mean three things). Each shows its sign ("+8", "−12") and has a one-line explanation in Stats.
+  - **Avg vs target** (Flip 7, Flip 7: Vengeance, Dutch Blitz): final total minus the player's own target, averaged over every game, wins and losses. The same number as the old "avg margin" for these games.
+  - **Avg winning lead** (the same three, and Ticket to Ride): in games the player won alone, their lead over the runner-up. In target games it's measured past each player's own target, so handicaps are fair; in Ticket to Ride it's final score minus the runner-up's (the old Ticket to Ride "avg margin"). A shared win has no lead.
+  - The win-rate board shows both on a line under each player, with an explanation of each under the board.
+- AC-8: **Flip 7 stats, every edition** (on both the Flip 7 and Flip 7: Vengeance tabs). Card stats use only rounds entered with the card selector; typed rounds count toward score stats but not card stats. Every stat follows the minimum-games rule (AC-3) and leaves out guests and hidden players.
+  - **Best round:** the highest single-round score (round-level, so a Brutal −15 counts), who, which round and when.
+  - **Average round:** average round score per player.
+  - **Cards per round:** the average number of number cards held on rounds that didn't bust (the 13 and Lucky 13 count as two), shown beside the bust rate as a risk-vs-reward pair.
+  - **Bust-free streak:** the most consecutive rounds without a bust, across the tab's games in date order.
+  - **Comebacks:** wins where the player was last (lowest total past their own target, not tied with everyone) at the end of round ⌈n/2⌉ of an n-round game.
+  - **Closest win:** the smallest winning lead (AC-6a), who and when.
+  - **Modifier luck:** average modifier points per card-entered round: + modifiers and what ×2 added in Classic and Flipmas (Gift Cards are counted separately); in Vengeance, minus what ÷2 removed and the minus cards (a bust counts 0, or its minus cards in Brutal).
+  - **Lucky number:** each player's most often held number card (ties go to the higher card; Lucky 13 counts as 13).
+  - Bust rate, Flip 7 rate and fewest rounds to 200 move into these sections; the Flip 7 tabs no longer have a separate records list or "Flip 7 and bust rates" list.
+- AC-9: **Vengeance only:** **Zero rounds** (share of card rounds holding the Zero, and how many of those still made a Flip 7), **Lucky 13 doubles** (rounds with both the 13 and Lucky 13), **Halved** (rounds with ÷2), and **Points lost to minus cards** (the total and the average per game, including what ÷2 removed).
+- AC-10: **Brutal Mode only,** shown on the Vengeance tab only when Brutal games exist: **Penalties given** (Flip 7s used to give −15, beside how many the player received), **Nemesis** (per player, who gave them −15 most often; ties go to whoever did it most recently), **Negative rounds** (per player) and the **Lowest total** ever reached, with who and when.
+- AC-11: **Flipmas:** **Gift Cards** collected per player (and per game), on the Flip 7 tab, when Flipmas games exist.
+- AC-12: **Layout of the Flip 7 tabs:** after the win-rate board and head to head, the stats are grouped into sections: **Winning** (win %, avg vs target, avg winning lead, comebacks, closest win), **Rounds** (average round, best round, cards per round, bust rate, bust-free streak, Flip 7 rate, fewest rounds to 200), **Cards** (modifier luck, lucky number, then the Vengeance or Flipmas stats) and **Brutal**. Each is a list of rows: the label and a one-line explanation on the left, the value and the leader (and a detail such as "Round 4 · Dec 12") on the right. A per-player row's value is a 44 pt button that expands it to show every eligible player. Each section can be collapsed. Labels never wrap at 375 px (NFR-6).
 
 ### FR-15 Export and restore
 

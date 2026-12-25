@@ -31,6 +31,15 @@ export interface StatSeat {
   details: Record<string, unknown>;
 }
 
+/** One player's entry in one Flip 7 round, for the round and card stats (FR-14 AC-8). */
+export interface StatEntry {
+  playerId: string;
+  /** Round-level score (a Brutal −15 received included). */
+  score: number;
+  raw: Record<string, unknown>;
+  flags: string[];
+}
+
 export interface GameRecord {
   matchId: string;
   gameKey: StatKey;
@@ -38,6 +47,8 @@ export interface GameRecord {
   lengthMs: number;
   rounds: number;
   seats: StatSeat[];
+  /** Flip 7 games only: whether it was Brutal Mode, and each confirmed round's entries in order. */
+  flip7?: { brutal: boolean; rounds: StatEntry[][] };
 }
 
 export interface StatPlayer {
@@ -59,17 +70,32 @@ export interface PlayerGameStats {
   eligible: boolean;
   winRate: number;
   avgPlacement: number | null;
-  /** Target games: margin past target; Ticket to Ride: winning margin over the runner-up, in games won (A-7). */
-  avgMargin: number | null;
+  /** FR-14 AC-6a: target games, final total minus own target over every game (was "avg margin"). */
+  avgVsTarget: number | null;
+  /** FR-14 AC-6a: in games won, the lead over the runner-up (margin past target in target games). */
+  avgLead: number | null;
 }
 
-/** Winner's score minus the runner-up's (Ticket to Ride margin, A-7). */
-export function winningMargin(r: GameRecord, playerId: string): number | null {
+/** Games where the winner is the first past a target (FR-11): Flip 7, Vengeance and Dutch Blitz. */
+export const TARGET_STAT_GAMES: StatKey[] = ['flip7', 'flip7Vengeance', 'dutchBlitz'];
+/** Games with a winning lead: the target games and Ticket to Ride. */
+export const LEAD_STAT_GAMES: StatKey[] = [...TARGET_STAT_GAMES, 'ticketToRide'];
+
+/**
+ * FR-14 AC-6a: a sole winner's lead over the runner-up. In target games it's measured
+ * past each player's own target, so handicaps are fair; otherwise it's final score
+ * minus the runner-up's. Null if this player didn't win alone or scores are missing.
+ */
+export function winningLead(r: GameRecord, playerId: string): number | null {
   const me = r.seats.find((s) => s.playerId === playerId);
-  if (!me?.isWinner || me.finalScore === null) return null;
-  const others = r.seats.filter((s) => s.playerId !== playerId && s.finalScore !== null).map((s) => s.finalScore!);
-  return others.length ? me.finalScore - Math.max(...others) : null;
+  if (!me?.isWinner || r.seats.filter((s) => s.isWinner).length > 1) return null;
+  const target = TARGET_STAT_GAMES.includes(r.gameKey);
+  const val = (s: StatSeat) => (target ? s.marginPastTarget : s.finalScore);
+  const mine = val(me);
+  const others = r.seats.filter((s) => s.playerId !== playerId).map(val).filter((v): v is number => v !== null);
+  return mine === null || !others.length ? null : mine - Math.max(...others);
 }
+
 
 /** AC-1 to AC-3: per game, per player; shown only after the minimum number of games. */
 export function perGame(records: GameRecord[], gameKey: StatKey, players: StatPlayer[], minGames: number): PlayerGameStats[] {
@@ -78,17 +104,16 @@ export function perGame(records: GameRecord[], gameKey: StatKey, players: StatPl
     .map((p) => {
       const mine = games.filter((r) => r.seats.some((s) => s.playerId === p.id));
       const seats = mine.map((r) => r.seats.find((s) => s.playerId === p.id)!);
-      const margins =
-        gameKey === 'ticketToRide'
-          ? mine.map((r) => winningMargin(r, p.id)).filter((m): m is number => m !== null)
-          : seats.map((s) => s.marginPastTarget).filter((m): m is number => m !== null);
+      const vsTarget = seats.map((s) => s.marginPastTarget).filter((m): m is number => m !== null);
+      const leads = mine.map((r) => winningLead(r, p.id)).filter((m): m is number => m !== null);
       return {
         playerId: p.id,
         games: mine.length,
         eligible: mine.length >= minGames,
         winRate: mine.length ? mine.reduce((a, r) => a + winShare(r, p.id), 0) / mine.length : 0,
         avgPlacement: avg(seats.map((s) => s.placement).filter((x): x is number => x !== null)),
-        avgMargin: gameKey === 'parcheesi' || gameKey === 'monopoly' ? null : avg(margins),
+        avgVsTarget: TARGET_STAT_GAMES.includes(gameKey) ? avg(vsTarget) : null,
+        avgLead: LEAD_STAT_GAMES.includes(gameKey) ? avg(leads) : null,
       };
     })
     .sort((a, b) => Number(b.eligible) - Number(a.eligible) || b.winRate - a.winRate || b.games - a.games);
