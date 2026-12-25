@@ -18,4 +18,12 @@ export const FLIP7 = {
   giftCard: '#166534',
   giftCardBorder: '#0F4A25',
   giftCardText: '#FFFFFF',
+  /** With a Vengeance only (spec §6). The 13's numeral; the Zero and Lucky 13 share a striped rainbow numeral and a gold border. */
+  numeral13: '#2F80C8',
+  specialBorder: '#CA8A04',
+  specialStripes: ['#2F80C8', '#E3262B', '#EAB308', '#F6EEDC', '#1FA34A'],
+  /** Vengeance modifiers (÷2, −2…−10): coral with white numerals and the dark outline. */
+  minusCard: '#E0674E',
+  minusCardBorder: '#B84A33',
+  minusNumeral: '#FFFFFF',
 } as const;

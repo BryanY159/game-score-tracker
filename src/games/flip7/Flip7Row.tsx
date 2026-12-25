@@ -5,6 +5,7 @@ import type { Seat } from '../../db/repos/matches';
 import { COLOR_HEX } from '../../domain/colors';
 import { flip7Score, hasFlip7, isEntered, type Flip7Raw } from './scoring';
 import type { Badge } from './badges';
+import { num, signed } from '../../domain/targets';
 
 /**
  * One player in the round (mockups Flip7Cards, Flip7Keypad). Tapping the pill
@@ -25,7 +26,10 @@ export function Flip7Row({
   disabled,
   badge = null,
   crownPop = false,
+  points,
 }: {
+  /** This round's points, round-level (a Brutal −15 included); defaults to the entry's own score. */
+  points?: number;
   /** FR-8 AC-14: the rank, or the "more to win" status while anyone is projected over. */
   badge?: Badge | null;
   seat: Seat;
@@ -43,7 +47,8 @@ export function Flip7Row({
   crownPop?: boolean;
 }) {
   const name = seat.player.name;
-  const entry = raw.bust ? 'Bust' : isEntered(raw) ? `+${flip7Score(raw)}` : '–';
+  const pts = points ?? flip7Score(raw);
+  const entry = chipText(raw, pts);
   const sub = showTarget ? `to ${target}` : '';
   return (
     <div
@@ -137,7 +142,9 @@ export function Flip7Tile({
   active,
   disabled,
   onOpen,
+  points,
 }: {
+  points?: number;
   seat: Seat;
   raw: Flip7Raw;
   total: number;
@@ -149,9 +156,9 @@ export function Flip7Tile({
   onOpen: () => void;
 }) {
   const name = seat.player.name;
-  const entered = isEntered(raw);
-  const entry = raw.bust ? 'Bust' : entered ? `+${flip7Score(raw)}` : '–';
-  const spoken = raw.bust ? 'bust' : entered ? String(flip7Score(raw)) : 'not entered';
+  const pts = points ?? flip7Score(raw);
+  const entry = chipText(raw, pts);
+  const spoken = raw.bust ? (pts ? `bust ${num(pts)}` : 'bust') : isEntered(raw) || pts ? num(pts) : 'not entered';
   return (
     <button
       type="button"
@@ -188,4 +195,10 @@ export function Flip7Tile({
       </span>
     </button>
   );
+}
+
+/** The round chip: "+26", "−3" (Brutal), "Bust", or "–" when nothing is entered. A −15 shows even on a busted player. */
+function chipText(raw: Flip7Raw, pts: number): string {
+  if (raw.bust) return pts ? signed(pts) : 'Bust';
+  return isEntered(raw) || pts ? signed(pts) : '–';
 }

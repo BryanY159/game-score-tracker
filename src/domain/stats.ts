@@ -1,6 +1,22 @@
 import type { GameKey } from './types';
 
 /**
+ * FR-14 AC-7: Stats treats Flip 7: With a Vengeance as its own game. Classic and
+ * Flipmas stay together under Flip 7. Only Stats uses this key; games are still
+ * saved as Flip 7 with their edition.
+ */
+export type StatKey = GameKey | 'flip7Vengeance';
+export const STAT_GAMES: { key: StatKey; name: string }[] = [
+  { key: 'parcheesi', name: 'Parcheesi' },
+  { key: 'ticketToRide', name: 'Ticket to Ride' },
+  { key: 'flip7', name: 'Flip 7' },
+  { key: 'flip7Vengeance', name: 'Flip 7: Vengeance' },
+  { key: 'dutchBlitz', name: 'Dutch Blitz' },
+  { key: 'monopoly', name: 'Monopoly' },
+];
+export const statGameName = (k: StatKey) => STAT_GAMES.find((g) => g.key === k)!.name;
+
+/**
  * Stats (FR-14). Everything here is a rate or an average, never a raw total
  * (AC-2). Pure functions over plain records, so they're easy to test.
  */
@@ -17,7 +33,7 @@ export interface StatSeat {
 
 export interface GameRecord {
   matchId: string;
-  gameKey: GameKey;
+  gameKey: StatKey;
   endedAt: number;
   lengthMs: number;
   rounds: number;
@@ -56,7 +72,7 @@ export function winningMargin(r: GameRecord, playerId: string): number | null {
 }
 
 /** AC-1 to AC-3: per game, per player; shown only after the minimum number of games. */
-export function perGame(records: GameRecord[], gameKey: GameKey, players: StatPlayer[], minGames: number): PlayerGameStats[] {
+export function perGame(records: GameRecord[], gameKey: StatKey, players: StatPlayer[], minGames: number): PlayerGameStats[] {
   const games = records.filter((r) => r.gameKey === gameKey);
   return players
     .map((p) => {
@@ -79,7 +95,7 @@ export function perGame(records: GameRecord[], gameKey: GameKey, players: StatPl
 }
 
 /** A-5: the overall figure is the mean of a player's per-game win %, over games where they've reached the minimum. */
-export function overall(records: GameRecord[], players: StatPlayer[], minGames: number, gameKeys: GameKey[]) {
+export function overall(records: GameRecord[], players: StatPlayer[], minGames: number, gameKeys: StatKey[]) {
   return players
     .map((p) => {
       const rates = gameKeys.map((g) => perGame(records, g, [p], minGames)[0]!).filter((s) => s.eligible);
@@ -93,7 +109,7 @@ export function overall(records: GameRecord[], players: StatPlayer[], minGames: 
  * AC-4 / A-8: only games both played. Whoever placed higher wins the matchup;
  * a shared placement is a tie.
  */
-export function headToHead(records: GameRecord[], a: string, b: string, gameKey: GameKey | null) {
+export function headToHead(records: GameRecord[], a: string, b: string, gameKey: StatKey | null) {
   let aWins = 0;
   let bWins = 0;
   let ties = 0;
@@ -116,7 +132,7 @@ export function headToHead(records: GameRecord[], a: string, b: string, gameKey:
 }
 
 /** Head to head opens on the two players with the most games together (in this game, or all games). */
-export function busiestPair(records: GameRecord[], players: StatPlayer[], gameKey: GameKey | null): [string, string] | null {
+export function busiestPair(records: GameRecord[], players: StatPlayer[], gameKey: StatKey | null): [string, string] | null {
   let best: [string, string] | null = null;
   let most = -1;
   for (let i = 0; i < players.length; i++)
@@ -137,7 +153,7 @@ export interface Record_ {
 }
 
 /** AC-5: game-specific stats, as rates and averages, for eligible players. */
-export function gameSpecific(records: GameRecord[], gameKey: GameKey, eligible: Set<string>): Record_[] {
+export function gameSpecific(records: GameRecord[], gameKey: StatKey, eligible: Set<string>): Record_[] {
   const games = records.filter((r) => r.gameKey === gameKey);
   if (!games.length) return [];
   const per = (f: (s: StatSeat, r: GameRecord) => number | null) => {
@@ -190,7 +206,8 @@ export function gameSpecific(records: GameRecord[], gameKey: GameKey, eligible: 
       push('Longest path most often', best(per((s) => (s.details.longestPath ? 1 : 0))), pct);
       break;
     }
-    case 'flip7': {
+    case 'flip7':
+    case 'flip7Vengeance': {
       push('Most Flip 7s per game', best(per((s) => num(s.details.flip7Count))), one);
       push('Lowest bust rate', best(per((s, r) => (r.rounds ? (num(s.details.busts) ?? 0) / r.rounds : null)), -1), pct);
       // Fewest rounds to 200, by player count (FR-8 AC-5, A-4).
@@ -218,7 +235,7 @@ export function gameSpecific(records: GameRecord[], gameKey: GameKey, eligible: 
 }
 
 /** Trend chart: each player's running win % after each of their games, oldest first. */
-export function winTrend(records: GameRecord[], gameKey: GameKey | null, players: StatPlayer[]) {
+export function winTrend(records: GameRecord[], gameKey: StatKey | null, players: StatPlayer[]) {
   const games = records.filter((r) => !gameKey || r.gameKey === gameKey).sort((a, b) => a.endedAt - b.endedAt);
   const tally = new Map(players.map((p) => [p.id, { played: 0, won: 0 }]));
   return games.map((r, i) => {
@@ -238,8 +255,8 @@ export function winTrend(records: GameRecord[], gameKey: GameKey | null, players
  * FR-14 AC-5 (M13): per player, Flip 7s and busts as a % of rounds played,
  * only for players who've reached the minimum number of Flip 7 games (AC-3).
  */
-export function flip7Rates(records: GameRecord[], players: StatPlayer[], minGames: number) {
-  const games = records.filter((r) => r.gameKey === 'flip7');
+export function flip7Rates(records: GameRecord[], players: StatPlayer[], minGames: number, key: 'flip7' | 'flip7Vengeance' = 'flip7') {
+  const games = records.filter((r) => r.gameKey === key);
   return players
     .map((p) => {
       let rounds = 0;

@@ -58,6 +58,7 @@ Each profile has a name, an emoji, a color from the profile palette, and a hide-
 - AC-3: Flip 7 has no entry-mode choice (changed 2026-11-17, mockups `Flip7Cards` and `Flip7Keypad`). Play always uses the card selector, and any player's score can be typed instead from the keypad (FR-8 AC-7).
 - AC-4: Starting a game starts its timer.
 - AC-5: Flip 7 setup has an **Edition** choice: **Classic** or **12 Days of Flipmas** (added 2026-12-18). It defaults to the edition of the most recently started Flip 7 game (not cancelled), and to Classic the first time. The edition is saved with the game (`Match.settings.edition`); games saved without one load and play as Classic.
+- AC-5a (added 2026-12-25): the Edition choice has a third option, **With a Vengeance**. The three are a short vertical list, since they don't fit side by side at 375 px (NFR-6). Choosing Vengeance shows a **Brutal Mode** switch, off by default, remembered with the edition, and hidden for the other editions. Both are saved with the game (`Match.settings.edition: 'vengeance'`, `Match.settings.brutal`). Play shows the tag **Vengeance** or **Vengeance · Brutal** under the one-line header.
 - AC-6: Setup can be pre-filled from a finished game (via **Play again**, FR-12 AC-3). It uses the same players in the same turn order, with the same first player. Guests reuse their guest profiles, and players deleted since are skipped. It keeps the same player colors (or piece colors), the same per-player targets in Flip 7 and Dutch Blitz, and the same Flip 7 edition. Everything stays editable, and Start works right away. Nothing is created until Start: Back from a pre-filled setup goes Home and creates no game.
 - AC-7: The list of saved players to add is in the Frequent order (FR-2 AC-5). Players already added keep their turn order.
 
@@ -142,6 +143,15 @@ Each profile has a name, an emoji, a color from the profile palette, and a hide-
   - **375×667:** if the players don't all fit, only the player list scrolls; the card panel and toolbar stay fixed.
   - **Next player and tapping a pill:** move the entered player's row fully into view above the card panel wherever the list can scroll.
   - **iPad landscape:** the two-pane layout stays, with full-width rows in seat order and the same badges.
+- AC-15: **With a Vengeance** (added 2026-12-25).
+  - **Number tiles:** 0–13 plus **Lucky 13**, 15 tiles in 3 rows of 5, in the cream card style. The 13's numeral is `#2F80C8`. **Lucky 13** and **the Zero** are special cards: a striped rainbow numeral (§6) with the dark outline, a gold border, no extra text, and the accessible names "Lucky 13" and "The Zero". Lucky 13 sits next to the 13: last in 0→13 order, first in 13→0. The order chip reads 0→13 / 13→0. Classic and Flipmas keep their normal 0.
+  - **Modifiers:** one row of six, ÷2 and −2, −4, −6, −8, −10, coral with white outlined numerals, toggling like Classic modifiers with the ring and ✓. No positive modifiers, ×2 or Gift Card.
+  - **Scoring, in order:** (1) sum the number tiles; the 13 and Lucky 13 are 13 each. (2) The Zero without a Flip 7 makes that total 0. (3) A Flip 7 is 7 different tiles: the Zero counts, and the 13 and Lucky 13 count as two. (4) ÷2 halves the total, rounding down. (5) Subtract the minus cards. (6) Standard: the round can't go below 0; Brutal Mode: no floor. (7) A Flip 7 adds +15 (Brutal: AC-16). Example: number cards 48, ÷2 → 24, −4 → 20, Flip 7 +15 → **35**.
+  - **Bust** scores 0. In Brutal Mode, minus cards can still be added to a busted player, so their round can be negative. **Unlucky 7** is just a 7.
+  - **Negatives** (Brutal): rounds and totals can go below 0 and show with a real minus sign (−) everywhere. The keypad gets a **−** key in Brutal Mode for a negative typed score.
+  - **History:** game detail lists each round's breakdown per player: tiles, ÷2, minus cards, the Zero, and a Flip 7 given away.
+  - Live "more to win" (AC-12) and the winner rules (FR-11) use these scores, negatives included.
+- AC-16: **Brutal Mode: the Flip 7 choice.** When a player's entry becomes a Flip 7, a sheet asks **"[Name] flipped 7!"**: **Take +15** (showing the resulting round score), or **Give −15 to:** any other player, busted or not, as color pills with their totals. A −15 is subtracted from that player's round score this round, and their round chip shows it. The choice is saved in the round (`flip7Choice: { type: 'bonus' | 'penalty', targetPlayerId? }`); it starts as +15. It can be changed from a "Flip 7: …" chip in the card panel (also in the round editor), and it clears when the Flip 7 goes away. Standard Vengeance always adds +15.
 
 ### FR-9 Dutch Blitz (Rounds template)
 
@@ -160,6 +170,7 @@ Each profile has a name, an emoji, a color from the profile palette, and a hide-
 ### FR-11 Winners and tie-breakers
 
 - AC-1: In target games (Flip 7 and Dutch Blitz), the winner is the player with the largest margin past their own target. If margins tie, the higher total wins.
+- AC-1a: In Flip 7: With a Vengeance, the totals come from the Vengeance scoring (FR-8 AC-15), and in Brutal Mode they can be negative; margins past target and totals are compared the same way.
 - AC-2: In Ticket to Ride, a tie on total score goes to the player with the most completed destination tickets, then to the longest-path holder.
 - AC-3: If a tie remains or the game has no official tie-breaker, a tie screen offers two choices: declare a shared win, or pick the winner of an outside tie-breaker. With a shared win, Results says "Shared win" with the winners' names on the line below.
 - AC-4: In Flip 7, if players are still tied on both margin and total, the tie screen's default option is "Play another round" (per the official FAQ). It continues the game with all players, not just the tied ones. The extra round adds to the running totals and targets don't change. Any player can win it, including one who wasn't tied. After that round, the winner is decided again under AC-1, and the tie screen comes back if the tie remains, as many times as needed. Shared win and the outside tie-breaker stay available each time. Example: Alex and Sam both on 212 to a 200 target (+12), Jordan on 185. In the extra round Alex scores 20, Sam busts and Jordan scores 30: Alex wins on 232 (+32), Jordan is 2nd on 215 (+15), Sam 3rd on 212.
@@ -198,6 +209,7 @@ Each profile has a name, an emoji, a color from the profile palette, and a hide-
   - Fewest rounds to 200 is listed for each player count.
   - Head to head opens on the two players with the most games together. The picker can switch either player.
   - The Players screen shows each player's overall win %, or "stats after N".
+- AC-7: **Flip 7: Vengeance** is its own game in Stats (added 2026-12-25): its own tab next to Flip 7, which keeps Classic and Flipmas together. It has the same stats as Flip 7 (win %, Flip 7 rate, bust rate, fewest rounds to 200 and the rest), Brutal games included, and it counts as its own game in the "All games" overall average. Games are still saved as Flip 7 with their edition; only Stats splits them.
 
 ### FR-15 Export and restore
 
@@ -249,6 +261,7 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
   - 0–9 toggle that number card, and Shift+1/2/3 toggle 10/11/12.
   - + then 2/4/6/8/0 toggles a modifier (+0 means +10). X toggles ×2.
   - B is Bust and C is Clear. In 12 Days of Flipmas games, G toggles the Gift Card (listed in the ? overlay only in those games).
+  - With a Vengeance: digits and ⇧1/2/3 as in Classic, ⇧4 toggles 13 and L toggles Lucky 13. / toggles ÷2, and − then 2/4/6/8/0 toggles −2 to −10. In Brutal Mode the keypad's − key is −, and on the Flip 7 sheet Enter takes +15 while the arrow keys move between players and Enter gives the −15 to the one with the focus ring. All listed in the ? overlay.
   - K opens the keypad, where digits type and F marks a Flip 7.
   - Enter goes to the next player, and on the last player it's Confirm round.
 - AC-3: Ticket to Ride:
@@ -287,9 +300,9 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
 | --- | --- | --- |
 | Player | name, emoji, color, hideFromStats, isGuest | has many MatchPlayers |
 | GameDefinition | key, name, template, minPlayers, maxPlayers, defaultTarget, pieceColors, tieBreakers | defined in code |
-| Match | gameKey, status (inProgress / finished / cancelled), startedAt, endedAt, pausedDurationMs, pausedAt, settings (Flip 7: `edition`, classic or flipmas; missing means classic), notes (kept but unused since 2026-11-18), endedEarly, log | has many MatchPlayers and Rounds |
+| Match | gameKey, status (inProgress / finished / cancelled), startedAt, endedAt, pausedDurationMs, pausedAt, settings (Flip 7: `edition`, classic, flipmas or vengeance, missing means classic; `brutal` for Vengeance), notes (kept but unused since 2026-11-18), endedEarly, log | has many MatchPlayers and Rounds |
 | MatchPlayer | matchId, playerId, seatOrder, color, target, finalScore, placement, marginPastTarget, isWinner, details (JSON) | belongs to Match and Player |
-| Round | matchId, number, dealerPlayerId (kept but unused since 2026-11-18), entries (per player: score, raw inputs (Flip 7 card entries may carry a `giftCard` flag), flags), confirmed | belongs to Match |
+| Round | matchId, number, dealerPlayerId (kept but unused since 2026-11-18), entries (per player: score, raw inputs (Flip 7 card entries may carry `giftCard`; Vengeance entries `lucky13`, `divideBy2`, `minus` and `flip7Choice`), flags), confirmed | belongs to Match |
 | TurnLog | matchId, entries (player, action, routeLength, at) | Ticket to Ride only, deleted when the game is finalized |
 | Settings | statsMinGames, backupReminder, lastBackupAt | single record |
 | Backup (device only) | createdAt, reason, file (a full export) | automatic backups before a merge; not exported (schema v2) |
@@ -351,6 +364,9 @@ What goes in `details` depends on the game:
 | Modifier card | orange `#F5A623`, border `#D98A12`, coral `#E8524A` numerals with the same dark outline |
 | Bust button | `#B91C1C` with white text |
 | Gift Card button (12 Days of Flipmas only) | festive green `#166534`, border `#0F4A25`, white text |
+| 13's numeral (With a Vengeance only) | `#2F80C8`, with the dark outline |
+| Lucky 13 and the Zero (With a Vengeance only) | striped rainbow numeral: diagonal bands of `#2F80C8`, `#E3262B`, `#EAB308`, a thin `#F6EEDC` gap and `#1FA34A`, with the dark outline; gold border `#CA8A04` |
+| ÷2 and minus cards (With a Vengeance only) | coral `#E0674E`, border `#B84A33`, white numerals with the dark outline |
 
 The cards keep these colors in dark mode, like real cards. The selected ring and ✓ badge use the Text color: `#1F2430` in light mode, as in the mockup, and light in dark mode so they stay visible on the dark panel.
 

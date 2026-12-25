@@ -14,6 +14,8 @@ export interface ProjectionRow {
   total: number;
   target: number;
   raw: Flip7Raw;
+  /** This round's points (round-level, FR-8 AC-15); defaults to the entry's own Classic score. */
+  points?: number;
 }
 
 export type Standing =
@@ -49,7 +51,10 @@ export function neededToBeat(me: Score, leader: Score): { win: number; tie: numb
 }
 
 export function projectRound(rows: ProjectionRow[]): Projection | null {
-  const projected = rows.map((r) => ({ ...r, soFar: flip7Score(r.raw), projected: r.total + flip7Score(r.raw) }));
+  const projected = rows.map((r) => {
+    const pts = r.points ?? flip7Score(r.raw);
+    return { ...r, soFar: pts, projected: r.total + pts };
+  });
   if (!projected.some((p) => p.projected >= p.target)) return null;
   // Ties at the top keep seat order, so the leader doesn't flicker.
   const leader = [...projected].sort((a, b) => better({ total: a.projected, target: a.target }, { total: b.projected, target: b.target }))[0]!;

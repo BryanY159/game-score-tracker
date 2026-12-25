@@ -6,6 +6,7 @@ import { CASEY, EIGHT, FOUR, MORGAN } from './fixtures/players';
 import { NOW } from './fixtures/matches';
 import { MONOPOLY_EIGHT, MONOPOLY_MID, MONOPOLY_SHARED } from './fixtures/monopoly';
 import { BLITZ_DONE, BLITZ_EIGHT, BLITZ_HANDICAP, BLITZ_MID, BLITZ_TIE } from './fixtures/dutchBlitz';
+import { VENG_BRUTAL_EIGHT, VENG_BRUTAL_THREE, VENG_THREE } from './fixtures/flip7';
 import { FLIP7_CARDS, FLIP7_FLIPMAS, FLIP7_FLIPMAS_DONE, FLIP7_NEAR, FLIP7_NEAR_EIGHT, FLIP7_THREE, FLIP7_THREE_NEAR, FLIP7_DONE, FLIP7_EIGHT, FLIP7_MID, FLIP7_TIE } from './fixtures/flip7';
 import { TTR_END, TTR_FINAL_ROUND, TTR_FIVE, TTR_MID, TTR_TIE } from './fixtures/ticketToRide';
 import { STATS_HISTORY } from './fixtures/stats';
@@ -301,6 +302,39 @@ const SCREENS: Screen[] = [
   },
   // The same with 8 players (compact rows), one of them busted.
   { name: 'flip7-more-to-win-eight', hash: `#/play/${FLIP7_NEAR_EIGHT.matches[0]!.id}`, ready: 'Flip 7', seed: FLIP7_NEAR_EIGHT },
+  // FR-8 AC-15/16: With a Vengeance and Brutal Mode.
+  {
+    name: 'veng-three',
+    hash: `#/play/${VENG_THREE.matches[0]!.id}`,
+    ready: 'Flip 7',
+    seed: VENG_THREE,
+    act: async (page) => {
+      await pickForCards(page, 'Alex');
+    },
+  },
+  { name: 'veng-brutal-eight', hash: `#/play/${VENG_BRUTAL_EIGHT.matches[0]!.id}`, ready: 'Flip 7', seed: VENG_BRUTAL_EIGHT },
+  {
+    name: 'veng-brutal-sheet-three',
+    hash: `#/play/${VENG_BRUTAL_THREE.matches[0]!.id}`,
+    ready: 'Flip 7',
+    seed: VENG_BRUTAL_THREE,
+    act: async (page) => {
+      await pickForCards(page, 'Alex');
+      for (const n of [1, 2, 3, 4, 5, 6, 7]) await page.getByRole('button', { name: `Card ${n}`, exact: true }).click();
+      await page.getByRole('dialog', { name: 'Alex flipped 7!' }).waitFor();
+    },
+  },
+  {
+    name: 'veng-brutal-sheet-eight',
+    hash: `#/play/${VENG_BRUTAL_EIGHT.matches[0]!.id}`,
+    ready: 'Flip 7',
+    seed: VENG_BRUTAL_EIGHT,
+    act: async (page) => {
+      await pickForCards(page, 'Alex');
+      for (const n of [1, 3, 4, 5]) await page.getByRole('button', { name: `Card ${n}`, exact: true }).click();
+      await page.getByRole('dialog', { name: 'Alex flipped 7!' }).waitFor();
+    },
+  },
   {
     name: 'flip7-round-edit',
     hash: `#/play/${FLIP7_MID.matches[0]!.id}`,

@@ -32,7 +32,8 @@ export function CountUp({ value, className, ...rest }: { value: number; classNam
   }, [value, reduced]);
   return (
     <span className={className} {...rest} data-value={value}>
-      {shown}
+      {/* Negative totals (Flip 7 Brutal Mode) use a real minus sign. */}
+      {shown < 0 ? `−${-shown}` : shown}
     </span>
   );
 }

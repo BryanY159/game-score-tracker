@@ -23,9 +23,8 @@ import { Avatar, PlayerPill } from '../components/PlayerPill';
 import { Sheet } from '../components/Sheet';
 import { db } from '../db/schema';
 import { listPlayersFrequent } from '../db/repos/players';
-import { createMatch, getMatchBundle, lastFlip7Edition, type MatchBundle } from '../db/repos/matches';
-import { Segmented } from '../components/Segmented';
-import { editionOf, type Flip7Edition } from '../games/flip7/scoring';
+import { createMatch, getMatchBundle, lastFlip7Rules, type MatchBundle } from '../db/repos/matches';
+import { rulesOf, type Flip7Edition } from '../games/flip7/scoring';
 import { assignColor, COLOR_HEX, COLOR_NAME, freeColors } from '../domain/colors';
 import type { GameDefinition, Player, PlayerColor } from '../domain/types';
 import { getGame, playerLimits } from '../games/registry';
@@ -84,9 +83,13 @@ function Setup({ game, prefill }: { game: GameDefinition; prefill: MatchBundle |
   const [guestOpen, setGuestOpen] = useState(false);
   const [starting, setStarting] = useState(false);
   // FR-3 AC-5: Flip 7's edition defaults to the one used last, Classic the first time.
-  const lastEdition = useLiveQuery(() => (game.key === 'flip7' ? lastFlip7Edition(db) : Promise.resolve(null)), [game.key]);
-  const [editionChoice, setEditionChoice] = useState<Flip7Edition | null>(() => (prefill && game.key === 'flip7' ? editionOf(prefill.match.settings) : null));
-  const edition: Flip7Edition = editionChoice ?? lastEdition ?? 'classic';
+  // Brutal Mode (Vengeance only) is remembered with the edition.
+  const last = useLiveQuery(() => (game.key === 'flip7' ? lastFlip7Rules(db) : Promise.resolve(null)), [game.key]);
+  const prefillRules = prefill && game.key === 'flip7' ? rulesOf(prefill.match.settings) : null;
+  const [editionChoice, setEditionChoice] = useState<Flip7Edition | null>(() => prefillRules?.edition ?? null);
+  const [brutalChoice, setBrutalChoice] = useState<boolean | null>(() => prefillRules?.brutal ?? null);
+  const edition: Flip7Edition = editionChoice ?? last?.edition ?? 'classic';
+  const brutal = edition === 'vengeance' && (brutalChoice ?? (last?.edition === 'vengeance' && last.brutal));
 
   const limits = playerLimits(game, override);
   const normal = playerLimits(game, false);
@@ -146,7 +149,7 @@ function Setup({ game, prefill }: { game: GameDefinition; prefill: MatchBundle |
         color: p.color,
         target: p.target ?? game.defaultTarget,
       })),
-      game.key === 'flip7' ? { edition } : {},
+      game.key === 'flip7' ? (edition === 'vengeance' ? { edition, brutal } : { edition }) : {},
     );
     navigate(`/play/${match.id}`, { replace: true });
   }
@@ -166,15 +169,36 @@ function Setup({ game, prefill }: { game: GameDefinition; prefill: MatchBundle |
         {game.key === 'flip7' && (
           <section className="flex flex-col gap-2">
             <h2 className="m-0 text-[17px] font-extrabold">Edition</h2>
-            <Segmented
-              label="Edition"
-              value={edition}
-              onChange={setEditionChoice}
-              options={[
-                { value: 'classic', label: 'Classic' },
-                { value: 'flipmas', label: '12 Days of Flipmas' },
-              ]}
-            />
+            {/* Three editions don't fit side by side at 375 px (NFR-6), so they're a short list. */}
+            <div role="radiogroup" aria-label="Edition" className="flex flex-col gap-1 rounded-[14px] bg-surface p-[3px]">
+              {(
+                [
+                  ['classic', 'Classic'],
+                  ['flipmas', '12 Days of Flipmas'],
+                  ['vengeance', 'With a Vengeance'],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={edition === value}
+                  onClick={() => setEditionChoice(value)}
+                  className={`flex h-11 items-center rounded-[11px] px-3.5 text-left text-[15px] ${edition === value ? 'bg-bg font-extrabold text-text shadow-sm' : 'font-bold text-text-2'}`}
+                >
+                  <NoWrap>{label}</NoWrap>
+                </button>
+              ))}
+            </div>
+            {edition === 'vengeance' && (
+              <div className="flex items-center gap-3 rounded-2xl border-[1.5px] border-border px-3.5 py-1.5">
+                <div className="flex flex-1 flex-col">
+                  <span className="text-[15px] font-extrabold">Brutal Mode</span>
+                  <span className="text-[13px] leading-snug text-text-2">No floor at 0, and a Flip 7 can give −15 instead.</span>
+                </div>
+                <Toggle label="Brutal Mode" checked={brutal} onChange={setBrutalChoice} />
+              </div>
+            )}
           </section>
         )}
         <section className="flex flex-col gap-2">

@@ -1,3 +1,4 @@
+import { num } from '../domain/targets';
 import type { MatchBundle, Seat } from '../db/repos/matches';
 import { formatMoney } from './monopoly/scoring';
 
@@ -12,7 +13,7 @@ export function seatValue(b: MatchBundle, s: Seat): string {
       return s.mp.details.bankruptAt !== undefined ? 'Bankrupt' : 'Last standing';
     }
     default:
-      return s.mp.finalScore !== null ? String(s.mp.finalScore) : '';
+      return s.mp.finalScore !== null ? num(s.mp.finalScore) : '';
   }
 }
 

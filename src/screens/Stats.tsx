@@ -8,8 +8,8 @@ import { db } from '../db/schema';
 import { loadStats } from '../db/repos/stats';
 import { COLOR_HEX } from '../domain/colors';
 import { busiestPair, flip7Rates, gameSpecific, headToHead, overall, perGame, winTrend, type GameRecord } from '../domain/stats';
-import type { GameKey, Player } from '../domain/types';
-import { GAMES, requireGame } from '../games/registry';
+import type { Player } from '../domain/types';
+import { STAT_GAMES, statGameName, type StatKey } from '../domain/stats';
 import { useLandscape } from '../hooks/useLandscape';
 
 const WinTrend = lazy(() => import('../components/charts/WinTrend'));
@@ -18,20 +18,20 @@ const pct = (x: number) => `${Math.round(x * 100)}%`;
 /** FR-14: per-game and overall stats, head to head, game records and the win % trend. */
 export function Stats() {
   const data = useLiveQuery(async () => ({ ...(await loadStats(db)), profiles: await db.players.toArray() }), []);
-  const [tab, setTab] = useState<GameKey | null>(null);
+  const [tab, setTab] = useState<StatKey | null>(null);
   // NFR-3 landscape: the list of games beside the selected game's stats.
   const land = useLandscape();
   if (!data) return <ScreenHeader title="Stats" />;
   const { records, players, minGames, profiles } = data;
   const profile = (id: string) => profiles.find((p) => p.id === id)!;
-  const played = GAMES.filter((g) => records.some((r) => r.gameKey === g.key));
+  const played = STAT_GAMES.filter((g) => records.some((r) => r.gameKey === g.key));
   const details = (
     <>
           <div className="grid grid-cols-1 gap-5 px-4 md:grid-cols-2">
             <Leaderboard records={records} players={players} minGames={minGames} tab={tab} profile={profile} />
             <div className="flex flex-col gap-5">
               <HeadToHead records={records} players={players} tab={tab} profile={profile} />
-              {tab === 'flip7' && <Flip7Rates records={records} players={players} minGames={minGames} profile={profile} />}
+              {(tab === 'flip7' || tab === 'flip7Vengeance') && <Flip7Rates records={records} players={players} minGames={minGames} profile={profile} gameKey={tab} />}
               {tab && <GameRecords records={records} tab={tab} eligible={new Set(perGame(records, tab, players, minGames).filter((s) => s.eligible).map((s) => s.playerId))} profile={profile} />}
             </div>
           </div>
@@ -97,7 +97,7 @@ function Leaderboard({
   records: GameRecord[];
   players: { id: string; name: string }[];
   minGames: number;
-  tab: GameKey | null;
+  tab: StatKey | null;
   profile: (id: string) => Player;
 }) {
   const rows = tab
@@ -113,7 +113,7 @@ function Leaderboard({
           .filter(Boolean)
           .join(' · '),
       }))
-    : overall(records, players, minGames, GAMES.map((g) => g.key)).map((s) => ({
+    : overall(records, players, minGames, STAT_GAMES.map((g) => g.key)).map((s) => ({
         id: s.playerId,
         eligible: s.eligible,
         rate: s.winRate,
@@ -167,7 +167,7 @@ function Leaderboard({
   );
 }
 
-function HeadToHead({ records, players, tab, profile }: { records: GameRecord[]; players: { id: string; name: string }[]; tab: GameKey | null; profile: (id: string) => Player }) {
+function HeadToHead({ records, players, tab, profile }: { records: GameRecord[]; players: { id: string; name: string }[]; tab: StatKey | null; profile: (id: string) => Player }) {
   const [picked, setPicked] = useState<[string, string] | null>(null);
   const [choosing, setChoosing] = useState<0 | 1 | null>(null);
   if (players.length < 2) return null;
@@ -261,12 +261,12 @@ function PickButton({ player, onClick }: { player: Player; onClick: () => void }
   );
 }
 
-function GameRecords({ records, tab, eligible, profile }: { records: GameRecord[]; tab: GameKey; eligible: Set<string>; profile: (id: string) => Player }) {
+function GameRecords({ records, tab, eligible, profile }: { records: GameRecord[]; tab: StatKey; eligible: Set<string>; profile: (id: string) => Player }) {
   const recs = gameSpecific(records, tab, eligible);
   if (!recs.length) return null;
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="m-0 text-[17px] font-extrabold">{requireGame(tab).name} records</h2>
+      <h2 className="m-0 text-[17px] font-extrabold">{statGameName(tab)} records</h2>
       <ul className="m-0 flex list-none flex-col p-0" aria-label="Records">
         {recs.map((r) => (
           <li key={r.label} className="flex min-h-12 items-center gap-3 border-b border-border py-1 last:border-b-0">
@@ -319,8 +319,8 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
 }
 
 /** FR-14 AC-5 (M13): Flip 7 rate and bust rate per player, as % of rounds played. */
-function Flip7Rates({ records, players, minGames, profile }: { records: GameRecord[]; players: { id: string; name: string }[]; minGames: number; profile: (id: string) => Player }) {
-  const rows = flip7Rates(records, players, minGames);
+function Flip7Rates({ records, players, minGames, profile, gameKey }: { records: GameRecord[]; players: { id: string; name: string }[]; minGames: number; profile: (id: string) => Player; gameKey: 'flip7' | 'flip7Vengeance' }) {
+  const rows = flip7Rates(records, players, minGames, gameKey);
   if (!rows.length) return null;
   return (
     <section className="flex flex-col gap-2">

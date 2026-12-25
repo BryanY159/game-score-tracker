@@ -1,16 +1,27 @@
 import { NoWrap } from '../../components/NoWrap';
 import type { Match } from '../../domain/types';
-import { editionOf } from './scoring';
+import { rulesOf } from './scoring';
 
-/** A small tag on 12 Days of Flipmas games, in Results and History (FR-8 AC-10). Nothing for Classic or other games. */
+/** The edition's tag text: "Flipmas", "Vengeance" or "Vengeance · Brutal"; nothing for Classic or other games. */
+export function editionTag(match: Match): string | undefined {
+  if (match.gameKey !== 'flip7') return undefined;
+  const r = rulesOf(match.settings);
+  if (r.edition === 'flipmas') return 'Flipmas';
+  if (r.edition === 'vengeance') return r.brutal ? 'Vengeance · Brutal' : 'Vengeance';
+  return undefined;
+}
+
+/** A small edition tag in Results and History (FR-8 AC-10, AC-15). Nothing for Classic or other games. */
 export function FlipmasTag({ match }: { match: Match }) {
-  if (match.gameKey !== 'flip7' || editionOf(match.settings) !== 'flipmas') return null;
+  const tag = editionTag(match);
+  if (!tag) return null;
+  const label = tag === 'Flipmas' ? '12 Days of Flipmas edition' : tag === 'Vengeance' ? 'With a Vengeance edition' : 'With a Vengeance edition, Brutal Mode';
   return (
     <NoWrap
-      aria-label="12 Days of Flipmas edition"
+      aria-label={label}
       className="inline-flex h-6 shrink-0 items-center rounded-full border-[1.5px] border-border px-2 text-[12px] font-extrabold text-text"
     >
-      Flipmas
+      {tag}
     </NoWrap>
   );
 }

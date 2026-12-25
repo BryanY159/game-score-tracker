@@ -15,7 +15,10 @@ export function GameHeader({
   backTo = '/',
   onBack,
   oneLine = false,
+  tag,
 }: {
+  /** A small tag after the title, e.g. the Flip 7 edition ("Vengeance · Brutal"). On one line it goes under the title row. */
+  tag?: string;
   /** One compact line: "Flip 7 · Round 9" beside back and the trailing item (FR-8 AC-14). */
   oneLine?: boolean;
   title: string;
@@ -53,8 +56,14 @@ export function GameHeader({
             </NoWrap>
           )}
         </div>
+        {!oneLine && tag && <TagChip tag={tag} />}
         {trailing}
       </div>
+      {oneLine && tag && (
+        <div className="-mt-1 flex px-4 pb-1">
+          <TagChip tag={tag} />
+        </div>
+      )}
     </header>
   );
 }
@@ -196,5 +205,13 @@ export function ScoreRow({
         {value}
       </NoWrap>
     </li>
+  );
+}
+
+function TagChip({ tag }: { tag: string }) {
+  return (
+    <NoWrap data-edition-tag="" className="inline-flex h-6 shrink-0 items-center rounded-full border-[1.5px] border-border px-2 text-[12px] font-extrabold text-text">
+      {tag}
+    </NoWrap>
   );
 }

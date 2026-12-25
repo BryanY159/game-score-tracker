@@ -58,3 +58,8 @@ function sameSet(a: string[], b: string[]) {
 export function signed(n: number): string {
   return n >= 0 ? `+${n}` : `−${Math.abs(n)}`;
 }
+
+/** A plain number with a real minus sign when negative: "175", "−12". */
+export function num(n: number): string {
+  return n < 0 ? `−${-n}` : String(n);
+}

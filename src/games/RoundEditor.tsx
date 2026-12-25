@@ -7,7 +7,9 @@ import type { Seat } from '../db/repos/matches';
 import { COLOR_HEX } from '../domain/colors';
 import type { GameKey, Round, RoundEntry } from '../domain/types';
 import { RoundEditSheet } from './dutchBlitz/RoundsSheets';
-import { FLIP7_BONUS, flip7Entry, flip7Score, hasFlip7, rawOf, type Flip7Raw } from './flip7/scoring';
+import { CLASSIC_RULES, FLIP7_BONUS, flip7Entries, flip7Score, hasFlip7, rawOf, roundScores, type Flip7Raw, type Flip7Rules } from './flip7/scoring';
+import { Flip7ChoiceSheet } from './flip7/Flip7ChoiceSheet';
+import { num } from '../domain/targets';
 import { EntryPanel, type Panel } from './flip7/EntryPanel';
 
 /** Edit one past round (FR-5 AC-4), with the right inputs for the game. */
@@ -15,6 +17,8 @@ export function RoundEditor(props: {
   gameKey: GameKey;
   /** Flip 7, 12 Days of Flipmas edition (Gift Card). */
   flipmas?: boolean;
+  /** Flip 7's edition and Brutal Mode (FR-8 AC-15). */
+  rules?: Flip7Rules;
   seats: Seat[];
   round: Round;
   onSave: (entries: RoundEntry[]) => void;
@@ -28,7 +32,23 @@ export function RoundEditor(props: {
  * A past Flip 7 round (FR-8 AC-8): pick a player, then the keypad opens for
  * them by default; Back to cards switches to the card selector.
  */
-function Flip7RoundEdit({ seats, round, onSave, onClose, flipmas = false }: { seats: Seat[]; round: Round; onSave: (e: RoundEntry[]) => void; onClose: () => void; flipmas?: boolean }) {
+function Flip7RoundEdit({
+  seats,
+  round,
+  onSave,
+  onClose,
+  flipmas = false,
+  rules = CLASSIC_RULES,
+}: {
+  seats: Seat[];
+  round: Round;
+  onSave: (e: RoundEntry[]) => void;
+  onClose: () => void;
+  flipmas?: boolean;
+  rules?: Flip7Rules;
+}) {
+  const brutal = rules.edition === 'vengeance' && rules.brutal;
+  const [choiceFor, setChoiceFor] = useState<string | null>(null);
   const [raws, setRaws] = useState<Record<string, Flip7Raw>>(() =>
     Object.fromEntries(seats.map((s) => [s.player.id, rawOf(round.entries.find((x) => x.playerId === s.player.id), 'number')])),
   );
@@ -36,14 +56,24 @@ function Flip7RoundEdit({ seats, round, onSave, onClose, flipmas = false }: { se
   const [panel, setPanel] = useState<Panel>('keypad');
   const ids = seats.map((s) => s.player.id);
   const raw = raws[active]!;
-  const set = (r: Flip7Raw) => setRaws((x) => ({ ...x, [active]: r }));
+  const set = (input: Flip7Raw) => {
+    let r = input;
+    if (!hasFlip7(r) && r.flip7Choice) r = { ...r, flip7Choice: undefined };
+    if (brutal && hasFlip7(r) && !r.flip7Choice) {
+      r = { ...r, flip7Choice: { type: 'bonus' } };
+      setChoiceFor(active);
+    }
+    setRaws((x) => ({ ...x, [active]: r }));
+  };
+  const listed = seats.map((s) => ({ playerId: s.player.id, raw: raws[s.player.id]! }));
+  const points = roundScores(listed, rules);
   const next = () => setActive(ids[(ids.indexOf(active) + 1) % ids.length]!);
   const shown: Flip7Raw =
     panel === 'keypad'
       ? raw.mode === 'number'
         ? raw
         : // A cards round opens on the keypad with its score typed in, so it can be corrected.
-          { mode: 'number', value: raw.bust ? null : flip7Score(raw) - (hasFlip7(raw) ? FLIP7_BONUS : 0), bust: raw.bust, flip7: hasFlip7(raw) }
+          { mode: 'number', value: raw.bust ? null : flip7Score(raw, rules) - (hasFlip7(raw) && raw.flip7Choice?.type !== 'penalty' ? FLIP7_BONUS : 0), bust: raw.bust, flip7: hasFlip7(raw), flip7Choice: raw.flip7Choice }
       : raw.mode === 'cards'
         ? raw
         : { mode: 'cards', cards: [], mods: [], x2: false, bust: raw.bust };
@@ -52,7 +82,7 @@ function Flip7RoundEdit({ seats, round, onSave, onClose, flipmas = false }: { se
       title={`Edit round ${round.number}`}
       onClose={onClose}
       footer={
-        <Button className="flex-1" onClick={() => onSave(seats.map((s) => flip7Entry(s.player.id, raws[s.player.id]!)))}>
+        <Button className="flex-1" onClick={() => onSave(flip7Entries(listed, rules))}>
           Save round
         </Button>
       }
@@ -74,7 +104,7 @@ function Flip7RoundEdit({ seats, round, onSave, onClose, flipmas = false }: { se
               <NoWrap truncate className="flex-1 text-base font-bold">
                 {s.player.name}
               </NoWrap>
-              <NoWrap className="tabular text-[17px] font-extrabold">{r.bust ? 'Bust' : flip7Score(r)}</NoWrap>
+              <NoWrap className="tabular text-[17px] font-extrabold">{r.bust && !points[s.player.id] ? 'Bust' : num(points[s.player.id] ?? 0)}</NoWrap>
             </button>
           );
         })}
@@ -90,7 +120,25 @@ function Flip7RoundEdit({ seats, round, onSave, onClose, flipmas = false }: { se
           }}
           onNext={next}
           flipmas={flipmas}
+          rules={rules}
+          flip7Choice={brutal && hasFlip7(raw) ? { label: raw.flip7Choice?.type === 'penalty' ? `−15 to ${seats.find((s) => s.player.id === (raw.flip7Choice as { targetPlayerId: string }).targetPlayerId)?.player.name ?? '?'}` : '+15', onOpen: () => setChoiceFor(active) } : null}
         />
+        {choiceFor && (
+          <Flip7ChoiceSheet
+            name={seats.find((s) => s.player.id === choiceFor)!.player.name}
+            withBonus={flip7Score({ ...raws[choiceFor]!, flip7Choice: { type: 'bonus' } }, rules)}
+            others={seats.filter((s) => s.player.id !== choiceFor).map((s) => ({ seat: s, total: points[s.player.id] ?? 0 }))}
+            onBonus={() => {
+              setRaws((x) => ({ ...x, [choiceFor]: { ...x[choiceFor]!, flip7Choice: { type: 'bonus' } } }));
+              setChoiceFor(null);
+            }}
+            onPenalty={(targetPlayerId) => {
+              setRaws((x) => ({ ...x, [choiceFor]: { ...x[choiceFor]!, flip7Choice: { type: 'penalty', targetPlayerId } } }));
+              setChoiceFor(null);
+            }}
+            onClose={() => setChoiceFor(null)}
+          />
+        )}
       </div>
     </Sheet>
   );
