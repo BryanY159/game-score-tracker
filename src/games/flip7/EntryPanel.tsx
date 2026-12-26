@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { NoWrap } from '../../components/NoWrap';
 import { CLASSIC_RULES, FLIP7_BONUS, FLIP7_UNIQUE, MINUS_CARDS, MODIFIERS, NUMBER_CARDS, VENGEANCE_NUMBERS, flip7Score, hasFlip7, toggleDivideBy2, toggleGiftCard, toggleLucky13, toggleMinus, toggleMod, toggleNumber, toggleX2, uniqueCards, GIFT_CARD, type Flip7Raw, type Flip7Rules } from './scoring';
 import { num } from '../../domain/targets';
@@ -6,8 +6,6 @@ import { FLIP7 } from './tokens';
 import { digitOf, isEscape, isMinus, isPlus, key, shiftDigitOf, useShortcuts, type Shortcut } from '../../hooks/useShortcuts';
 
 type Cards = Extract<Flip7Raw, { mode: 'cards' }>;
-type Typed = Extract<Flip7Raw, { mode: 'number' }>;
-export type Panel = 'cards' | 'keypad';
 type CardOrder = 'asc' | 'desc';
 const CARD_ORDER_KEY = 'flip7.cardOrder';
 function readCardOrder(): CardOrder {
@@ -19,7 +17,6 @@ function readCardOrder(): CardOrder {
 }
 
 const blankCards: Cards = { mode: 'cards', cards: [], mods: [], x2: false, bust: false };
-const blankTyped: Typed = { mode: 'number', value: null, bust: false, flip7: false };
 // The selected ring and ✓ use the Text color: the mockup's #1F2430 in light mode, light in dark mode so they show.
 const ring = '0 0 0 3px var(--surface), 0 0 0 5px var(--text)';
 const outlined = (width: number) => ({ WebkitTextStroke: `${width}px ${FLIP7.numeralOutline}`, paintOrder: 'stroke fill' as const });
@@ -52,14 +49,13 @@ function vengeanceSum(raw: Flip7Raw, rules: Flip7Rules): string {
 }
 
 /**
- * The Flip 7 entry panel (FR-8): the card selector (mockup Flip7Cards) and the
- * keypad (Flip7Keypad), shared by play and the past-round editor.
+ * The Flip 7 card selector (FR-8, mockup Flip7Cards), shared by play and the
+ * past-round editor. Flip 7 has no keypad (removed 2026-12-26): a typed round
+ * from before then shows as a note, and tapping a card starts it afresh with cards.
  */
 export function EntryPanel({
   name,
   raw,
-  panel,
-  onPanel,
   onChange,
   onBust,
   onNext,
@@ -81,12 +77,10 @@ export function EntryPanel({
   flipmas?: boolean;
   /** Enter (FR-20 AC-2); defaults to onNext. Play makes it Confirm round once everyone is in. */
   onEnter?: () => void;
-  /** Shown instead of "No cards yet", e.g. "Typed 31" when the score came from the keypad. */
+  /** Shown instead of "No cards yet", e.g. "Typed 31" for an old round typed on the removed keypad. */
   note?: string;
   name: string;
   raw: Flip7Raw;
-  panel: Panel;
-  onPanel: (p: Panel) => void;
   onChange: (r: Flip7Raw) => void;
   /** Bust, then move on. */
   onBust: () => void;
@@ -97,8 +91,6 @@ export function EntryPanel({
   const brutal = vengeance && rules.brutal;
   const giftCards = flipmas || rules.edition === 'flipmas';
   const cards = raw.mode === 'cards' ? raw : blankCards;
-  const typed = raw.mode === 'number' ? raw : blankTyped;
-  const input = useRef<HTMLInputElement>(null);
   // "+" waits for 2/4/6/8/0 to pick a modifier (FR-20 AC-2).
   const [plus, setPlus] = useState(false);
   // FR-8 AC-13: number cards 0→12 or 12→0, remembered on this device. Keys still map to card values.
@@ -111,24 +103,10 @@ export function EntryPanel({
       // Storage blocked: the choice just isn't remembered.
     }
   };
-  // The keypad's sign: Brutal Mode allows a negative round score (FR-8 AC-15).
-  const [negative, setNegative] = useState(false);
-  const neg = typed.value !== null && typed.value !== 0 ? typed.value < 0 : negative;
-  const text = typed.value === null ? '' : String(Math.abs(typed.value));
-  const setValue = (v: number | null) => onChange({ ...typed, value: v, bust: false });
-  const flipSign = () => {
-    setNegative(!neg);
-    if (typed.value) setValue(-typed.value);
-  };
   // Every card is a toggle: tap to select, tap again to unselect (FR-8 AC-2).
   const tapCard = (n: number) => {
     const next = toggleNumber(cards, n);
     if (next !== cards) onChange(next);
-  };
-  const typeDigit = (d: number) => {
-    if (text.length >= 3) return;
-    const v = Number((text === '0' ? '' : text) + d);
-    setValue(neg && v !== 0 ? -v : v);
   };
   const tapLucky = () => {
     const next = toggleLucky13(cards);
@@ -139,17 +117,7 @@ export function EntryPanel({
     { keys: 'B', label: 'Bust', match: key('b'), run: onBust },
     { keys: 'Enter', label: 'Next player, or Confirm round when everyone is in', match: key('Enter'), run: enter, whileTyping: true },
   ];
-  const keys: Shortcut[] =
-    panel === 'keypad'
-      ? [
-          { keys: '0–9', label: 'Type the score', match: (e) => digitOf(e) !== null, run: (e) => typeDigit(digitOf(e)!) },
-          { keys: 'Delete', label: 'Delete a digit', match: key('Backspace'), run: () => setValue(text.length > 1 ? Number(text.slice(0, -1)) : null) },
-          { keys: 'F', label: 'Flip 7!', match: key('f'), run: () => onChange({ ...typed, flip7: !typed.flip7, bust: false }) },
-          ...(brutal ? [{ keys: '−', label: 'Negative score (Brutal Mode)', match: isMinus, run: flipSign }] : []),
-          { keys: 'K', label: 'Back to cards', match: key('k'), run: () => onPanel('cards') },
-          ...common,
-        ]
-      : [
+  const keys: Shortcut[] = [
           {
             keys: '0–9',
             label: 'Number card (press again to remove)',
@@ -180,89 +148,11 @@ export function EntryPanel({
           ...(giftCards
             ? [{ keys: 'G', label: 'Gift Card +10 (toggle)', match: key('g'), run: () => !cards.bust && onChange(toggleGiftCard(cards)) }]
             : []),
-          { keys: 'K', label: 'Open the keypad', match: key('k'), run: () => onPanel('keypad') },
           ...common,
           // A stray key cancels a waiting "+".
           { keys: '', label: '', listed: false, enabled: plus, match: (e) => isEscape(e) || e.key.length === 1, run: () => setPlus(false) },
-        ];
+  ];
   useShortcuts(`Flip 7: ${name}`, keys);
-
-  if (panel === 'keypad') {
-    const digit = (d: string) => (
-      <button key={d} type="button" onClick={() => typeDigit(Number(d))} className="tabular h-12 rounded-[14px] bg-bg text-[22px] font-bold text-text">
-        {d}
-      </button>
-    );
-    return (
-      <div className="flex flex-col gap-2 rounded-[24px] bg-surface p-3" role="group" aria-label={`${name}'s score keypad`}>
-        <div className="flex items-center justify-between gap-2">
-          <NoWrap truncate className="text-[15px] font-bold">
-            {name}
-          </NoWrap>
-          <button type="button" onClick={() => onPanel('cards')} className="flex h-11 shrink-0 items-center gap-1.5 rounded-[22px] border-[1.5px] border-text bg-bg px-3 text-[14px] font-extrabold text-text">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-              <rect x="3" y="5" width="8" height="12" rx="2" />
-              <rect x="13" y="7" width="8" height="12" rx="2" />
-            </svg>
-            <NoWrap>Back to cards</NoWrap>
-          </button>
-        </div>
-        {strip && <Strip strip={strip} />}
-        <input
-          ref={input}
-          aria-label={`${name}'s round score`}
-          inputMode="numeric"
-          pattern="[0-9]*"
-          value={typed.bust ? '' : `${neg && text ? '−' : ''}${text}`}
-          placeholder={typed.bust ? 'Bust' : '0'}
-          onChange={(e) => {
-            const d = e.target.value.replace(/\D/g, '').slice(0, 3);
-            const minus = brutal && /^[-−]/.test(e.target.value);
-            setValue(d === '' ? null : minus && Number(d) !== 0 ? -Number(d) : Number(d));
-          }}
-          onKeyDown={(e) => {
-            // F marks a Flip 7 even while the field has focus (FR-20 AC-2).
-            if (e.key.toLowerCase() === 'f' && !e.metaKey && !e.ctrlKey) {
-              e.preventDefault();
-              onChange({ ...typed, flip7: !typed.flip7, bust: false });
-            }
-          }}
-          className="tabular h-12 w-full bg-transparent text-center text-[40px] leading-none font-extrabold text-text outline-none placeholder:text-text-2"
-        />
-        <div className="grid grid-cols-4 gap-1.5">
-          {['1', '2', '3'].map(digit)}
-          <button type="button" onClick={onBust} className="h-12 rounded-[14px] text-[16px] font-extrabold" style={{ background: FLIP7.bust, color: FLIP7.bustText }}>
-            <NoWrap>Bust</NoWrap>
-          </button>
-          {['4', '5', '6'].map(digit)}
-          <button
-            type="button"
-            aria-pressed={typed.flip7}
-            onClick={() => onChange({ ...typed, flip7: !typed.flip7, bust: false })}
-            className={`h-12 rounded-[14px] border-[1.5px] border-text text-[15px] font-extrabold ${typed.flip7 ? 'bg-text text-bg' : 'bg-bg text-text'}`}
-          >
-            <NoWrap>Flip 7!</NoWrap>
-          </button>
-          {['7', '8', '9'].map(digit)}
-          <button type="button" aria-label="Delete" onClick={() => setValue(text.length > 1 ? Number(text.slice(0, -1)) : null)} className="flex h-12 items-center justify-center rounded-[14px] bg-bg text-text">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M21 5H9l-6 7 6 7h12z" />
-              <path d="M17 9l-6 6M11 9l6 6" />
-            </svg>
-          </button>
-          {brutal ? (
-            <button type="button" aria-label="Negative score" aria-pressed={neg} onClick={flipSign} className={`h-12 rounded-[14px] text-[24px] font-bold ${neg ? 'bg-text text-bg' : 'bg-bg text-text'}`}>
-              −
-            </button>
-          ) : (
-            <span />
-          )}
-          {digit('0')}
-          <NextButton label={nextLabel} onClick={onNext} />
-        </div>
-      </div>
-    );
-  }
 
   const full = uniqueCards(cards) >= FLIP7_UNIQUE;
   // The highest card: 12, or 13 in With a Vengeance.
@@ -434,7 +324,7 @@ const stripedNumeral: React.CSSProperties = {
   WebkitTextStroke: `1.5px ${FLIP7.numeralOutline}`,
 };
 
-function NextButton({ label, onClick }: { label: string; onClick: () => void }) {
+export function NextButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick} className="col-span-2 flex h-11 items-center justify-center gap-1.5 rounded-[14px] bg-btn text-[16px] font-extrabold text-btn-text">
       <NoWrap>{label}</NoWrap>

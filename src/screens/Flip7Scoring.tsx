@@ -12,7 +12,7 @@ import { db } from '../db/schema';
 import type { MatchBundle } from '../db/repos/matches';
 import { confirmDraft, listRounds, reopenLastRound, saveDraft, updateRound } from '../db/repos/rounds';
 import type { Round } from '../domain/types';
-import { EntryPanel, type Panel } from '../games/flip7/EntryPanel';
+import { EntryPanel } from '../games/flip7/EntryPanel';
 import { Flip7Row, Flip7Tile } from '../games/flip7/Flip7Row';
 import { blankRaw, flip7Entries, flip7Score, hasFlip7, isEntered, rawOf, roundScores, rulesOf, type EntryMode, type Flip7Raw } from '../games/flip7/scoring';
 import { Flip7ChoiceSheet } from '../games/flip7/Flip7ChoiceSheet';
@@ -25,7 +25,7 @@ import { outcomeFor } from '../games/outcome';
 import { roundTotals } from '../games/rounds';
 import { requireGame } from '../games/registry';
 
-/** FR-8 Flip 7 on the rounds template, with the custom keypad (FR-18 AC-2). */
+/** FR-8 Flip 7 on the rounds template, entered with the card selector (no keypad since 2026-12-26). */
 export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
   const { match, seats, rounds } = bundle;
   const navigate = useNavigate();
@@ -52,7 +52,6 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
   // database updates (see M7). Only Confirm and Undo replace it.
   const [raws, setRaws] = useState<Record<string, Flip7Raw>>(() => rawsOf(draft));
   const [active, setActive] = useState<string>(() => ids.find((id) => !isEntered(rawsOf(draft)[id]!)) ?? ids[0]!);
-  const [panel, setPanel] = useState<Panel>('cards');
   const [listOpen, setListOpen] = useState(false);
   const [editing, setEditing] = useState<Round | null>(null);
   // FR-8 AC-16: whose Brutal Flip 7 choice is open.
@@ -131,18 +130,11 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
   const raw = raws[active]!;
   const activeName = seats.find((s) => s.player.id === active)!.player.name;
   const bustNow = () => {
-    set(active, raw.mode === 'number' || panel === 'keypad' ? { mode: 'number', value: null, bust: true, flip7: false } : { ...raw, bust: true });
+    set(active, raw.mode === 'number' ? { ...(blankRaw('cards') as Extract<Flip7Raw, { mode: 'cards' }>), bust: true } : { ...raw, bust: true });
     nextPlayer();
   };
-  // Each panel shows the entry made with it; switching panels starts that way of entering afresh.
-  const shown: Flip7Raw =
-    panel === 'keypad'
-      ? raw.mode === 'number'
-        ? raw
-        : { ...blankRaw('number'), bust: raw.bust } as Flip7Raw
-      : raw.mode === 'cards'
-        ? raw
-        : { ...blankRaw('cards'), bust: raw.bust } as Flip7Raw;
+  // A round typed before the keypad was removed shows as a note; tapping a card starts it with cards.
+  const shown: Flip7Raw = raw.mode === 'cards' ? raw : ({ ...blankRaw('cards'), bust: raw.bust } as Flip7Raw);
 
   const land = useLandscape();
   // FR-8 AC-14: half-width pills in two columns for 4 or more players on the phone.
@@ -175,7 +167,7 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
       )}
       {land && (
         <div className="flex justify-between px-2 text-[13px] text-text-2">
-          <NoWrap>Tap a round score to type it</NoWrap>
+          <NoWrap>Tap a player to enter their cards</NoWrap>
           <NoWrap>Round · Total</NoWrap>
         </div>
       )}
@@ -198,10 +190,7 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
             crownPop={standing.popFor === s.player.id}
             active={!over && s.player.id === active}
             disabled={paused || over}
-            onOpen={() => {
-              setActive(s.player.id);
-              setPanel('keypad');
-            }}
+            onOpen={() => setActive(s.player.id)}
           />
         </div>
       ))}
@@ -220,17 +209,9 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
             target={targets[i]!}
             showTarget={handicap}
             active={!over && s.player.id === active}
-            typing={!over && s.player.id === active && panel === 'keypad'}
-            onType={() => {
-              setActive(s.player.id);
-              setPanel('keypad');
-            }}
             compact={seats.length > 5}
             disabled={paused || over}
-            onSelect={() => {
-              setActive(s.player.id);
-              setPanel('cards');
-            }}
+            onSelect={() => setActive(s.player.id)}
           />
         </div>
       ))}
@@ -241,8 +222,6 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
       name={activeName}
       raw={shown}
       note={raw.mode === 'number' && raw.value !== null ? `Typed ${raw.value}${raw.flip7 ? ' + 15' : ''}` : undefined}
-      panel={panel}
-      onPanel={setPanel}
       onChange={(r) => set(active, r)}
       onBust={bustNow}
       onNext={nextPlayer}

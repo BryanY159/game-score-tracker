@@ -71,18 +71,18 @@ test.describe('390×844', () => {
     expect((await grid(page)).order).toEqual(['Alex', 'Sam', 'Jordan', 'Riley']);
   });
 
-  test('tapping a pill opens that player\'s keypad', async ({ page }) => {
+  test('tapping a pill selects that player for the card selector (no keypad)', async ({ page }) => {
     await openApp(page, `#/play/${FLIP7_MID.matches[0]!.id}`, FLIP7_MID);
     const jordan = page.getByRole('button', { name: /^Jordan, round 58, total 127/ });
     await jordan.click();
-    await expect(page.getByRole('group', { name: "Jordan's score keypad" })).toBeVisible();
+    await expect(page.getByRole('group', { name: "Jordan's cards" })).toBeVisible();
+    await expect(page.getByRole('group', { name: /score keypad$/ })).toHaveCount(0);
     await expect(jordan).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('the Gift Card layout fits in a Flipmas game', async ({ page }) => {
     await openApp(page, `#/play/${FLIP7_FLIPMAS.matches[0]!.id}`, FLIP7_FLIPMAS);
     await page.getByRole('button', { name: /^Alex, round / }).click();
-    await page.getByRole('button', { name: 'Back to cards' }).click();
     await expect(page.getByRole('button', { name: 'Gift Card +10' })).toBeVisible();
     expect(await scrolls(page)).toEqual({ page: 0, list: 0 });
   });
