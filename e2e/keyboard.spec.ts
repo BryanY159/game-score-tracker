@@ -10,7 +10,7 @@ import { TTR_END, TTR_MID } from './fixtures/ticketToRide';
 const sum = (page: Page) => page.getByLabel('Round sum');
 const overlay = (page: Page) => page.getByRole('dialog', { name: 'Keyboard shortcuts' });
 
-test('Flip 7 by keyboard: cards, Shift digits, a modifier, ×2, Enter confirms, keypad, F, B, ⌘Z, Space, ? (AC-1, AC-2)', async ({ page }) => {
+test('Flip 7 by keyboard: cards, Shift digits, a modifier, ×2, Enter confirms, B, ⌘Z, Space, ?; K, F and Delete do nothing (AC-1, AC-2)', async ({ page }) => {
   await openApp(page, `#/play/${FLIP7_MID.matches[0]!.id}`, FLIP7_MID);
   await expect(page.locator('[data-layout="two-pane"]')).toBeVisible(); // NFR-3 landscape
   await expect(page.getByRole('group', { name: "Alex's cards" })).toBeVisible();
@@ -53,38 +53,31 @@ test('Flip 7 by keyboard: cards, Shift digits, a modifier, ×2, Enter confirms, 
   await page.keyboard.press('Enter'); // confirm again
   await expect(page.getByText('Round 7', { exact: true })).toBeVisible();
 
-  // K opens the keypad: digits type, F marks a Flip 7, Enter goes to the next player.
-  await page.keyboard.press('k');
-  await expect(page.getByRole('group', { name: "Alex's score keypad" })).toBeVisible();
-  await page.keyboard.press('1');
-  await page.keyboard.press('2');
-  await page.keyboard.press('f');
-  await expect(page.getByLabel("Alex's round score", { exact: true })).toHaveValue('12');
-  await expect(page.getByRole('button', { name: 'Flip 7!' })).toHaveAttribute('aria-pressed', 'true');
-  await page.keyboard.press('Enter');
-  await expect(page.getByRole('group', { name: "Sam's score keypad" })).toBeVisible();
+  // No keypad in Flip 7 (2026-12-26): K, F and Delete do nothing.
+  await page.keyboard.press('5');
+  await expect(sum(page)).toHaveText('(5) =5');
+  for (const k of ['k', 'f', 'Backspace']) await page.keyboard.press(k);
+  await expect(page.getByRole('group', { name: /score keypad$/ })).toHaveCount(0);
+  await expect(page.getByRole('textbox', { name: /round score/ })).toHaveCount(0);
+  await expect(page.getByRole('group', { name: "Alex's cards" })).toBeVisible();
+  await expect(sum(page)).toHaveText('(5) =5');
+  await expect(pill(page, 'Alex')).toHaveText('+5');
   // B busts Sam and moves on to Jordan.
+  await page.keyboard.press('Enter'); // next player: Sam
   await page.keyboard.press('b');
-  await expect(page.getByRole('group', { name: "Jordan's score keypad" })).toBeVisible();
+  await expect(page.getByRole('group', { name: "Jordan's cards" })).toBeVisible();
   await expect(pill(page, 'Sam')).toContainText('Bust');
-
-  // While typing in the score field, letters don't fire (AC-5); Enter still does.
-  await page.getByLabel("Jordan's round score", { exact: true }).focus();
-  await page.keyboard.type('b9');
-  await expect(page.getByLabel("Jordan's round score", { exact: true })).toHaveValue('9');
-  await page.keyboard.press('Enter');
-  await expect(page.getByRole('group', { name: "Riley's score keypad" })).toBeVisible();
-  await page.locator('body').click({ position: { x: 5, y: 400 } }); // leave the field
 
   // Space pauses and resumes; ? lists the shortcuts for this screen.
   await page.keyboard.press(' ');
   await expect(page.getByRole('button', { name: 'Resume' }).first()).toBeVisible();
   await page.keyboard.press(' ');
   await expect(page.getByText('Paused', { exact: true })).toHaveCount(0);
-  await expect(page.getByRole('group', { name: "Riley's score keypad" })).toBeVisible();
+  await expect(page.getByRole('group', { name: "Jordan's cards" })).toBeVisible();
   await page.keyboard.press('?');
   await expect(overlay(page)).toBeVisible();
-  await expect(overlay(page).getByText('Flip 7!')).toBeVisible();
+  await expect(overlay(page).getByText('Number card (press again to remove)')).toBeVisible();
+  for (const gone of ['Flip 7!', 'Open the keypad', 'Back to cards', 'Delete a digit']) await expect(overlay(page).getByText(gone)).toHaveCount(0);
   await expect(overlay(page).getByText('Gift Card +10 (toggle)')).toHaveCount(0); // Classic: no G
   await expect(overlay(page).getByText('Undo')).toBeVisible();
   // Game keys wait under the overlay.

@@ -55,7 +55,7 @@ Each profile has a name, an emoji, a color from the profile palette, and a hide-
 
 - AC-1: Each game's player range is enforced: Parcheesi 2–4, Ticket to Ride 2–5, Monopoly 2–8, Dutch Blitz 2–8, Flip 7 2+. An explicit override allows going outside it, but never past the number of colors available: Parcheesi 4, Ticket to Ride 5, all other games 8. In practice the override ("Play anyway") only allows going below the minimum.
 - AC-2: Flip 7 and Dutch Blitz targets default to 200 and 75, and can be edited per player.
-- AC-3: Flip 7 has no entry-mode choice (changed 2026-11-17, mockups `Flip7Cards` and `Flip7Keypad`). Play always uses the card selector, and any player's score can be typed instead from the keypad (FR-8 AC-7).
+- AC-3: Flip 7 has no entry-mode choice (changed 2026-11-17, mockups `Flip7Cards` and `Flip7Keypad`). Play always uses the card selector (FR-8 AC-7). The keypad for typing a score was removed on 2026-12-26.
 - AC-4: Starting a game starts its timer.
 - AC-5: Flip 7 setup has an **Edition** choice: **Classic** or **12 Days of Flipmas** (added 2026-12-18). It defaults to the edition of the most recently started Flip 7 game (not cancelled), and to Classic the first time. The edition is saved with the game (`Match.settings.edition`); games saved without one load and play as Classic.
 - AC-5a (added 2026-12-25): the Edition choice has a third option, **With a Vengeance**. The three are a short vertical list, since they don't fit side by side at 375 px (NFR-6). Choosing Vengeance shows a **Brutal Mode** switch, off by default, remembered with the edition, and hidden for the other editions. Both are saved with the game (`Match.settings.edition: 'vengeance'`, `Match.settings.brutal`). Play shows the tag **Vengeance** or **Vengeance · Brutal** under the one-line header.
@@ -102,7 +102,7 @@ Each profile has a name, an emoji, a color from the profile palette, and a hide-
 
 ### FR-8 Flip 7 (Rounds template)
 
-- AC-1: Keypad: type a round score, or tap Bust to score 0. Flip 7! adds 15 points.
+- AC-1: (Removed 2026-12-26: there's no keypad.) Rounds typed on the old keypad keep their typed score, +15 if marked Flip 7!, and 0 for a bust. They load and score as before and count toward score stats, but not card stats (FR-14 AC-8). No migration.
 - AC-2: The card selector (mockup `Flip7Cards`), used during play, works like this:
   - Every card is a toggle: tapping a number card (0–12) or a modifier (+2, +4, +6, +8, +10, ×2) selects it, and tapping it again unselects it.
   - Selected cards, number and modifier alike, show the dark ring and the ✓ badge from the mockup (`aria-pressed` set).
@@ -115,8 +115,8 @@ Each profile has a name, an emoji, a color from the profile palette, and a hide-
 - AC-4: The game ends after a round in which any player reaches their target.
 - AC-5: The game saves scores, rounds played, and each player's Flip 7 count and busts. It also tracks the fewest rounds to reach 200 for each player count (saved per player as `roundsTo200`, only for players whose target was 200).
 - AC-6: Action cards (Freeze, Flip Three, Second Chance) aren't tracked. The **Bust** button covers every bust.
-- AC-7: Each player's pill has an outlined round-score chip. Tapping the chip opens the custom keypad for that player (mockup `Flip7Keypad`): digits, **Bust**, **Flip 7!**, delete and **Next player**. Its **Back to cards** button returns to the card selector. Tapping the rest of a pill selects that player for the card selector. Confirm Round needs an entry for every player (NFR-2: one entry per player plus a confirm).
-- AC-8: Editing a past round opens the keypad by default (the score before the bonus, plus Bust and Flip 7!), whichever way the round was entered.
+- AC-7 (changed 2026-12-26): every round is entered with the **card selector**, in every edition; Flip 7 has no keypad and no iOS number pad. Each player's pill is one button: tapping it anywhere, the round chip included, selects that player and shows the card selector. The round chip only displays the round score. **Next player** moves on with the card selector. A draft typed before the change shows as "Typed 23" until a card is tapped. Confirm Round needs an entry for every player (NFR-2: one entry per player plus a confirm).
+- AC-8 (changed 2026-12-26): editing a past round (the Rounds sheet, and Edit scores in History) uses the card selector, with the round's saved cards, modifiers, Gift Card, ÷2, minus cards and Brutal Flip 7 choice pre-selected. A player whose round was typed on the old keypad shows **"Typed 31"** with **Keep** (the default: saving leaves the typed score as it is) and **Re-enter with cards** (clears it and starts the card selector empty). Saving a round you didn't change keeps it exactly as it was.
 - AC-9: Games and rounds saved before this change (entered in either the old Number or Cards mode) still load, show and edit normally.
 - AC-10: **12 Days of Flipmas: Gift Card +10.** In Flipmas games only, the card selector adds a **Gift Card +10** button:
   - It toggles like the other modifiers (one tap selects, a second tap unselects) and shows the same dark ring and ✓ when selected, with `aria-pressed` set.
@@ -132,14 +132,14 @@ Each profile has a name, an emoji, a color from the profile palette, and a hide-
   - **Projected leader:** the FR-11 rule on projected totals: the largest margin past own target, then the higher total. Seat order breaks an exact tie for the display. The leader can switch mid-round.
   - **How much more:** with x more round points, a player's margin and total both rise by x. Let gap = leader's margin − player's margin. If the player's target is higher than the leader's, x = gap wins (equal margins, higher total). If it's lower, x = gap + 1. If it's equal, x = gap ties (which means "Play another round", FR-11 AC-4) and gap + 1 wins.
   - **Pill badge** (changed 2026-12-25, AC-14): while anyone is projected past their target, each pill's rank badge is replaced by the short status: "Needs 45", "12 more", "Winning" (white on a dark translucent chip) or "Leading" (dark on white, with the crown). A busted player has no badge. When no one is projected past their target, the badges go back to ranks.
-  - **Panel strip** (changed 2026-12-25): a one-line strip under the card selector's and keypad's header, only while someone is projected past their target, for the player being entered: "12 more to beat Kylie · 11 more ties" (no ties part when no tie is possible, "· tied now" at 0), "Leading" or "Winning". Only the leader's name may truncate.
+  - **Panel strip** (changed 2026-12-25): a one-line strip under the card selector's header, only while someone is projected past their target, for the player being entered: "12 more to beat Kylie · 11 more ties" (no ties part when no tie is possible, "· tied now" at 0), "Leading" or "Winning". Only the leader's name may truncate.
   - **Example:** everyone to 200. Alex is at 200 and enters 12, so he's projected at 212 (+12) and leads. Jordan is at 180 with nothing entered: "Needs 33 to win" (32 ties). With 26 entered: "7 more to win" (6 ties). If Jordan's entries take him past Alex, Jordan leads and Alex shows his own number. With handicaps, Alex at 262 against 250 (+12) and Jordan at 190 against 200: Jordan needs 23, since at +12 his 212 is less than 262, so no tie is possible.
 - AC-13: **Card order** (added 2026-12-24). A small button in the card selector's header switches the number cards between 0 → 12 (the default) and 12 → 0. Its accessible name gives the current order and what tapping does. Only the number cards move: modifiers, Gift Card, Bust and Clear stay put, and selected cards stay selected. The choice is remembered on the device. Keyboard shortcuts still map to each card's value (FR-20 AC-2), whatever the order.
   - **The Zero** (added 2026-12-25): in every edition the 0 tile has the special striped style of Vengeance's Zero and Lucky 13 (§6), with no label. In Classic and Flipmas it still scores as a normal 0; its accessible name stays "Card 0" ("The Zero" in Vengeance).
 - AC-14: **Layout: seat order, two columns, no scrolling** (added 2026-12-25; replaces the M12 decision to sort Flip 7 rows by standings).
   - **Seat order:** player rows always stay in seat order, the turn order from setup, and never re-sort during a game. Standings show as a **rank badge** on each pill (1st, 2nd, 3rd…, by the FR-11 order), with the crown on 1st. Ties share a rank (1st, 1st, 3rd). There are no badges before the first round is confirmed. Totals still count up, the crown still pops on a lead change and the badges update, but rows don't slide or move. Results and the Rounds sheet keep full standings.
   - **2–3 players (iPhone):** one column of full-width rows. The list doesn't scroll or bounce when everyone fits.
-  - **4–8 players (iPhone):** a two-column grid of half-width pills, filled left to right then down, in seat order. Each pill is about 56 pt tall, in the player's color with white text: the emoji in a 32 pt circle; the name (truncated only if it doesn't fit) with the badge on the right; then the round chip ("+26", "Bust" or "–") and the total (21 pt, tabular). The player being entered gets the light ring, and their chip turns solid white. The whole pill is one button (the chip is under 44 pt), labelled like "Bryan, round 26, total 175, 12 more", and it opens that player's keypad.
+  - **4–8 players (iPhone):** a two-column grid of half-width pills, filled left to right then down, in seat order. Each pill is about 56 pt tall, in the player's color with white text: the emoji in a 32 pt circle; the name (truncated only if it doesn't fit) with the badge on the right; then the round chip ("+26", "Bust" or "–") and the total (21 pt, tabular). The player being entered gets the light ring, and their chip turns solid white. The whole pill is one button, labelled like "Bryan, round 26, total 175, 12 more", and it selects that player for the card selector.
   - **Fit:** with 8 players, the one-line header ("Flip 7 · Round 9", back and timer), the grid, the card selector (44 pt number cards in 5 columns; modifiers in one row of six in every edition, with the Flipmas Gift Card in the number grid; Bust, Clear and Next player in one row) and the toolbar fit a 390×844 screen with no scrolling. Everything stays at least 44 pt.
   - **375×667:** if the players don't all fit, only the player list scrolls; the card panel and toolbar stay fixed.
   - **Next player and tapping a pill:** move the entered player's row fully into view above the card panel wherever the list can scroll.
@@ -149,7 +149,7 @@ Each profile has a name, an emoji, a color from the profile palette, and a hide-
   - **Modifiers:** one row of six, ÷2 and −2, −4, −6, −8, −10, coral with white outlined numerals, toggling like Classic modifiers with the ring and ✓. No positive modifiers, ×2 or Gift Card.
   - **Scoring, in order:** (1) sum the number tiles; the 13 and Lucky 13 are 13 each. (2) The Zero without a Flip 7 makes that total 0. (3) A Flip 7 is 7 different tiles: the Zero counts, and the 13 and Lucky 13 count as two. (4) ÷2 halves the total, rounding down. (5) Subtract the minus cards. (6) Standard: the round can't go below 0; Brutal Mode: no floor. (7) A Flip 7 adds +15 (Brutal: AC-16). Example: number cards 48, ÷2 → 24, −4 → 20, Flip 7 +15 → **35**.
   - **Bust** scores 0. In Brutal Mode, minus cards can still be added to a busted player, so their round can be negative. **Unlucky 7** is just a 7.
-  - **Negatives** (Brutal): rounds and totals can go below 0 and show with a real minus sign (−) everywhere. The keypad gets a **−** key in Brutal Mode for a negative typed score.
+  - **Negatives** (Brutal): rounds and totals can go below 0 and show with a real minus sign (−) everywhere. A negative round comes from minus cards (Brutal Mode has no keypad − key since 2026-12-26).
   - **History:** game detail lists each round's breakdown per player: tiles, ÷2, minus cards, the Zero, and a Flip 7 given away.
   - Live "more to win" (AC-12) and the winner rules (FR-11) use these scores, negatives included.
 - AC-16: **Brutal Mode: the Flip 7 choice.** When a player's entry becomes a Flip 7, a sheet asks **"[Name] flipped 7!"**: **Take +15** (showing the resulting round score), or **Give −15 to:** any other player, busted or not, as color pills with their totals. A −15 is subtracted from that player's round score this round, and their round chip shows it. The choice is saved in the round (`flip7Choice: { type: 'bonus' | 'penalty', targetPlayerId? }`); it starts as +15. It can be changed from a "Flip 7: …" chip in the card panel (also in the round editor), and it clears when the Flip 7 goes away. Standard Vengeance always adds +15.
@@ -255,7 +255,7 @@ Each profile has a name, an emoji, a color from the profile palette, and a hide-
 ### FR-18 Number entry
 
 - AC-1: Small counts (pawns home, triple doublets, Dutch Blitz pile cards) use +/− steppers. A single tap changes the value by exactly 1. Pressing and holding + or − repeats, starting after about 400 ms and speeding up while held. It stops the moment the finger lifts, slides off, or the value hits its limit. Steppers turn off iOS text selection and the long-press menu.
-- AC-2: Open-ended numbers (Flip 7 score, net worth, ticket values) use a custom keypad with game keys: Next player, Bust, and Flip 7!
+- AC-2: Open-ended numbers use a custom keypad: Monopoly net worth and Ticket to Ride ticket values. Other steppers open the iOS number pad on tap. Flip 7 has no keypad (changed 2026-12-26): its rounds are entered with the card selector (FR-8 AC-7).
 - AC-3: Tapping a number directly opens the iOS number pad instead.
 
 ### FR-19 Feedback and motion
@@ -280,8 +280,8 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
   - 0–9 toggle that number card, and Shift+1/2/3 toggle 10/11/12.
   - + then 2/4/6/8/0 toggles a modifier (+0 means +10). X toggles ×2.
   - B is Bust and C is Clear. In 12 Days of Flipmas games, G toggles the Gift Card (listed in the ? overlay only in those games).
-  - With a Vengeance: digits and ⇧1/2/3 as in Classic, ⇧4 toggles 13 and L toggles Lucky 13. / toggles ÷2, and − then 2/4/6/8/0 toggles −2 to −10. In Brutal Mode the keypad's − key is −, and on the Flip 7 sheet Enter takes +15 while the arrow keys move between players and Enter gives the −15 to the one with the focus ring. All listed in the ? overlay.
-  - K opens the keypad, where digits type and F marks a Flip 7.
+  - With a Vengeance: digits and ⇧1/2/3 as in Classic, ⇧4 toggles 13 and L toggles Lucky 13. / toggles ÷2, and − then 2/4/6/8/0 toggles −2 to −10. In Brutal Mode, on the Flip 7 sheet Enter takes +15 while the arrow keys move between players and Enter gives the −15 to the one with the focus ring. All listed in the ? overlay.
+  - Flip 7 has no keypad (2026-12-26): K, F and Delete do nothing there.
   - Enter goes to the next player, and on the last player it's Confirm round.
 - AC-3: Ticket to Ride:
   - 1–6 claim a route of that length. T draws train cards, D draws tickets, L opens the turn log.
@@ -297,7 +297,7 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
   - Esc: ⌘. also works, because the Magic Keyboard for iPad has no Esc key. Esc in a text field leaves the field first; on a game screen it goes back (and pauses, as the back arrow does); in a sheet or dialog it closes it.
   - Space and Enter press a button that has a visible keyboard focus ring, as usual, instead of running the shortcut.
   - The game-wide keys (⌘Z, Space, Esc and ?) also work in Parcheesi and Monopoly.
-  - Flip 7: card keys toggle, like taps, so pressing a selected card's key again unselects it. Only B (the Bust button) records a bust. K switches between the cards and the keypad. In the keypad, Delete removes a digit. After +, any other key cancels the modifier.
+  - Flip 7: card keys toggle, like taps, so pressing a selected card's key again unselects it. Only B (the Bust button) records a bust. After +, any other key cancels the modifier.
   - Ticket to Ride: Enter on the turn screen opens final scoring once play is over. In end-of-game scoring, a digit opens Add ticket starting with that digit, and Enter opens it empty. Inside it, C, X and Enter add tickets as described in AC-3, and Enter with nothing typed or Esc closes it. Outside it, the left and right arrows move between players and Esc goes back to the game.
   - Dutch Blitz: Tab skips the − and + buttons, since + and − (or =) do their job. The first arrow press goes to the first field. Holding + or − repeats through the keyboard's own key repeat.
   - On the iPad, Tab may only move between text fields unless keyboard navigation is on in Settings. Nothing in FR-20 needs Tab to reach a button.
@@ -374,7 +374,7 @@ What goes in `details` depends on the game:
 
 **Piece colors:** game pieces use the palette's red, blue, green and gold (gold stands in for yellow). Ticket to Ride also uses Black `#1C1C1E`, which gets a light outline in dark mode.
 
-**Flip 7 tokens** (copied from the mockup). These are an exception to the "tokens only" rule, allowed **only on Flip 7's entry screens** (the card selector and keypad):
+**Flip 7 tokens** (copied from the mockup). These are an exception to the "tokens only" rule, allowed **only on Flip 7's entry screens** (the card selector):
 
 | Element | Value |
 | --- | --- |

@@ -208,3 +208,41 @@ describe('edition (FR-3 AC-5)', () => {
     expect(editionOf({ edition: 'flipmas' })).toBe('flipmas');
   });
 });
+
+describe('no keypad (2026-12-26): old typed rounds keep scoring beside card rounds', () => {
+  it('totals for a game mixing typed and card-entered rounds are unchanged', async () => {
+    const { roundTotals } = await import('../rounds');
+    const { flip7Entries, rulesOf } = await import('./scoring');
+    const typed = (value: number | null, extra: Partial<Extract<Flip7Raw, { mode: 'number' }>> = {}): Flip7Raw => ({ mode: 'number', value, bust: false, flip7: false, ...extra });
+    const cards = (c: number[], extra: Partial<Extract<Flip7Raw, { mode: 'cards' }>> = {}): Flip7Raw => ({ mode: 'cards', cards: c, mods: [], x2: false, bust: false, ...extra });
+    const round = (n: number, entries: { playerId: string; raw: Flip7Raw }[], rules = rulesOf({})): Round => ({
+      id: `r${n}`,
+      createdAt: 0,
+      updatedAt: 0,
+      deletedAt: null,
+      matchId: 'm',
+      number: n,
+      dealerPlayerId: null,
+      confirmed: true,
+      entries: flip7Entries(entries, rules),
+    });
+    const rounds = [
+      round(1, [
+        { playerId: 'a', raw: typed(31) },
+        { playerId: 'b', raw: typed(20, { flip7: true }) },
+      ]),
+      round(2, [
+        { playerId: 'a', raw: cards([3, 7, 12], { mods: [4], x2: true }) },
+        { playerId: 'b', raw: typed(null, { bust: true }) },
+      ]),
+      round(3, [
+        { playerId: 'a', raw: cards([5], { bust: true }) },
+        { playerId: 'b', raw: cards([0, 1, 2, 3, 4, 5, 6]) },
+      ]),
+    ];
+    // a: 31 + 48 + 0; b: 35 + 0 + 36.
+    expect(roundTotals(['a', 'b'], rounds)).toEqual({ a: 79, b: 71 });
+    // A typed round still reads back as typed (it stays out of card stats).
+    expect(rawOf(rounds[0]!.entries[0], 'cards').mode).toBe('number');
+  });
+});

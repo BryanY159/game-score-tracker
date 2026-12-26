@@ -8,9 +8,9 @@ import type { Badge } from './badges';
 import { num, signed } from '../../domain/targets';
 
 /**
- * One player in the round (mockups Flip7Cards, Flip7Keypad). Tapping the pill
- * selects the player for the card selector; the outlined round-score chip opens
- * the keypad for them (FR-8 AC-7).
+ * One player in the round (mockup Flip7Cards). The whole pill is one button:
+ * tapping it, the round chip included, selects the player for the card selector
+ * (FR-8 AC-7). The chip only shows the round score.
  */
 export function Flip7Row({
   seat,
@@ -19,10 +19,8 @@ export function Flip7Row({
   target,
   showTarget,
   active,
-  typing,
   compact,
   onSelect,
-  onType,
   disabled,
   badge = null,
   crownPop = false,
@@ -38,11 +36,8 @@ export function Flip7Row({
   target: number;
   showTarget: boolean;
   active: boolean;
-  /** The keypad is open for this player: the chip is shown filled. */
-  typing: boolean;
   compact: boolean;
   onSelect: () => void;
-  onType: () => void;
   disabled: boolean;
   crownPop?: boolean;
 }) {
@@ -51,60 +46,49 @@ export function Flip7Row({
   const entry = chipText(raw, pts);
   const sub = showTarget ? `to ${target}` : '';
   return (
-    <div
-      className={`flex w-full items-center gap-2 rounded-[24px] pr-3 pl-1.5 text-white ${compact ? 'h-12' : 'h-[52px] [@media(max-height:700px)]:h-12'}`}
+    <button
+      type="button"
+      onClick={onSelect}
+      disabled={disabled}
+      aria-pressed={active}
+      aria-label={`${name}, this round ${entry}, total ${total}${badge ? `, ${badge.label}` : ''}`}
+      className={`flex w-full items-center gap-2 rounded-[24px] pr-3 pl-1.5 text-left text-white disabled:opacity-100 ${compact ? 'h-12' : 'h-[52px] [@media(max-height:700px)]:h-12'}`}
       style={{
         background: COLOR_HEX[seat.mp.color],
         boxShadow: active ? '0 0 0 3px var(--bg), 0 0 0 5px var(--text)' : undefined,
       }}
     >
-      <button
-        type="button"
-        onClick={onSelect}
-        disabled={disabled}
-        aria-pressed={active}
-        aria-label={`${name}, this round ${entry}, total ${total}${badge ? `, ${badge.label}` : ''}`}
-        className="flex h-11 min-w-0 flex-1 items-center gap-2 text-left text-white"
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/22 text-xl" aria-hidden="true">
+        {seat.player.emoji}
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col leading-[1.15]">
+        <span className="flex min-w-0 items-center gap-1.5">
+          <NoWrap truncate className="text-base font-bold">
+            {name}
+          </NoWrap>
+          {badge && <PillBadge badge={badge} pop={crownPop} />}
+          {hasFlip7(raw) && <NoWrap className="text-[12px] font-extrabold">Flip 7</NoWrap>}
+        </span>
+        {sub && <NoWrap className="text-[12px]">{sub}</NoWrap>}
+      </span>
+      {/* The round chip: display only (no keypad in Flip 7). Solid white while this player is being entered. */}
+      <span
+        data-round-chip=""
+        className={`tabular flex h-8 min-w-[52px] shrink-0 items-center justify-center rounded-2xl px-2.5 text-[15px] font-extrabold ${
+          active ? 'border-2 border-white bg-white text-[#1F2430]' : 'border-[1.5px] border-white/70 bg-white/18 text-white'
+        }`}
       >
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/22 text-xl" aria-hidden="true">
-          {seat.player.emoji}
-        </span>
-        <span className="flex min-w-0 flex-col leading-[1.15]">
-          <span className="flex min-w-0 items-center gap-1.5">
-            <NoWrap truncate className="text-base font-bold">
-              {name}
-            </NoWrap>
-            {badge && <PillBadge badge={badge} pop={crownPop} />}
-            {hasFlip7(raw) && <NoWrap className="text-[12px] font-extrabold">Flip 7</NoWrap>}
-          </span>
-          {sub && <NoWrap className="text-[12px]">{sub}</NoWrap>}
-        </span>
-      </button>
-      <button
-        type="button"
-        onClick={onType}
-        disabled={disabled}
-        aria-label={`Type ${name}'s round score`}
-        className="flex h-11 shrink-0 items-center"
-      >
-        <span
-          className={`tabular flex h-8 min-w-[52px] items-center justify-center rounded-2xl px-2.5 text-[15px] font-extrabold ${
-            typing ? 'border-2 border-white bg-white text-[#1F2430]' : 'border-[1.5px] border-white/70 bg-white/18 text-white'
-          }`}
-        >
-          {entry}
-        </span>
-      </button>
+        {entry}
+      </span>
       <CountUp
         value={total}
         data-nowrap=""
         className="tabular min-w-12 text-right text-2xl font-extrabold whitespace-nowrap"
         aria-label={`${name} total`}
       />
-    </div>
+    </button>
   );
 }
-
 
 /**
  * FR-8 AC-14: a pill's badge. Rank: white on a dark translucent chip, with the
@@ -130,8 +114,8 @@ export function PillBadge({ badge, pop = false }: { badge: Badge; pop?: boolean 
 
 /**
  * FR-8 AC-14: the half-width pill for 4 or more players on the iPhone. About
- * 56 pt tall. The whole pill is the button (the round chip is under 44 pt) and
- * opens that player's keypad.
+ * 56 pt tall. The whole pill is the button and selects that player for the
+ * card selector.
  */
 export function Flip7Tile({
   seat,
@@ -184,6 +168,7 @@ export function Flip7Tile({
         </span>
         <span className="flex items-center justify-between gap-1">
           <span
+            data-round-chip=""
             className={`tabular flex h-[22px] min-w-[38px] items-center justify-center rounded-full px-1.5 text-[12px] font-extrabold ${
               active ? 'bg-white text-[#1F2430]' : 'border-[1.5px] border-white/70 bg-white/18 text-white'
             }`}

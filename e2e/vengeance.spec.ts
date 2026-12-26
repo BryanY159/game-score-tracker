@@ -134,14 +134,3 @@ test('a finished Vengeance Brutal game shows its tags and round breakdown in His
   await expect(page.getByRole('region', { name: 'Rounds' })).toContainText('Round 2');
   await expect(page.getByRole('list', { name: 'Players' })).toContainText('15'); // Jordan: −5 + 20
 });
-
-test('Brutal keypad: the − key types a negative round score', async ({ page }) => {
-  const { openKeypad } = await import('./helpers/flip7');
-  await openApp(page, `#/play/${VENG_BRUTAL_THREE.matches[0]!.id}`, VENG_BRUTAL_THREE);
-  await openKeypad(page, 'Sam');
-  const pad = page.getByRole('group', { name: "Sam's score keypad" });
-  await pad.getByRole('button', { name: 'Negative score' }).click();
-  await pad.getByRole('button', { name: '8', exact: true }).click();
-  await expect(page.getByLabel("Sam's round score", { exact: true })).toHaveValue('−8');
-  await expect(pill(page, 'Sam')).toContainText('−8');
-});

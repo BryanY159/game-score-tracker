@@ -5,13 +5,13 @@ export interface GameKey {
   label: string;
   onPress: () => void;
   disabled?: boolean;
-  /** A toggle key that is on (e.g. Flip 7!). */
+  /** A toggle key that is on. */
   pressed?: boolean;
 }
 
 /**
  * Custom number pad for open-ended numbers (FR-18 AC-2), with game keys
- * (Next player, Bust, Flip 7!). Tapping the number itself opens the iOS
+ * (such as Next player). Tapping the number itself opens the iOS
  * number pad instead (AC-3). Values are whole numbers of up to `maxDigits`.
  */
 export function Keypad({
@@ -27,7 +27,7 @@ export function Keypad({
 }: {
   /** How the typed value is shown, e.g. dollars for Monopoly net worth. Typing still enters digits only. */
   format?: (v: number) => string;
-  /** Extra control on the label row, e.g. the Flip 7 Number/Cards switch. */
+  /** Extra control on the label row. */
   headerExtra?: React.ReactNode;
   /** Inside a panel that already has a border and padding. */
   bare?: boolean;

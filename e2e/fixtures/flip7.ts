@@ -1,11 +1,12 @@
 import { ALEX, CASEY, CHRISTOPHER, DREW, JORDAN, MORGAN, RILEY, SAM } from './players';
 import { match, NOW } from './matches';
 import type { MatchEvent, PaletteColor, Player, Round } from '../../src/domain/types';
-import { flip7Entry, type Flip7Raw } from '../../src/games/flip7/scoring';
+import { flip7Entries, flip7Entry, rulesOf, type Flip7Raw } from '../../src/games/flip7/scoring';
 
-type Cell = number | 'bust' | 'f7';
+/** A typed score (as saved by the old keypad), a typed bust or Flip 7, or a card-entered round. */
+type Cell = number | 'bust' | 'f7' | Flip7Raw;
 const raw = (c: Cell): Flip7Raw =>
-  c === 'bust' ? { mode: 'number', value: null, bust: true, flip7: false } : c === 'f7' ? { mode: 'number', value: 43, bust: false, flip7: true } : { mode: 'number', value: c, bust: false, flip7: false };
+  typeof c === 'object' ? c : c === 'bust' ? { mode: 'number', value: null, bust: true, flip7: false } : c === 'f7' ? { mode: 'number', value: 43, bust: false, flip7: true } : { mode: 'number', value: c, bust: false, flip7: false };
 
 function flip7Game(
   players: { player: Player; color: PaletteColor; target?: number }[],
@@ -28,7 +29,8 @@ function flip7Game(
     confirmed,
     entries,
   });
-  const all = rounds.map((r, i) => mk(r.map((c, j) => flip7Entry(ids[j]!, raw(c))), i + 1, true));
+  const rules = rulesOf(extra.settings);
+  const all = rounds.map((r, i) => mk(flip7Entries(r.map((c, j) => ({ playerId: ids[j]!, raw: raw(c) })), rules), i + 1, true));
   if (draft) all.push(mk(draft.flatMap((r, j) => (r ? [flip7Entry(ids[j]!, r)] : [])), rounds.length + 1, false));
   return { ...g, rounds: all };
 }
@@ -64,7 +66,7 @@ export const FLIP7_CARDS = flip7Game(four, [[40, 35, 30, 30]], [{ mode: 'cards',
 });
 
 const eight = [ALEX, SAM, JORDAN, RILEY, CASEY, MORGAN, CHRISTOPHER, DREW].map((player) => ({ player, color: player.color as PaletteColor }));
-/** 8 players at 375×667 (R-2), keypad open. */
+/** 8 players at 375×667 (R-2). */
 export const FLIP7_EIGHT = flip7Game(eight, [eight.map((_, i) => 20 + i * 3)], null);
 
 /** Finished: Jordan wins on margin (the Results mockup). */
@@ -169,3 +171,18 @@ export const VENG_BRUTAL_DONE = flip7Game(
 /** Flipmas with 2 and 8 players, for the card selector layout (FR-8 AC-10). */
 export const FLIP7_FLIPMAS_TWO = flip7Game([four[0]!, four[1]!].map((p) => ({ ...p, target: 200 })), [[100, 90]], null, { settings: { edition: 'flipmas' } });
 export const FLIP7_FLIPMAS_EIGHT = flip7Game(eight, [eight.map((_, i) => 20 + i * 3)], null, { settings: { edition: 'flipmas' } });
+
+// No keypad (2026-12-26): past rounds entered with cards, next to an old typed round (Sam's 31).
+const pair = [four[0]!, four[1]!].map((p) => ({ ...p, target: 200 }));
+const cardsRaw = (extra: Partial<Extract<Flip7Raw, { mode: 'cards' }>>): Flip7Raw => ({ mode: 'cards', cards: [], mods: [], x2: false, bust: false, ...extra });
+/** Classic: round 1 Alex 2×(3+7+12) + 4 = 48 by cards; Sam typed 31. */
+export const PAST_CLASSIC = flip7Game(pair, [[cardsRaw({ cards: [3, 7, 12], mods: [4], x2: true }), 31]], null, { settings: { edition: 'classic' } });
+/** Flipmas: round 1 Alex (2+5) + 6 + Gift 10 = 23; Sam typed 31. */
+export const PAST_FLIPMAS = flip7Game(pair, [[cardsRaw({ cards: [2, 5], mods: [6], giftCard: true }), 31]], null, { settings: { edition: 'flipmas' } });
+/** Vengeance Brutal: round 1 Alex flips 7 (1–7, ÷2, −4) and gives Sam −15; Sam typed 31 → 16. */
+export const PAST_BRUTAL = flip7Game(
+  pair,
+  [[cardsRaw({ cards: [1, 2, 3, 4, 5, 6, 7], divideBy2: true, minus: [4], flip7Choice: { type: 'penalty', targetPlayerId: SAM.id } }), 31]],
+  null,
+  { settings: { edition: 'vengeance', brutal: true } },
+);

@@ -7,10 +7,10 @@ import type { Seat } from '../db/repos/matches';
 import { COLOR_HEX } from '../domain/colors';
 import type { GameKey, Round, RoundEntry } from '../domain/types';
 import { RoundEditSheet } from './dutchBlitz/RoundsSheets';
-import { CLASSIC_RULES, FLIP7_BONUS, flip7Entries, flip7Score, hasFlip7, rawOf, roundScores, type Flip7Raw, type Flip7Rules } from './flip7/scoring';
+import { CLASSIC_RULES, blankRaw, flip7Entries, flip7Score, hasFlip7, rawOf, roundScores, type Flip7Raw, type Flip7Rules } from './flip7/scoring';
 import { Flip7ChoiceSheet } from './flip7/Flip7ChoiceSheet';
 import { num } from '../domain/targets';
-import { EntryPanel, type Panel } from './flip7/EntryPanel';
+import { EntryPanel, sumLine, NextButton } from './flip7/EntryPanel';
 
 /** Edit one past round (FR-5 AC-4), with the right inputs for the game. */
 export function RoundEditor(props: {
@@ -29,8 +29,10 @@ export function RoundEditor(props: {
 }
 
 /**
- * A past Flip 7 round (FR-8 AC-8): pick a player, then the keypad opens for
- * them by default; Back to cards switches to the card selector.
+ * A past Flip 7 round (FR-8 AC-8): pick a player and correct their cards in the
+ * card selector, with the round's saved cards pre-selected. A round typed on the
+ * old keypad shows "Typed 31": Keep (the default) or Re-enter with cards.
+ * Saving without touching anything keeps the round exactly as it was.
  */
 function Flip7RoundEdit({
   seats,
@@ -53,7 +55,7 @@ function Flip7RoundEdit({
     Object.fromEntries(seats.map((s) => [s.player.id, rawOf(round.entries.find((x) => x.playerId === s.player.id), 'number')])),
   );
   const [active, setActive] = useState(seats[0]!.player.id);
-  const [panel, setPanel] = useState<Panel>('keypad');
+  const [touched, setTouched] = useState(false);
   const ids = seats.map((s) => s.player.id);
   const raw = raws[active]!;
   const set = (input: Flip7Raw) => {
@@ -63,26 +65,20 @@ function Flip7RoundEdit({
       r = { ...r, flip7Choice: { type: 'bonus' } };
       setChoiceFor(active);
     }
+    setTouched(true);
     setRaws((x) => ({ ...x, [active]: r }));
   };
   const listed = seats.map((s) => ({ playerId: s.player.id, raw: raws[s.player.id]! }));
   const points = roundScores(listed, rules);
   const next = () => setActive(ids[(ids.indexOf(active) + 1) % ids.length]!);
-  const shown: Flip7Raw =
-    panel === 'keypad'
-      ? raw.mode === 'number'
-        ? raw
-        : // A cards round opens on the keypad with its score typed in, so it can be corrected.
-          { mode: 'number', value: raw.bust ? null : flip7Score(raw, rules) - (hasFlip7(raw) && raw.flip7Choice?.type !== 'penalty' ? FLIP7_BONUS : 0), bust: raw.bust, flip7: hasFlip7(raw), flip7Choice: raw.flip7Choice }
-      : raw.mode === 'cards'
-        ? raw
-        : { mode: 'cards', cards: [], mods: [], x2: false, bust: raw.bust };
+  const cardsOf = (r: Flip7Raw) => (r.mode === 'cards' ? r : ({ ...blankRaw('cards'), bust: r.bust } as Extract<Flip7Raw, { mode: 'cards' }>));
+  const name = seats.find((s) => s.player.id === active)!.player.name;
   return (
     <Sheet
       title={`Edit round ${round.number}`}
       onClose={onClose}
       footer={
-        <Button className="flex-1" onClick={() => onSave(flip7Entries(listed, rules))}>
+        <Button className="flex-1" onClick={() => onSave(touched ? flip7Entries(listed, rules) : round.entries)}>
           Save round
         </Button>
       }
@@ -108,31 +104,61 @@ function Flip7RoundEdit({
             </button>
           );
         })}
-        <EntryPanel
-          name={seats.find((s) => s.player.id === active)!.player.name}
-          raw={shown}
-          panel={panel}
-          onPanel={setPanel}
-          onChange={set}
-          onBust={() => {
-            set(panel === 'keypad' ? { mode: 'number', value: null, bust: true, flip7: false } : { ...(shown as Extract<Flip7Raw, { mode: 'cards' }>), bust: true });
-            next();
-          }}
-          onNext={next}
-          flipmas={flipmas}
-          rules={rules}
-          flip7Choice={brutal && hasFlip7(raw) ? { label: raw.flip7Choice?.type === 'penalty' ? `−15 to ${seats.find((s) => s.player.id === (raw.flip7Choice as { targetPlayerId: string }).targetPlayerId)?.player.name ?? '?'}` : '+15', onOpen: () => setChoiceFor(active) } : null}
-        />
+        {raw.mode === 'number' ? (
+          // A round typed on the old keypad: it has no cards to show.
+          <div className="flex flex-col gap-2 rounded-[24px] bg-surface p-3" role="group" aria-label={`${name}'s typed score`}>
+            <div className="flex items-baseline justify-between gap-2">
+              <NoWrap truncate className="text-[15px] font-bold">
+                {name}
+              </NoWrap>
+              <NoWrap className="tabular text-[15px] font-extrabold">{raw.bust ? 'Typed: Bust' : sumLine(raw, rules)}</NoWrap>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                aria-pressed="true"
+                onClick={next}
+                className="h-11 rounded-[14px] border-[1.5px] border-text bg-text text-[15px] font-extrabold text-bg"
+              >
+                <NoWrap>Keep</NoWrap>
+              </button>
+              <button
+                type="button"
+                onClick={() => set(blankRaw('cards'))}
+                className="h-11 rounded-[14px] border-[1.5px] border-text bg-bg text-[15px] font-extrabold text-text"
+              >
+                <NoWrap>Re-enter with cards</NoWrap>
+              </button>
+            </div>
+            <NextButton label="Next player" onClick={next} />
+          </div>
+        ) : (
+          <EntryPanel
+            name={name}
+            raw={raw}
+            onChange={set}
+            onBust={() => {
+              set({ ...cardsOf(raw), bust: true });
+              next();
+            }}
+            onNext={next}
+            flipmas={flipmas}
+            rules={rules}
+            flip7Choice={brutal && hasFlip7(raw) ? { label: raw.flip7Choice?.type === 'penalty' ? `−15 to ${seats.find((s) => s.player.id === (raw.flip7Choice as { targetPlayerId: string }).targetPlayerId)?.player.name ?? '?'}` : '+15', onOpen: () => setChoiceFor(active) } : null}
+          />
+        )}
         {choiceFor && (
           <Flip7ChoiceSheet
             name={seats.find((s) => s.player.id === choiceFor)!.player.name}
             withBonus={flip7Score({ ...raws[choiceFor]!, flip7Choice: { type: 'bonus' } }, rules)}
             others={seats.filter((s) => s.player.id !== choiceFor).map((s) => ({ seat: s, total: points[s.player.id] ?? 0 }))}
             onBonus={() => {
+              setTouched(true);
               setRaws((x) => ({ ...x, [choiceFor]: { ...x[choiceFor]!, flip7Choice: { type: 'bonus' } } }));
               setChoiceFor(null);
             }}
             onPenalty={(targetPlayerId) => {
+              setTouched(true);
               setRaws((x) => ({ ...x, [choiceFor]: { ...x[choiceFor]!, flip7Choice: { type: 'penalty', targetPlayerId } } }));
               setChoiceFor(null);
             }}

@@ -1,12 +1,12 @@
 import { test } from '@playwright/test';
 import { expectLayoutClean } from './helpers/noWrap';
 import { openApp } from './helpers/app';
-import { openKeypad, pickForCards } from './helpers/flip7';
+import { pickForCards } from './helpers/flip7';
 import { CASEY, EIGHT, FOUR, MORGAN } from './fixtures/players';
 import { NOW } from './fixtures/matches';
 import { MONOPOLY_EIGHT, MONOPOLY_MID, MONOPOLY_SHARED } from './fixtures/monopoly';
 import { BLITZ_DONE, BLITZ_EIGHT, BLITZ_HANDICAP, BLITZ_MID, BLITZ_TIE } from './fixtures/dutchBlitz';
-import { FLIP7_FLIPMAS_EIGHT, FLIP7_FLIPMAS_TWO, FLIP7_LEAD } from './fixtures/flip7';
+import { FLIP7_FLIPMAS_EIGHT, FLIP7_FLIPMAS_TWO, FLIP7_LEAD, PAST_CLASSIC } from './fixtures/flip7';
 import { VENG_BRUTAL_EIGHT, VENG_BRUTAL_THREE, VENG_THREE } from './fixtures/flip7';
 import { FLIP7_CARDS, FLIP7_FLIPMAS, FLIP7_FLIPMAS_DONE, FLIP7_NEAR, FLIP7_NEAR_EIGHT, FLIP7_THREE, FLIP7_THREE_NEAR, FLIP7_DONE, FLIP7_EIGHT, FLIP7_MID, FLIP7_TIE } from './fixtures/flip7';
 import { TTR_END, TTR_FINAL_ROUND, TTR_FIVE, TTR_MID, TTR_TIE } from './fixtures/ticketToRide';
@@ -348,13 +348,42 @@ const SCREENS: Screen[] = [
   // FR-8 AC-14: 3 players (one column, no scrolling), and with Alex past 200.
   { name: 'flip7-three', hash: `#/play/${FLIP7_THREE.matches[0]!.id}`, ready: 'Flip 7', seed: FLIP7_THREE },
   { name: 'flip7-three-near', hash: `#/play/${FLIP7_THREE_NEAR.matches[0]!.id}`, ready: 'Flip 7', seed: FLIP7_THREE_NEAR },
+  // No keypad (2026-12-26): the Rounds editor on the card selector, with 2 and 8 players.
   {
-    name: 'flip7-keypad',
-    hash: `#/play/${FLIP7_MID.matches[0]!.id}`,
+    name: 'rounds-editor-two',
+    hash: `#/play/${PAST_CLASSIC.matches[0]!.id}`,
     ready: 'Flip 7',
-    seed: FLIP7_MID,
+    seed: PAST_CLASSIC,
     act: async (page) => {
-      await openKeypad(page, 'Riley');
+      await page.getByRole('button', { name: 'Rounds', exact: true }).click();
+      await page.getByRole('button', { name: 'Round 1', exact: true }).click();
+      await page.getByRole('dialog', { name: 'Edit round 1' }).getByRole('group', { name: "Alex's cards" }).waitFor();
+    },
+  },
+  {
+    name: 'rounds-editor-two-typed',
+    hash: `#/play/${PAST_CLASSIC.matches[0]!.id}`,
+    ready: 'Flip 7',
+    seed: PAST_CLASSIC,
+    act: async (page) => {
+      await page.getByRole('button', { name: 'Rounds', exact: true }).click();
+      await page.getByRole('button', { name: 'Round 1', exact: true }).click();
+      const sheet = page.getByRole('dialog', { name: 'Edit round 1' });
+      await sheet.getByRole('button', { name: /^Sam/ }).click();
+      await sheet.getByRole('group', { name: "Sam's typed score" }).waitFor();
+    },
+  },
+  {
+    name: 'rounds-editor-eight',
+    hash: `#/play/${FLIP7_EIGHT.matches[0]!.id}`,
+    ready: 'Flip 7',
+    seed: FLIP7_EIGHT,
+    act: async (page) => {
+      await page.getByRole('button', { name: 'Rounds', exact: true }).click();
+      await page.getByRole('button', { name: 'Round 1', exact: true }).click();
+      const sheet = page.getByRole('dialog', { name: 'Edit round 1' });
+      await sheet.getByRole('button', { name: 'Re-enter with cards' }).click();
+      await sheet.getByRole('button', { name: 'Card 7', exact: true }).click();
     },
   },
   {
