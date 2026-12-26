@@ -42,7 +42,7 @@ export default defineConfig({
     ...screenProjects,
     {
       name: 'flows',
-      testMatch: /(pwa|helpers|players|parcheesi|lifecycle|backup|history|monopoly|dutchBlitz|quick|flip7|ticketToRide|stats|merge|motion|playAgain|flip7Layout|vengeance|flip7Stats|flip7Cards)\.spec\.ts/,
+      testMatch: /(pwa|helpers|players|parcheesi|lifecycle|backup|history|monopoly|dutchBlitz|quick|flip7|ticketToRide|stats|merge|motion|playAgain|flip7Layout|vengeance|flip7Stats|flip7Cards|home)\.spec\.ts/,
       use: { browserName: 'chromium', viewport: VIEWPORTS['iphone-390'] },
     },
     // FR-20: the iPad in landscape with a keyboard case.
