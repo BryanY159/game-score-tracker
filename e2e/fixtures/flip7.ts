@@ -214,6 +214,22 @@ export const PROJ_BRUTAL = flip7Game(
   { settings: { edition: 'vengeance', brutal: true } },
 );
 
+// One-column pills (2026-12-27): marked and unmarked pills, 1- to 3-digit totals, Brutal negatives.
+/** 2 players, classic. Alex 4 → 145 (a 3-digit round: 2×(6+…+12) + 15 = 141); Sam 9, nothing entered. */
+export const PILL_MIX_TWO = flip7Game(pair, [[4, 9]], [c7({ cards: [6, 7, 8, 9, 10, 11, 12], x2: true }), null], { settings: { edition: 'classic' } });
+/** 3 players, Brutal. Alex −12 → −4 (a +8); Sam 7, busts (unmarked); Jordan 120 → 131 (+11). */
+export const PILL_MIX_THREE = flip7Game(three, [[-12, 7, 120]], [c7({ cards: [8] }), c7({ bust: true }), c7({ cards: [11] })], {
+  settings: { edition: 'vengeance', brutal: true },
+});
+
+/** 2 players, Brutal: Christopher Alexander (a long name) −120 → −131, beside the "1st" badge; Alex 7. */
+export const PILL_LONG_NAME = flip7Game(
+  [{ player: CHRISTOPHER, color: 'pink' as const, target: 200 }, pair[0]!],
+  [[-120, 7]],
+  [c7({ cards: [11], minus: [11, 10] }), null],
+  { settings: { edition: 'vengeance', brutal: true } },
+);
+
 // Brutal choice at Confirm round (FR-8 AC-16, 2026-12-27): a pending Flip 7 with a live standings preview.
 /** 3 players to 200: Alex flips 7 (1–7, pending), Sam busts, Jordan 5. Banked: Alex 110, Sam −5, Jordan 70. */
 export const CHOICE_THREE = flip7Game(three, [[60, -10, 30], [50, 5, 40]], [c7({ cards: [1, 2, 3, 4, 5, 6, 7] }), c7({ bust: true }), c7({ cards: [5] })], {

@@ -242,7 +242,7 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
       ))}
     </div>
   ) : (
-    <div className="grid grid-cols-1 gap-2">
+    <div className="grid grid-cols-1 gap-2 [@media(max-height:700px)]:gap-1.5">
       {seats.map((s, i) => (
         <div key={s.mp.id} id={`flip7-row-${s.player.id}`} className="scroll-my-1.5">
           <Flip7Row
@@ -256,7 +256,7 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
             target={targets[i]!}
             showTarget={handicap}
             active={!over && s.player.id === active}
-            compact={seats.length > 5}
+            compact={false}
             disabled={paused || over}
             onSelect={() => setActive(s.player.id)}
           />
@@ -383,7 +383,7 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
       {header}
       <main className="relative flex min-h-0 flex-1 flex-col">
         <PausedOverlay match={match} />
-        <div data-testid="flip7-list" className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain px-4 pt-1.5 pb-3">
+        <div data-testid="flip7-list" className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain px-4 pt-1.5 pb-3 [@media(max-height:700px)]:pb-1.5">
           {banners}
           {rows}
         </div>

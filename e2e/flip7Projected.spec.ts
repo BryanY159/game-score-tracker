@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { openApp } from './helpers/app';
 import { expectLayoutClean } from './helpers/noWrap';
 import { pickForCards, playerPill } from './helpers/flip7';
-import { CHOICE_THREE, PROJ_BRUTAL, PROJ_EIGHT, PROJ_TWO } from './fixtures/flip7';
+import { CHOICE_THREE, PILL_LONG_NAME, PILL_MIX_THREE, PILL_MIX_TWO, PROJ_BRUTAL, PROJ_EIGHT, PROJ_TWO } from './fixtures/flip7';
 
 /** FR-8 AC-17: projected totals on the pills, the "138 → 169" marker; AC-7: the card panel header. */
 
@@ -117,10 +117,24 @@ test.describe('375×667', () => {
   });
 });
 
-// One-column layout (2–3 players): the round chip in the same place on every row, the badge above the
-// total, and "138 →" on the big total's baseline (2026-12-27).
+// One-column layout (2–3 players): the round chip under the name, left-aligned, in the same place on every
+// row; the badge above the total on the right, "138 →" on the big total's baseline (2026-12-27).
 const chipCenters = (page: Page) =>
-  page.locator('[id^="flip7-row-"] [data-round-chip]').evaluateAll((cs) => cs.map((c) => { const r = c.getBoundingClientRect(); return Math.round(r.x + r.width / 2); }));
+  page.locator('[id^="flip7-row-"] [data-round-chip]').evaluateAll((cs) => cs.map((c) => Math.round(c.getBoundingClientRect().x)));
+/** Space under each big total inside its pill: from the digits' baseline (no descenders) and from its line box. */
+const spaceBelow = (page: Page) =>
+  page.locator('[id^="flip7-row-"] button[aria-pressed]').evaluateAll((pills) =>
+    pills.map((p) => {
+      const big = p.querySelector<HTMLElement>('[data-value]')!;
+      const z = document.createElement('span');
+      z.style.cssText = 'display:inline-block;width:0;height:0';
+      big.appendChild(z);
+      const baseline = z.getBoundingClientRect().bottom;
+      z.remove();
+      const bottom = p.getBoundingClientRect().bottom;
+      return { baseline: bottom - baseline, box: bottom - p.querySelector<HTMLElement>('[data-total-line]')!.getBoundingClientRect().bottom };
+    }),
+  );
 const baselines = (page: Page) =>
   page.locator('[data-total-area]').evaluateAll((areas) =>
     areas.flatMap((a) => {
@@ -132,11 +146,25 @@ const baselines = (page: Page) =>
     }),
   );
 
+test.describe('one column, 375×667', () => {
+  test.use({ viewport: { width: 375, height: 667 } });
+  test('fit: a long name drops the small "→" first, and is kept whole; the chip and big total stay whole', async ({ page }) => {
+    await openApp(page, `#/play/${PILL_LONG_NAME.matches[0]!.id}`, PILL_LONG_NAME);
+    await expect(page.getByLabel('Christopher Alexander total')).toHaveText(/−\d+/);
+    const pill = playerPill(page, 'Christopher Alexander');
+    await expect(pill.locator('[data-marker]:not([data-probe])')).toHaveCount(0);
+    // With the marker gone, the whole name fits: the name only truncates when it alone doesn't.
+    expect(await pill.locator('[data-name]').evaluate((n) => n.scrollWidth <= n.clientWidth)).toBe(true);
+    await expect(pill.locator('[data-round-chip]')).toHaveText('−10');
+    await expectLayoutClean(page);
+  });
+});
+
 for (const vp of [{ width: 375, height: 667 }, { width: 390, height: 844 }, { width: 1180, height: 820 }])
   test.describe(`one column at ${vp.width}×${vp.height}`, () => {
     test.use({ viewport: vp });
     test('round chips line up on every row, with and without markers; the badge sits above the total; the marker shares its baseline', async ({ page }) => {
-      for (const seed of [PROJ_TWO, PROJ_BRUTAL, CHOICE_THREE]) {
+      for (const seed of [PROJ_TWO, PROJ_BRUTAL, CHOICE_THREE, PILL_MIX_TWO, PILL_MIX_THREE]) {
         await openApp(page, `#/play/${seed.matches[0]!.id}`, seed);
         await expect(page.locator('[id^="flip7-row-"] [data-round-chip]')).toHaveCount(seed.matchPlayers.length);
         await expect(page.locator('[data-layout="grid"]')).toHaveCount(0);
@@ -155,6 +183,19 @@ for (const vp of [{ width: 375, height: 667 }, { width: 390, height: 844 }, { wi
         );
         expect(placed.filter((p) => p !== 'none' && p !== 'ok')).toEqual([]);
         expect(await page.locator('[data-name-col] [data-badge]').count()).toBe(0);
+        // The chip sits under the name, left-aligned with it.
+        const under = await page.locator('[data-name-col]').evaluateAll((cols) =>
+          cols.map((c) => {
+            const [n, ch] = [c.querySelector('[data-name]')!.getBoundingClientRect(), c.querySelector('[data-round-chip]')!.getBoundingClientRect()];
+            return Math.abs(n.x - ch.x) < 0.6 && ch.top >= n.bottom - 0.5;
+          }),
+        );
+        expect(under.every(Boolean), `chip under name: ${under}`).toBe(true);
+        // The big number keeps clear of the pill's bottom edge: at least 8 pt under the digits.
+        for (const d of await spaceBelow(page)) {
+          expect(d.baseline).toBeGreaterThanOrEqual(8);
+          expect(d.box).toBeGreaterThanOrEqual(4);
+        }
       }
       // Toggling a marker on and off doesn't move the chips.
       await openApp(page, `#/play/${PROJ_TWO.matches[0]!.id}`, PROJ_TWO);
