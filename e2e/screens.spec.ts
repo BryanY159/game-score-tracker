@@ -385,6 +385,7 @@ const SCREENS: Screen[] = [
   // FR-8 AC-17 (2026-12-27): projected totals mid-round, some players entered and some not.
   { name: 'proj-two', hash: `#/play/${PROJ_TWO.matches[0]!.id}`, ready: 'Flip 7', seed: PROJ_TWO },
   { name: 'proj-eight', hash: `#/play/${PROJ_EIGHT.matches[0]!.id}`, ready: 'Flip 7', seed: PROJ_EIGHT },
+  { name: 'proj-three', hash: `#/play/${CHOICE_THREE.matches[0]!.id}`, ready: 'Flip 7', seed: CHOICE_THREE },
   { name: 'proj-brutal', hash: `#/play/${PROJ_BRUTAL.matches[0]!.id}`, ready: 'Flip 7', seed: PROJ_BRUTAL },
   // No keypad (2026-12-26): the Rounds editor on the card selector, with 2 and 8 players.
   {
