@@ -10,6 +10,8 @@ import { RoundEditSheet } from './dutchBlitz/RoundsSheets';
 import { CLASSIC_RULES, blankRaw, flip7Entries, hasFlip7, rawOf, roundScores, type Flip7Raw, type Flip7Rules } from './flip7/scoring';
 import { Flip7ChoiceSheet } from './flip7/Flip7ChoiceSheet';
 import { pendingChoices, withChoice } from './flip7/brutalChoice';
+import { nextAfterTransfer, transferHands } from './flip7/transfer';
+import { TransferSheet } from './flip7/TransferSheet';
 import { num } from '../domain/targets';
 import { EntryPanel, sumLine, NextButton } from './flip7/EntryPanel';
 
@@ -62,6 +64,7 @@ function Flip7RoundEdit({
   );
   const [active, setActive] = useState(seats[0]!.player.id);
   const [touched, setTouched] = useState(false);
+  const [transferOpen, setTransferOpen] = useState(false);
   const ids = seats.map((s) => s.player.id);
   const context = standings ?? { banked: {}, targets: Object.fromEntries(ids.map((id) => [id, 200])) };
   const raw = raws[active]!;
@@ -155,6 +158,7 @@ function Flip7RoundEdit({
             onNext={next}
             flipmas={flipmas}
             rules={rules}
+            onTransfer={() => setTransferOpen(true)}
             flip7Choice={
               brutal && hasFlip7(raw)
                 ? {
@@ -163,6 +167,24 @@ function Flip7RoundEdit({
                   }
                 : null
             }
+          />
+        )}
+        {transferOpen && (
+          <TransferSheet
+            from={active}
+            seats={seats}
+            raws={raws}
+            points={points}
+            onClose={() => setTransferOpen(false)}
+            onPick={(to) => {
+              // FR-8 AC-18: a moved Brutal Flip 7 loses its saved choice and is chosen again at Save round.
+              const moved = transferHands(raws, active, to);
+              setTransferOpen(false);
+              if (!moved) return;
+              setTouched(true);
+              setRaws(moved);
+              setActive(nextAfterTransfer(ids, moved, active));
+            }}
           />
         )}
         {choice && (

@@ -1,5 +1,6 @@
-import { test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { expectLayoutClean } from './helpers/noWrap';
+import { clippedRings } from './helpers/rings';
 import { openApp } from './helpers/app';
 import { pickForCards } from './helpers/flip7';
 import { CASEY, EIGHT, FOUR, MORGAN } from './fixtures/players';
@@ -348,6 +349,38 @@ const SCREENS: Screen[] = [
   // FR-8 AC-14: 3 players (one column, no scrolling), and with Alex past 200.
   { name: 'flip7-three', hash: `#/play/${FLIP7_THREE.matches[0]!.id}`, ready: 'Flip 7', seed: FLIP7_THREE },
   { name: 'flip7-three-near', hash: `#/play/${FLIP7_THREE_NEAR.matches[0]!.id}`, ready: 'Flip 7', seed: FLIP7_THREE_NEAR },
+  // FR-8 AC-18 (2026-12-27): Transfer a hand, with 2, 4 and 8 players.
+  ...([
+    ['transfer-two', PROJ_TWO],
+    ['transfer-four', FLIP7_CARDS],
+    ['transfer-eight', PROJ_EIGHT],
+  ] as const).map(([name, seed]) => ({
+    name,
+    hash: `#/play/${seed.matches[0]!.id}`,
+    ready: 'Flip 7',
+    seed,
+    act: async (page: Page) => {
+      await pickForCards(page, 'Alex');
+      await page.getByRole('group', { name: "Alex's cards" }).getByRole('button', { name: 'Transfer hand' }).click();
+      await page.getByRole('dialog', { name: "Transfer Alex's hand" }).waitFor();
+    },
+  })),
+  // Selection rings, unclipped: the top pill selected (2, 3 and 8 players), the choice sheet's first option.
+  ...([
+    ['ring-top-two', PROJ_TWO],
+    ['ring-top-three', CHOICE_THREE],
+    ['ring-top-eight', FLIP7_EIGHT],
+  ] as const).map(([name, seed]) => ({ name, hash: `#/play/${seed.matches[0]!.id}`, ready: 'Flip 7', seed, act: (page: Page) => pickForCards(page, 'Alex') })),
+  {
+    name: 'ring-choice-first',
+    hash: `#/play/${CHOICE_EIGHT.matches[0]!.id}`,
+    ready: 'Flip 7',
+    seed: CHOICE_EIGHT,
+    act: async (page) => {
+      await page.getByRole('button', { name: 'Confirm round' }).click();
+      await page.getByRole('dialog', { name: 'Alex flipped 7!' }).getByRole('button', { name: '+15 Alex', exact: true }).click();
+    },
+  },
   // FR-8 AC-16 (2026-12-27): the Brutal choice at Confirm round, with live standings.
   {
     name: 'choice-three',
@@ -760,5 +793,7 @@ for (const s of SCREENS) {
     await s.act?.(page);
     await page.screenshot({ path: `screenshots/${info.project.name}/${s.name}.png`, fullPage: true });
     await expectLayoutClean(page);
+    // A selected item's ring is never cut off by its container (2026-12-27).
+    expect(await clippedRings(page)).toEqual([]);
   });
 }

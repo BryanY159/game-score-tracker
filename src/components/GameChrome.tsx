@@ -160,7 +160,8 @@ export function TwoPaneGame({
       {header}
       <div className="relative grid min-h-0 flex-1 gap-5 px-5" style={{ gridTemplateColumns: `minmax(0, 1fr) ${rightWidth}px` }}>
         {overlay}
-        <main className="flex min-h-0 flex-col gap-2.5 overflow-y-auto pt-1 pb-5" aria-label="Scoreboard">
+        {/* -mx/px: room for a selected pill's 5 pt ring (it sits outside the pill). */}
+        <main className="-mx-1.5 flex min-h-0 flex-col gap-2.5 overflow-y-auto px-1.5 pt-1.5 pb-5" aria-label="Scoreboard">
           {left}
         </main>
         <aside className="flex min-h-0 flex-col" aria-label="Entry">
