@@ -162,7 +162,11 @@ export function rawOf(e: RoundEntry | undefined, mode: EntryMode): Flip7Raw {
  */
 function vengeanceScore(raw: Flip7Raw, rules: Flip7Rules): number {
   const flip7 = hasFlip7(raw);
-  const bonus = flip7 && !(rules.brutal && raw.flip7Choice?.type === 'penalty') ? FLIP7_BONUS : 0;
+  // Brutal Mode: a card-entered Flip 7 gets its +15 only once the choice is made (at Confirm round,
+  // FR-8 AC-16); until then it's pending, with no bonus and no penalty. Rounds typed on the old
+  // keypad keep their saved meaning: +15 unless the −15 was given away.
+  const pending = rules.brutal && raw.mode === 'cards' && !raw.flip7Choice;
+  const bonus = flip7 && !pending && !(rules.brutal && raw.flip7Choice?.type === 'penalty') ? FLIP7_BONUS : 0;
   if (raw.mode === 'number') {
     if (raw.bust) return 0;
     const v = raw.value ?? 0;

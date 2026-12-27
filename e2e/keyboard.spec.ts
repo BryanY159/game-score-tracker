@@ -230,7 +230,7 @@ test('card order 12→0: digit keys still toggle the card with that value (FR-20
   await expect(sum(page)).toHaveText('(7+12+5+10) + 4 =38');
 });
 
-test('With a Vengeance by keyboard: ⇧4, L, /, − then a number; Brutal Flip 7 sheet with Enter and the arrows (FR-20 AC-2)', async ({ page }) => {
+test('With a Vengeance by keyboard: ⇧4, L, /, − then a number; the Brutal choice at Confirm round: arrows, Enter, ⌘Enter, Esc (FR-20 AC-2)', async ({ page }) => {
   await openApp(page, `#/play/${VENG_BRUTAL_THREE.matches[0]!.id}`, VENG_BRUTAL_THREE);
   await pickForCards(page, 'Alex');
   await page.locator('body').click({ position: { x: 5, y: 5 } });
@@ -254,18 +254,45 @@ test('With a Vengeance by keyboard: ⇧4, L, /, − then a number; Brutal Flip 7
   await expect(overlay.getByText('÷2 (toggle)')).toBeVisible();
   await page.keyboard.press('Escape');
 
-  // A Flip 7: Enter takes +15.
+  // A Flip 7 (13 and Lucky 13 count as two): no sheet until Confirm round.
   for (const k of ['1', '2', '3', '4', '5']) await page.keyboard.press(k);
   const sheet = page.getByRole('dialog', { name: 'Alex flipped 7!' });
+  await expect(sheet).toHaveCount(0);
+  await page.keyboard.press('Enter'); // next player: Sam
+  await page.keyboard.press('b');
+  await page.keyboard.press('b'); // Jordan; everyone's entered
+  await page.keyboard.press('Enter'); // Confirm round opens the choice
   await expect(sheet).toBeVisible();
+  // The ? overlay lists the sheet's keys.
+  await page.keyboard.press('?');
+  await expect(overlay.getByText('Move between options')).toBeVisible();
+  await expect(overlay.getByText('Confirm the round with this choice')).toBeVisible();
+  await page.keyboard.press('?');
+  // ⌘Enter does nothing until something's selected.
+  await page.keyboard.press('Meta+Enter');
+  await expect(sheet).toBeVisible();
+  // The arrows move between options and Enter selects: +15 Alex, then −15 Jordan.
+  const opt = (name: string) => sheet.getByRole('button', { name, exact: true });
+  await page.keyboard.press('ArrowRight');
+  await expect(opt('+15 Alex')).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(sheet).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /^Flip 7: \+15/ })).toBeVisible();
-  // Reopen it: the arrows move to a player, Enter gives them −15.
-  await page.getByRole('button', { name: /^Flip 7: \+15/ }).click();
-  await page.keyboard.press('ArrowDown'); // Sam
-  await page.keyboard.press('ArrowDown'); // Jordan
+  await expect(opt('+15 Alex')).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('ArrowRight');
+  await expect(opt('−15 Jordan')).toBeFocused();
   await page.keyboard.press('Enter');
+  await expect(opt('−15 Jordan')).toHaveAttribute('aria-pressed', 'true');
+  await expect(sheet.getByRole('button', { name: /confirm round$/ })).toHaveText('−15 to Jordan · confirm round');
+  // Esc closes without confirming.
+  await page.keyboard.press('Escape');
   await expect(sheet).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /^Flip 7: −15 to Jordan/ })).toBeVisible();
+  await expect(page.getByText('Round 3', { exact: true })).toBeVisible();
+  // Again, and ⌘Enter confirms.
+  await page.getByRole('button', { name: 'Confirm round' }).click();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Meta+Enter');
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByText('Round 4', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Jordan total')).toHaveText('55'); // 70 + 0 − 15
 });

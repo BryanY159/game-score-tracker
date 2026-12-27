@@ -72,7 +72,7 @@ export function Flip7Row({
             {name}
           </NoWrap>
           {badge && <PillBadge badge={badge} pop={crownPop} />}
-          {hasFlip7(raw) && <NoWrap className="text-[12px] font-extrabold">Flip 7</NoWrap>}
+          {hasFlip7(raw) && badge?.label !== 'Flip 7 · choose' && <NoWrap className="text-[12px] font-extrabold">Flip 7</NoWrap>}
         </span>
         {sub && <NoWrap className="text-[12px]">{sub}</NoWrap>}
       </span>
@@ -211,9 +211,17 @@ function ChipAndTotal({ name, entry, active, banked, total, size }: { name: stri
         const big = el.querySelector<HTMLElement>('[data-value]')!;
         slack = el.clientWidth - chip.offsetWidth - big.offsetWidth - 4;
       } else {
-        // A full-width row: the marker may take room from the name, down to the name's 72 pt minimum.
+        // A full-width row: the marker is the lowest priority, so it shows only while the whole name
+        // (and its badge) still fits beside it.
         const nameCol = el.parentElement?.querySelector<HTMLElement>('[data-name-col]');
-        slack = nameCol ? nameCol.offsetWidth + shownWidth - 72 : Infinity;
+        const nameEl = nameCol?.querySelector<HTMLElement>('[data-user-text]');
+        const top = nameEl?.parentElement;
+        if (!nameCol || !nameEl || !top) slack = Infinity;
+        else {
+          const gap = parseFloat(getComputedStyle(top).columnGap || '0');
+          const others = [...top.children].filter((c) => c !== nameEl).reduce((a, c) => a + (c as HTMLElement).offsetWidth + gap, 0);
+          slack = nameCol.offsetWidth + shownWidth - (nameEl.scrollWidth + others);
+        }
       }
       setFits(need <= slack + 0.5);
     };

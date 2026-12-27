@@ -31,7 +31,7 @@ export function ShortcutProvider({ children }: { children: ReactNode }) {
     const onKey = (e: KeyboardEvent) => {
       if (e.isComposing || e.defaultPrevented) return;
       const typing = isTypingTarget(e.target);
-      if ((e.key === ' ' || e.key === 'Enter') && isKeyboardFocusedControl(e.target)) return;
+      if ((e.key === ' ' || (e.key === 'Enter' && !e.metaKey && !e.ctrlKey)) && isKeyboardFocusedControl(e.target)) return; // ⌘Enter still runs its shortcut
       if (!typing && e.key === '?' && !e.metaKey && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
         // Snapshot one task later, so layers from a render that just committed (a panel that

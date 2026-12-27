@@ -4,7 +4,8 @@ import { BottomToolbar } from '../components/BottomToolbar';
 import { GameHeader, PrimaryToolButton, TimerChip, ToolButton, TwoPaneGame } from '../components/GameChrome';
 import { useLandscape } from '../hooks/useLandscape';
 import { projectRound, projectedTotals } from '../games/flip7/projection';
-import { badgeFor, ranks, stripParts } from '../games/flip7/badges';
+import { badgeFor, ranks, stripParts, type Badge } from '../games/flip7/badges';
+import { isPending, pendingChoices, withChoice } from '../games/flip7/brutalChoice';
 import { PausedOverlay, PauseButton, useGameControls, useGameShortcuts } from '../components/GameControls';
 import { CancelIcon, RoundsIcon, UndoIcon } from '../components/Icons';
 import { NoWrap } from '../components/NoWrap';
@@ -14,12 +15,13 @@ import { confirmDraft, listRounds, reopenLastRound, saveDraft, updateRound } fro
 import type { Round } from '../domain/types';
 import { EntryPanel } from '../games/flip7/EntryPanel';
 import { Flip7Row, Flip7Tile } from '../games/flip7/Flip7Row';
-import { blankRaw, flip7Entries, flip7Score, hasFlip7, isEntered, rawOf, roundScores, rulesOf, type EntryMode, type Flip7Raw } from '../games/flip7/scoring';
+import { blankRaw, flip7Entries, hasFlip7, isEntered, rawOf, roundScores, rulesOf, type EntryMode, type Flip7Raw } from '../games/flip7/scoring';
 import { Flip7ChoiceSheet } from '../games/flip7/Flip7ChoiceSheet';
 import { editionTag } from '../games/flip7/FlipmasTag';
 import { useCelebrate } from '../components/Celebration';
 import { useStandings } from '../hooks/useStandings';
 import { RoundEditor } from '../games/RoundEditor';
+import { editorStandings } from '../games/flip7/brutalChoice';
 import { RoundsSheet } from '../games/dutchBlitz/RoundsSheets';
 import { outcomeFor } from '../games/outcome';
 import { roundTotals } from '../games/rounds';
@@ -46,6 +48,7 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
   const totals = roundTotals(ids, rounds);
   const targets = seats.map((s) => s.mp.target ?? game.defaultTarget ?? 0);
   const handicap = new Set(targets).size > 1;
+  const targetOf = Object.fromEntries(seats.map((s, i) => [s.player.id, targets[i]!]));
 
   const rawsOf = (r: Round | undefined) => Object.fromEntries(ids.map((id) => [id, rawOf(r?.entries.find((e) => e.playerId === id), mode)]));
   // The round being entered lives here and is saved on every change (R-7); never reloaded from late
@@ -54,8 +57,10 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
   const [active, setActive] = useState<string>(() => ids.find((id) => !isEntered(rawsOf(draft)[id]!)) ?? ids[0]!);
   const [listOpen, setListOpen] = useState(false);
   const [editing, setEditing] = useState<Round | null>(null);
-  // FR-8 AC-16: whose Brutal Flip 7 choice is open.
-  const [choiceFor, setChoiceFor] = useState<string | null>(null);
+  // FR-8 AC-16: the Brutal Flip 7 choice sheet. At Confirm round, one sheet per pending Flip 7 in
+  // seat order (choices so far kept in `raws` until the last one confirms the round); or changing
+  // a choice already saved (a reopened round).
+  const [choice, setChoice] = useState<{ queue: string[]; raws: Record<string, Flip7Raw> } | { change: string } | null>(null);
   const entriesOf = (r: Record<string, Flip7Raw>) => flip7Entries(ids.map((id) => ({ playerId: id, raw: r[id]! })), rules);
   const allEntered = ids.every((id) => isEntered(raws[id]!));
   const blank = ids.every((id) => !isEntered(raws[id]!));
@@ -73,12 +78,8 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
     // A Flip 7 gets a mini celebration (FR-19 AC-2).
     // In Brutal Mode the "flipped 7!" sheet is the moment instead: its +15 may be given away.
     if (newFlip7 && !brutal) celebrate('flip7', seats.find((s) => s.player.id === playerId)!.player.name);
-    // FR-8 AC-16: a Brutal Flip 7 asks what it does (it starts as +15); the choice clears when the Flip 7 goes.
+    // FR-8 AC-16: a Brutal Flip 7's choice is made at Confirm round; it clears when the Flip 7 goes.
     if (!hasFlip7(raw) && raw.flip7Choice) raw = { ...raw, flip7Choice: undefined };
-    if (brutal && newFlip7 && !raw.flip7Choice) {
-      raw = { ...raw, flip7Choice: { type: 'bonus' } };
-      setChoiceFor(playerId);
-    }
     const next = { ...raws, [playerId]: raw };
     setRaws(next);
     void saveDraft(
@@ -105,8 +106,14 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
     justConfirmed.current = false;
   }, [outcome.complete, confirmedCount, match.id, navigate]);
 
-  async function confirm() {
-    const entries = entriesOf(raws);
+  function confirm() {
+    // FR-8 AC-16: a pending Brutal Flip 7 is chosen first; the last choice confirms the round.
+    const pending = pendingChoices(ids, raws, rules);
+    if (pending.length) setChoice({ queue: pending, raws });
+    else void confirmWith(raws);
+  }
+  async function confirmWith(final: Record<string, Flip7Raw>) {
+    const entries = entriesOf(final);
     setRaws(rawsOf(undefined));
     setActive(ids[0]!);
     justConfirmed.current = true;
@@ -178,7 +185,9 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
   // FR-8 AC-14: rows stay in seat order; standings show as badges (ranks by projected total once
   // anything is scored, or the AC-12 status while anyone is projected over).
   const placed = confirmedCount > 0 || !blank ? ranks(seats.map((s, i) => ({ playerId: s.player.id, total: projected[s.player.id]!, target: targets[i]! }))) : null;
-  const badge = (id: string) => (over ? null : badgeFor(id, placed?.[id] ?? null, projection));
+  // FR-8 AC-16: a pending Brutal Flip 7 shows "Flip 7 · choose" in place of the rank or status.
+  const badge = (id: string): Badge | null =>
+    over ? null : isPending(raws[id]!, rules) ? { kind: 'status', label: 'Flip 7 · choose', tone: 'light', crown: false } : badgeFor(id, placed?.[id] ?? null, projection);
   const rows = grid ? (
     <div className="grid grid-cols-2 gap-2" data-layout="grid">
       {seats.map((s) => (
@@ -233,10 +242,11 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
       flipmas={flipmas}
       rules={rules}
       flip7Choice={
-        brutal && hasFlip7(raw)
+        // A choice is only made at Confirm round; a reopened round's saved choice can be changed here.
+        brutal && hasFlip7(raw) && raw.flip7Choice
           ? {
-              label: raw.flip7Choice?.type === 'penalty' ? `−15 to ${seats.find((s) => s.player.id === (raw.flip7Choice as { targetPlayerId: string }).targetPlayerId)?.player.name ?? '?'}` : '+15',
-              onOpen: () => setChoiceFor(active),
+              label: raw.flip7Choice.type === 'penalty' ? `−15 to ${seats.find((s) => s.player.id === (raw.flip7Choice as { targetPlayerId: string }).targetPlayerId)?.player.name ?? '?'}` : '+15',
+              onOpen: () => setChoice({ change: active }),
             }
           : null
       }
@@ -262,20 +272,37 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
   const sheets = (
     <>
       {controls.element}
-      {choiceFor && (
+      {choice && 'queue' in choice && (
         <Flip7ChoiceSheet
-          name={seats.find((s) => s.player.id === choiceFor)!.player.name}
-          withBonus={flip7Score({ ...raws[choiceFor]!, flip7Choice: { type: 'bonus' } }, rules)}
-          others={seats.filter((s) => s.player.id !== choiceFor).map((s) => ({ seat: s, total: totals[s.player.id] ?? 0 }))}
-          onBonus={() => {
-            set(choiceFor, { ...raws[choiceFor]!, flip7Choice: { type: 'bonus' } });
-            setChoiceFor(null);
+          key={choice.queue[0]}
+          flipper={choice.queue[0]!}
+          seats={seats}
+          context={{ ids, banked: totals, targets: targetOf, raws: choice.raws, rules }}
+          action="confirm round"
+          onConfirm={(c) => {
+            const next = withChoice(choice.raws, choice.queue[0]!, c);
+            const rest = choice.queue.slice(1);
+            if (rest.length) setChoice({ queue: rest, raws: next });
+            else {
+              setChoice(null);
+              void confirmWith(next);
+            }
           }}
-          onPenalty={(targetPlayerId) => {
-            set(choiceFor, { ...raws[choiceFor]!, flip7Choice: { type: 'penalty', targetPlayerId } });
-            setChoiceFor(null);
+          onClose={() => setChoice(null)}
+        />
+      )}
+      {choice && 'change' in choice && (
+        <Flip7ChoiceSheet
+          flipper={choice.change}
+          seats={seats}
+          context={{ ids, banked: totals, targets: targetOf, raws, rules }}
+          initial={raws[choice.change]!.flip7Choice ?? null}
+          action="done"
+          onConfirm={(c) => {
+            set(choice.change, { ...raws[choice.change]!, flip7Choice: c });
+            setChoice(null);
           }}
-          onClose={() => setChoiceFor(null)}
+          onClose={() => setChoice(null)}
         />
       )}
       {listOpen && !editing && <RoundsSheet seats={seats} rounds={rounds} onClose={() => setListOpen(false)} onOpen={(r) => setEditing(r)} />}
@@ -286,6 +313,7 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
           rules={rules}
           seats={seats}
           round={editing}
+          standings={match.gameKey === 'flip7' ? editorStandings(seats, rounds, editing, game.defaultTarget ?? 0) : undefined}
           onClose={() => setEditing(null)}
           onSave={async (entries) => {
             await updateRound(db, editing.id, entries);

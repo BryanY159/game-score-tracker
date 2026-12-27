@@ -14,6 +14,7 @@ import { TieScreen } from '../components/TieScreen';
 import { COLOR_HEX } from '../domain/colors';
 import { RoundsList } from '../games/dutchBlitz/RoundsSheets';
 import { RoundEditor } from '../games/RoundEditor';
+import { editorStandings } from '../games/flip7/brutalChoice';
 import { editionOf, rulesOf } from '../games/flip7/scoring';
 import { ParcheesiBoard } from '../games/parcheesi/ParcheesiBoard';
 import { parcheesiState } from '../games/parcheesi/scoring';
@@ -94,6 +95,7 @@ function RoundsEdit({ bundle }: { bundle: MatchBundle }) {
           rules={match.gameKey === 'flip7' ? rulesOf(match.settings) : undefined}
           seats={seats}
           round={editing}
+          standings={match.gameKey === 'flip7' ? editorStandings(seats, rounds, editing, requireGame(match.gameKey).defaultTarget ?? 0) : undefined}
           onClose={() => setEditing(null)}
           onSave={(entries) => {
             setRounds((rs) => rs.map((r) => (r.id === editing.id ? { ...r, entries } : r)));
