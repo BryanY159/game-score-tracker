@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openApp } from './helpers/app';
 import { pickForCards, pill } from './helpers/flip7';
-import { FLIP7_FLIPMAS, FLIP7_MID, VENG_BRUTAL_THREE } from './fixtures/flip7';
+import { FLIP7_CARDS, FLIP7_FLIPMAS, FLIP7_MID, VENG_BRUTAL_THREE } from './fixtures/flip7';
 import { BLITZ_MID } from './fixtures/dutchBlitz';
 import { TTR_END, TTR_MID } from './fixtures/ticketToRide';
 
@@ -268,6 +268,7 @@ test('With a Vengeance by keyboard: ⇧4, L, /, − then a number; the Brutal ch
   await expect(overlay.getByText('Move between options')).toBeVisible();
   await expect(overlay.getByText('Confirm the round with this choice')).toBeVisible();
   await page.keyboard.press('?');
+  await expect(overlay).toHaveCount(0); // closed, and focus handed back
   // ⌘Enter does nothing until something's selected.
   await page.keyboard.press('Meta+Enter');
   await expect(sheet).toBeVisible();
@@ -295,4 +296,40 @@ test('With a Vengeance by keyboard: ⇧4, L, /, − then a number; the Brutal ch
   await expect(sheet).toHaveCount(0);
   await expect(page.getByText('Round 4', { exact: true })).toBeVisible();
   await expect(page.getByLabel('Jordan total')).toHaveText('55'); // 70 + 0 − 15
+});
+
+test('Flip 7 Transfer by keyboard: T opens it, the arrows and Enter pick a player, Esc closes; listed in ? (FR-8 AC-18, FR-20 AC-2)', async ({ page }) => {
+  await openApp(page, `#/play/${FLIP7_CARDS.matches[0]!.id}`, FLIP7_CARDS);
+  await pickForCards(page, 'Alex');
+  await page.locator('body').click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press('?');
+  await expect(overlay(page).getByText("Transfer this player's hand")).toBeVisible();
+  await page.keyboard.press('?');
+  await expect(overlay(page)).toHaveCount(0);
+  // Esc closes without a transfer.
+  await page.keyboard.press('t');
+  const sheet = page.getByRole('dialog', { name: "Transfer Alex's hand" });
+  await expect(sheet).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+  await expect(pill(page, 'Alex')).toHaveText('+26');
+  // T, ↓ ↓ to Jordan, Enter.
+  await page.keyboard.press('t');
+  await expect(sheet).toBeVisible();
+  await page.keyboard.press('?');
+  await expect(overlay(page).getByText('Move between players')).toBeVisible();
+  await page.keyboard.press('?');
+  await expect(overlay(page)).toHaveCount(0);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(sheet.getByRole('button', { name: 'Jordan, no cards' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(sheet).toHaveCount(0);
+  await expect(pill(page, 'Jordan')).toHaveText('+26');
+  await expect(pill(page, 'Alex')).toHaveText('–');
+  // ⌘Z undoes it.
+  await page.locator('body').click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press('Meta+z');
+  await expect(pill(page, 'Alex')).toHaveText('+26');
+  await expect(pill(page, 'Jordan')).toHaveText('–');
 });

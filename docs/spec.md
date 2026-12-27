@@ -144,6 +144,7 @@ Each profile has a name, an emoji, a color from the profile palette, and a hide-
   - **Fit:** with 8 players, the one-line header ("Flip 7 · Round 9", back and timer), the grid, the card selector (44 pt number cards in 5 columns; modifiers in one row of six in every edition, with the Flipmas Gift Card in the number grid; Bust, Clear and Next player in one row) and the toolbar fit a 390×844 screen with no scrolling. Everything stays at least 44 pt.
   - **375×667:** if the players don't all fit, only the player list scrolls; the card panel and toolbar stay fixed.
   - **Next player and tapping a pill:** move the entered player's row fully into view above the card panel wherever the list can scroll.
+- AC-14a: **Selection rings** (2026-12-27): a selected pill or option's light ring (3 pt background, then 2 pt text color, outside the element) always shows in full: lists, panes, sheets and scroll areas leave room for it (padding and scroll margin), on every screen that uses it.
 - AC-17: **Projected totals on the pills** (added 2026-12-27, every edition).
   - **Projected total:** each pill's big total is the player's total before this round plus what's entered for them now: number cards, modifiers, Gift Card, ÷2 and minus cards, the Flip 7 bonus, and any Brutal −15 received (the same round-level points as AC-12). It updates live as cards are toggled and becomes the real total on **Confirm round**. Nothing entered: the total as is. A bust adds 0; in Brutal Mode a busted player's minus cards still count. A Brutal Flip 7 whose choice is still pending (AC-16) adds no bonus and gives no penalty.
   - **Marker:** whenever the projected total differs from the banked total, the banked total shows small before the big number with an arrow: **"138 → 169"** (about 11 pt, semi-bold, white at 80%, tabular, real minus sign). The small part shares the big total's baseline, about 4 pt before it. It goes when the two are equal and after Confirm round. The round chip is unchanged.
@@ -168,6 +169,13 @@ Each profile has a name, an emoji, a color from the profile palette, and a hide-
   - **Confirm button:** names the choice: "−15 to Paul · confirm round", "+15 to Bryan · confirm round" ("· save round" or "· done" in the Rounds editor). A long name truncates there; nothing else does.
   - **Fit:** everything on one line (NFR-6), tap targets of 44 pt. With 8 players and More expanded, the sheet fits at 390×844; at 375×667 only the standings list scrolls.
   - **Data:** no schema change: the round saves `flip7Choice: { type: 'bonus' | 'penalty', targetPlayerId? }`, and a Brutal round with a Flip 7 is only confirmed with a choice. Old Brutal games with a saved choice load and display unchanged. Standard Vengeance always adds +15.
+- AC-18: **Transfer a hand** (added 2026-12-27, mockup "Transfer hand"), for a hand entered on the wrong player.
+  - **Button:** a ⇄ **Transfer** button next to the card-order pill in the card panel header (44 pt, one line); the formula to its right truncates with an ellipsis when space runs out.
+  - **Sheet:** "Transfer [Name]'s hand", with **Close**: every other player in seat order as a full-width pill in their color (emoji, name, and this round's score on the right: "+41", "Bust" or "—"). Tapping outside or Esc closes it.
+  - **Action** (A, the selected player; B, the one picked): B has no cards → A's hand moves to B and A is cleared; both have cards → the hands swap as they are; A has none and B has → B's hand moves to A; neither → B is dimmed and does nothing. The whole hand moves: number cards, modifiers, Bust, the Zero and Lucky 13, Gift Card, ÷2, minus cards and the Flip 7. In Brutal Mode the "Flip 7 · choose" badge follows the hand (AC-16); a saved +15/−15 choice on a moved Flip 7 is cleared, so it's chosen again.
+  - **After:** the sheet closes and the next player in seat order after A with no cards is selected (wrapping around; it may be one of the two); if everyone has cards, A stays selected. **Undo** (and ⌘Z) reverses a transfer in one step.
+  - **Rounds editor** (AC-8): Transfer works the same in the card selector; a moved Brutal Flip 7 is chosen again at **Save round**.
+  - **iPad keyboard:** **T** opens Transfer; the arrow keys and Enter pick a player; Esc closes. Listed in the ? overlay.
 
 ### FR-9 Dutch Blitz (Rounds template)
 
@@ -279,7 +287,7 @@ Each profile has a name, an emoji, a color from the profile palette, and a hide-
 - AC-2: Mini celebrations play for a Flip 7, a lead change (the new leader briefly gets a crown), the Ticket to Ride final round, and a Monopoly bankruptcy or all four Parcheesi pawns home.
 - AC-3: All animation is turned off when iOS Reduce Motion is on: no CSS transitions or animations at all, and no JavaScript motion.
 - AC-4: How it works:
-  - Totals count up over about half a second in Flip 7, Dutch Blitz and Ticket to Ride.
+  - Totals count up over about half a second in Flip 7, Dutch Blitz and Ticket to Ride. Only a displayed number that changes animates (changed 2026-12-27): at Confirm round, Undo, after a Rounds edit that changes nothing and on Play again, a Flip 7 total that already shows its value stays put (no dip and count back up); the small "38 →" just goes.
   - In Dutch Blitz, once a round is confirmed, the player rows are shown in standings order (margin past target, then total), so they slide when the ranking changes. Before the first round they're in seat order, and the order never changes while a round is being entered. Flip 7 keeps seat order throughout (FR-8 AC-14).
   - The leader has a crown, which pops in when the lead changes.
   - A celebration is a short message with a burst (about 1.6 s), with a light vibration where the device supports it (spec C-3).
@@ -297,6 +305,7 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
   - B is Bust and C is Clear. In 12 Days of Flipmas games, G toggles the Gift Card (listed in the ? overlay only in those games).
   - With a Vengeance: digits and ⇧1/2/3 as in Classic, ⇧4 toggles 13 and L toggles Lucky 13. / toggles ÷2, and − then 2/4/6/8/0 toggles −2 to −10. In Brutal Mode, Confirm round (Enter) opens the Flip 7 choice sheet (FR-8 AC-16): the arrow keys move between the options and Enter selects one; once one is selected, ⌘Enter (or Enter on the confirm button) confirms; Esc closes without confirming. All listed in the ? overlay.
   - Flip 7 has no keypad (2026-12-26): K, F and Delete do nothing there.
+  - Flip 7 Transfer (FR-8 AC-18): T opens it; the arrows and Enter pick a player; Esc closes.
   - Enter goes to the next player, and on the last player it's Confirm round.
 - AC-3: Ticket to Ride:
   - 1–6 claim a route of that length. T draws train cards, D draws tickets, L opens the turn log.

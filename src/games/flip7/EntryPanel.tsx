@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { NoWrap } from '../../components/NoWrap';
+import { SwapIcon } from '../../components/Icons';
 import { CLASSIC_RULES, FLIP7_BONUS, FLIP7_UNIQUE, MINUS_CARDS, MODIFIERS, NUMBER_CARDS, VENGEANCE_NUMBERS, flip7Score, hasFlip7, toggleDivideBy2, toggleGiftCard, toggleLucky13, toggleMinus, toggleMod, toggleNumber, toggleX2, uniqueCards, GIFT_CARD, type Flip7Raw, type Flip7Rules } from './scoring';
 import { num } from '../../domain/targets';
 import { FLIP7 } from './tokens';
@@ -34,7 +35,9 @@ export function sumLine(raw: Flip7Raw, rules: Flip7Rules = CLASSIC_RULES): strin
 
 /** "(1+3+13+L13) ÷2 − 4 + 15 =", "Zero → 0 =", "Bust − 6 =" (FR-8 AC-15). */
 function vengeanceSum(raw: Flip7Raw, rules: Flip7Rules): string {
-  const bonus = hasFlip7(raw) ? (rules.brutal && raw.flip7Choice?.type === 'penalty' ? ' · −15 given' : ` + ${FLIP7_BONUS}`) : '';
+  // A Brutal Flip 7 still to be chosen (at Confirm round, AC-16) shows no bonus yet, matching its score.
+  const pending = rules.brutal && raw.mode === 'cards' && !raw.flip7Choice;
+  const bonus = hasFlip7(raw) && !pending ? (rules.brutal && raw.flip7Choice?.type === 'penalty' ? ' · −15 given' : ` + ${FLIP7_BONUS}`) : '';
   if (raw.mode === 'number') {
     if (raw.bust) return 'Bust';
     return raw.value === null ? 'Not entered' : `Typed ${num(raw.value)}${bonus}`;
@@ -66,7 +69,10 @@ export function EntryPanel({
   strip = null,
   rules = CLASSIC_RULES,
   flip7Choice = null,
+  onTransfer,
 }: {
+  /** FR-8 AC-18: open "Transfer [Name]'s hand". */
+  onTransfer?: () => void;
   /** The game's edition and Brutal Mode (FR-8 AC-15). Flipmas also still comes from `flipmas`. */
   rules?: Flip7Rules;
   /** Brutal Mode: the Flip 7 choice made for this player, and how to change it (FR-8 AC-16). */
@@ -115,6 +121,7 @@ export function EntryPanel({
   const enter = onEnter ?? onNext;
   const common: Shortcut[] = [
     { keys: 'B', label: 'Bust', match: key('b'), run: onBust },
+    ...(onTransfer ? [{ keys: 'T', label: "Transfer this player's hand", match: key('t'), run: onTransfer }] : []),
     { keys: 'Enter', label: 'Next player, or Confirm round when everyone is in', match: key('Enter'), run: enter, whileTyping: true },
   ];
   const keys: Shortcut[] = [
@@ -161,8 +168,9 @@ export function EntryPanel({
     <div className="flex flex-col gap-2 rounded-[24px] bg-surface p-3" role="group" aria-label={`${name}'s cards`}>
       {/* FR-8 AC-7 (2026-12-27): no name in the header; the order pill sits at the left edge,
           the sum on the right. A long sum moves to its own line (NFR-6). */}
-      <div className="flex flex-wrap items-center justify-between gap-x-2" data-panel-header="">
-        <span className="flex min-w-0 max-w-full items-center gap-1">
+      {/* One line: the order pill and Transfer stay whole; the formula truncates (NFR-6). */}
+      <div className="flex items-center justify-between gap-x-2" data-panel-header="">
+        <span className="flex shrink-0 items-center gap-1.5">
           <button
             type="button"
             onClick={() => setOrder(order === 'asc' ? 'desc' : 'asc')}
@@ -174,14 +182,23 @@ export function EntryPanel({
               <NoWrap>{order === 'asc' ? `0→${top}` : `${top}→0`}</NoWrap>
             </span>
           </button>
-        </span>
-        <NoWrap className="ml-auto text-[14px] text-text-2" aria-label="Round sum">
-          {plus && <b className="mr-1.5 text-text" aria-label="Modifier: press 2, 4, 6, 8 or 0">+…</b>}
-          {note && raw.mode === 'cards' && !raw.cards.length && !raw.mods.length && !raw.giftCard && !raw.lucky13 && !raw.divideBy2 && !raw.minus?.length && !raw.bust ? note : sumLine(raw, rules)}
-          {raw.mode === 'cards' && (raw.bust ? brutal && !!cards.minus?.length : cards.cards.length + cards.mods.length > 0 || !!cards.giftCard || !!cards.lucky13 || !!cards.minus?.length || !!cards.divideBy2) && (
-            <b className="tabular ml-1 text-xl text-text">{num(flip7Score(raw, rules))}</b>
+          {onTransfer && (
+            <button type="button" onClick={onTransfer} aria-label="Transfer hand" className="-my-1.5 flex h-11 shrink-0 items-center">
+              {/* A 30 px chip inside a 44 pt target. */}
+              <span className="flex h-[30px] items-center gap-1 rounded-full border-[1.5px] border-border bg-bg px-2.5 text-[13px] font-extrabold text-text">
+                <SwapIcon width={14} height={14} />
+                <NoWrap>Transfer</NoWrap>
+              </span>
+            </button>
           )}
-        </NoWrap>
+        </span>
+        <span className="ml-auto flex min-w-0 items-baseline text-[14px] text-text-2" aria-label="Round sum">
+          {plus && <b className="mr-1.5 shrink-0 text-text" aria-label="Modifier: press 2, 4, 6, 8 or 0">+…</b>}
+          <NoWrap truncate>{note && raw.mode === 'cards' && !raw.cards.length && !raw.mods.length && !raw.giftCard && !raw.lucky13 && !raw.divideBy2 && !raw.minus?.length && !raw.bust ? note : sumLine(raw, rules)}</NoWrap>
+          {raw.mode === 'cards' && (raw.bust ? brutal && !!cards.minus?.length : cards.cards.length + cards.mods.length > 0 || !!cards.giftCard || !!cards.lucky13 || !!cards.minus?.length || !!cards.divideBy2) && (
+            <b className="tabular ml-1 shrink-0 text-xl whitespace-nowrap text-text" data-nowrap="">{num(flip7Score(raw, rules))}</b>
+          )}
+        </span>
       </div>
       {strip && <Strip strip={strip} />}
       {flip7Choice && (

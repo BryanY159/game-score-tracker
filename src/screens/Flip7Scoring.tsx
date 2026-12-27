@@ -6,6 +6,8 @@ import { useLandscape } from '../hooks/useLandscape';
 import { projectRound, projectedTotals } from '../games/flip7/projection';
 import { badgeFor, ranks, stripParts, type Badge } from '../games/flip7/badges';
 import { isPending, pendingChoices, withChoice } from '../games/flip7/brutalChoice';
+import { nextAfterTransfer, transferHands } from '../games/flip7/transfer';
+import { TransferSheet } from '../games/flip7/TransferSheet';
 import { PausedOverlay, PauseButton, useGameControls, useGameShortcuts } from '../components/GameControls';
 import { CancelIcon, RoundsIcon, UndoIcon } from '../components/Icons';
 import { NoWrap } from '../components/NoWrap';
@@ -57,6 +59,14 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
   const [active, setActive] = useState<string>(() => ids.find((id) => !isEntered(rawsOf(draft)[id]!)) ?? ids[0]!);
   const [listOpen, setListOpen] = useState(false);
   const [editing, setEditing] = useState<Round | null>(null);
+  const [transferOpen, setTransferOpen] = useState(false);
+  const [lastTransfer, setLastTransfer] = useState<{ before: Record<string, Flip7Raw>; active: string } | null>(null);
+  // Totals shown through Confirm round and Undo: held at what they already show until the database
+  // catches up, so a total that doesn't change doesn't dip and count back up (FR-19).
+  const [hold, setHold] = useState<{ count: number; totals: Record<string, number> } | null>(null);
+  // Released as soon as the confirmed rounds change (adjusting state while rendering, not in an effect).
+  if (hold && hold.count !== confirmedCount) setHold(null);
+  const holding = hold && hold.count === confirmedCount ? hold : null;
   // FR-8 AC-16: the Brutal Flip 7 choice sheet. At Confirm round, one sheet per pending Flip 7 in
   // seat order (choices so far kept in `raws` until the last one confirms the round); or changing
   // a choice already saved (a reopened round).
@@ -80,14 +90,25 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
     if (newFlip7 && !brutal) celebrate('flip7', seats.find((s) => s.player.id === playerId)!.player.name);
     // FR-8 AC-16: a Brutal Flip 7's choice is made at Confirm round; it clears when the Flip 7 goes.
     if (!hasFlip7(raw) && raw.flip7Choice) raw = { ...raw, flip7Choice: undefined };
-    const next = { ...raws, [playerId]: raw };
+    commit({ ...raws, [playerId]: raw });
+  }
+  function commit(next: Record<string, Flip7Raw>, transfer: { before: Record<string, Flip7Raw>; active: string } | null = null) {
     setRaws(next);
+    setLastTransfer(transfer);
     void saveDraft(
       db,
       match.id,
       entriesOf(next),
       null, // no dealer in Flip 7 (removed 2026-11-18); old rounds keep theirs, unused
     );
+  }
+  // FR-8 AC-18: Transfer the active player's hand; Undo puts it back in one step.
+  function transfer(to: string) {
+    const next = transferHands(raws, active, to);
+    setTransferOpen(false);
+    if (!next) return;
+    commit(next, { before: raws, active });
+    setActive(nextAfterTransfer(ids, next, active));
   }
   function nextPlayer() {
     const i = ids.indexOf(active);
@@ -114,23 +135,36 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
   }
   async function confirmWith(final: Record<string, Flip7Raw>) {
     const entries = entriesOf(final);
+    setHold({ count: confirmedCount, totals: shownTotals });
+    setLastTransfer(null);
     setRaws(rawsOf(undefined));
     setActive(ids[0]!);
     justConfirmed.current = true;
     await confirmDraft(db, match.id, entries);
   }
   async function undo() {
+    if (lastTransfer) {
+      commit(lastTransfer.before);
+      setActive(lastTransfer.active);
+      return;
+    }
+    // The reopened round's hands come back now, the totals held until its scores leave the banked totals.
+    const last = [...rounds].filter((r) => r.confirmed).sort((a, b) => b.number - a.number)[0];
+    setHold({ count: confirmedCount, totals: shownTotals });
+    if (last) setRaws(rawsOf(last));
     await reopenLastRound(db, match.id);
     const reopened = (await listRounds(db, match.id)).find((r) => !r.confirmed);
     setRaws(rawsOf(reopened));
   }
+  const canUndo = !!lastTransfer || (blank && confirmedCount > 0);
 
-  useGameShortcuts(game.name, match, { back: controls.exitToHome, undo: { run: undo, enabled: blank && confirmedCount > 0 } });
+  useGameShortcuts(game.name, match, { back: controls.exitToHome, undo: { run: undo, enabled: canUndo } });
 
   // This round's points per player, round-level (a Brutal −15 lands on its target).
   const points = roundScores(ids.map((id) => ({ playerId: id, raw: raws[id]! })), rules);
   // FR-8 AC-17: the pills show projected totals (banked + this round as entered); results use banked only.
   const projected = projectedTotals(totals, over ? {} : points, ids);
+  const shownTotals = holding?.totals ?? projected;
   // FR-8 AC-12: live "more to win", worked out on every change to anyone's entry.
   const projection = over
     ? null
@@ -184,20 +218,20 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
   );
   // FR-8 AC-14: rows stay in seat order; standings show as badges (ranks by projected total once
   // anything is scored, or the AC-12 status while anyone is projected over).
-  const placed = confirmedCount > 0 || !blank ? ranks(seats.map((s, i) => ({ playerId: s.player.id, total: projected[s.player.id]!, target: targets[i]! }))) : null;
+  const placed = confirmedCount > 0 || !blank ? ranks(seats.map((s, i) => ({ playerId: s.player.id, total: shownTotals[s.player.id]!, target: targets[i]! }))) : null;
   // FR-8 AC-16: a pending Brutal Flip 7 shows "Flip 7 · choose" in place of the rank or status.
   const badge = (id: string): Badge | null =>
     over ? null : isPending(raws[id]!, rules) ? { kind: 'status', label: 'Flip 7 · choose', tone: 'light', crown: false } : badgeFor(id, placed?.[id] ?? null, projection);
   const rows = grid ? (
     <div className="grid grid-cols-2 gap-2" data-layout="grid">
       {seats.map((s) => (
-        <div key={s.mp.id} id={`flip7-row-${s.player.id}`} className="min-w-0">
+        <div key={s.mp.id} id={`flip7-row-${s.player.id}`} className="min-w-0 scroll-my-1.5">
           <Flip7Tile
             points={points[s.player.id]}
             seat={s}
             raw={raws[s.player.id]!}
-            total={projected[s.player.id]!}
-            banked={totals[s.player.id] ?? 0}
+            total={shownTotals[s.player.id]!}
+            banked={holding ? shownTotals[s.player.id]! : (totals[s.player.id] ?? 0)}
             badge={badge(s.player.id)}
             crownPop={standing.popFor === s.player.id}
             active={!over && s.player.id === active}
@@ -210,15 +244,15 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
   ) : (
     <div className="grid grid-cols-1 gap-2">
       {seats.map((s, i) => (
-        <div key={s.mp.id} id={`flip7-row-${s.player.id}`}>
+        <div key={s.mp.id} id={`flip7-row-${s.player.id}`} className="scroll-my-1.5">
           <Flip7Row
             points={points[s.player.id]}
             badge={badge(s.player.id)}
             crownPop={standing.popFor === s.player.id}
             seat={s}
             raw={raws[s.player.id]!}
-            total={projected[s.player.id]!}
-            banked={totals[s.player.id] ?? 0}
+            total={shownTotals[s.player.id]!}
+            banked={holding ? shownTotals[s.player.id]! : (totals[s.player.id] ?? 0)}
             target={targets[i]!}
             showTarget={handicap}
             active={!over && s.player.id === active}
@@ -241,6 +275,7 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
       onEnter={() => (allEntered ? void confirm() : nextPlayer())}
       flipmas={flipmas}
       rules={rules}
+      onTransfer={() => setTransferOpen(true)}
       flip7Choice={
         // A choice is only made at Confirm round; a reopened round's saved choice can be changed here.
         brutal && hasFlip7(raw) && raw.flip7Choice
@@ -255,7 +290,7 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
   );
   const toolbar = (
     <BottomToolbar>
-      <ToolButton icon={<UndoIcon />} label="Undo" disabled={paused || !blank || confirmedCount === 0} onClick={undo} />
+      <ToolButton icon={<UndoIcon />} label="Undo" disabled={paused || !canUndo} onClick={undo} />
       <ToolButton icon={<RoundsIcon />} label="Rounds" onClick={() => setListOpen(true)} />
       {over ? (
         <PrimaryToolButton disabled={paused} onClick={() => navigate(`/play/${match.id}/results`)}>
@@ -305,6 +340,7 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
           onClose={() => setChoice(null)}
         />
       )}
+      {transferOpen && <TransferSheet from={active} seats={seats} raws={raws} points={points} onPick={transfer} onClose={() => setTransferOpen(false)} />}
       {listOpen && !editing && <RoundsSheet seats={seats} rounds={rounds} onClose={() => setListOpen(false)} onOpen={(r) => setEditing(r)} />}
       {editing && (
         <RoundEditor
@@ -347,7 +383,7 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
       {header}
       <main className="relative flex min-h-0 flex-1 flex-col">
         <PausedOverlay match={match} />
-        <div data-testid="flip7-list" className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain px-4 pt-1 pb-3">
+        <div data-testid="flip7-list" className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain px-4 pt-1.5 pb-3">
           {banners}
           {rows}
         </div>

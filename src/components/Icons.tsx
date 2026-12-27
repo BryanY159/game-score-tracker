@@ -95,6 +95,13 @@ export const ShuffleIcon = (p: P) => (
     <path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5" />
   </svg>
 );
+/** ⇄: Transfer a Flip 7 hand (FR-8 AC-18). */
+export const SwapIcon = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7" />
+  </svg>
+);
+
 export const GripIcon = (p: P) => (
   <svg {...base(p)} strokeWidth={3}>
     <path d="M8 6h.01M8 12h.01M8 18h.01M16 6h.01M16 12h.01M16 18h.01" />
