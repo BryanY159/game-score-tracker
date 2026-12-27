@@ -8,48 +8,165 @@ import { flip7Score, hasFlip7, isEntered, type Flip7Raw } from './scoring';
 import type { Badge } from './badges';
 import { num, signed } from '../../domain/targets';
 
-/**
- * One player in the round (mockup Flip7Cards). The whole pill is one button:
- * tapping it, the round chip included, selects the player for the card selector
- * (FR-8 AC-7). The chip only shows the round score.
- */
-export function Flip7Row({
-  seat,
-  raw,
-  total,
-  target,
-  showTarget,
-  active,
-  compact,
-  onSelect,
-  disabled,
-  badge = null,
-  crownPop = false,
-  points,
-  banked,
-}: {
+type PillProps = {
   /** This round's points, round-level (a Brutal −15 included); defaults to the entry's own score. */
   points?: number;
   /** FR-8 AC-17: the total from confirmed rounds; `total` is then the projected total. Defaults to `total`. */
   banked?: number;
-  /** FR-8 AC-14: the rank, or the "more to win" status while anyone is projected over. */
+  /** FR-8 AC-14: the rank, the AC-12 status, or "Flip 7 · choose" (AC-16). */
   badge?: Badge | null;
   seat: Seat;
   raw: Flip7Raw;
   total: number;
-  target: number;
-  showTarget: boolean;
-  active: boolean;
-  compact: boolean;
-  onSelect: () => void;
-  disabled: boolean;
   crownPop?: boolean;
-}) {
+  /** Being entered: the light ring, and the round chip turns solid white. */
+  active: boolean;
+  disabled: boolean;
+};
+
+/**
+ * One player in the round, one column (2–3 players on the iPhone, every count on the iPad; mockup
+ * Flip7Cards). The same pill as the two-column tile, wider: the name with the round chip under it on
+ * the left, the badge with the total under it on the right (2026-12-27).
+ */
+export function Flip7Row({
+  target,
+  showTarget,
+  compact,
+  onSelect,
+  ...pill
+}: PillProps & { target: number; showTarget: boolean; compact: boolean; onSelect: () => void }) {
+  return <Flip7Pill {...pill} layout="row" compact={compact} sub={showTarget ? `to ${target}` : ''} onSelect={onSelect} />;
+}
+
+/**
+ * FR-8 AC-14: the half-width pill for 4 or more players on the iPhone. About
+ * 56 pt tall. The whole pill is the button and selects that player for the
+ * card selector.
+ */
+export function Flip7Tile({ onOpen, badge, ...pill }: PillProps & { badge: Badge | null; onOpen: () => void }) {
+  return <Flip7Pill {...pill} badge={badge} layout="tile" onSelect={onOpen} />;
+}
+
+/** Sizes of the two layouts. Everything else (structure, colors, ring, chip, badge, marker, fit rule) is shared. */
+const SIZES = {
+  row: {
+    pill: 'gap-2 rounded-[24px] pr-3 pl-1.5',
+    // 60 pt; 52 on short screens (iPhone SE, 8), where 3 pills and the "more to beat" strip must fit unscrolled.
+    height: (compact: boolean) => (compact ? 'h-14' : 'h-[60px] [@media(max-height:700px)]:h-[52px]'),
+    stack: 'gap-1 [@media(max-height:700px)]:gap-0.5',
+    // The badge's own height has room around its text; on short screens it sits right on the total.
+    right: 'gap-1 [@media(max-height:700px)]:gap-0',
+    emoji: 'h-9 w-9 text-xl',
+    name: 'text-base leading-tight',
+    chip: 'h-[26px] min-w-[44px] px-2 text-[14px] [@media(max-height:700px)]:h-6',
+    total: 'text-2xl [@media(max-height:700px)]:text-[22px]',
+  },
+  tile: {
+    pill: 'gap-2 rounded-[20px] pr-2.5 pl-1.5',
+    height: () => 'h-14',
+    stack: '',
+    right: '',
+    emoji: 'h-8 w-8 text-[17px]',
+    name: 'text-[14px] leading-tight',
+    chip: 'h-[22px] min-w-[38px] px-1.5 text-[12px]',
+    total: 'text-[21px]',
+  },
+} as const;
+
+/**
+ * The Flip 7 pill. The whole pill is one button: tapping it, the round chip included, selects the
+ * player for the card selector (FR-8 AC-7). The chip only shows the round score.
+ *
+ * - **row:** `[emoji] [name / chip] … [badge / "138 →" total]`, both stacks centered in the pill.
+ * - **tile:** `[emoji] [name … badge / chip … "138 →" total]` (unchanged since 2026-12-26).
+ *
+ * Fit (NFR-6): if a pill can't hold everything, the small "138 →" goes first, for that pill only;
+ * then the name truncates. The chip and the big total never shrink, wrap or cut off.
+ */
+function Flip7Pill({
+  layout,
+  compact = false,
+  sub = '',
+  onSelect,
+  seat,
+  raw,
+  total,
+  badge = null,
+  crownPop = false,
+  active,
+  disabled,
+  points,
+  banked,
+}: PillProps & { layout: 'row' | 'tile'; compact?: boolean; sub?: string; onSelect: () => void }) {
+  const z = SIZES[layout];
   const name = seat.player.name;
   const pts = points ?? flip7Score(raw);
   const entry = chipText(raw, pts);
-  const sub = showTarget ? `to ${target}` : '';
   const before = banked ?? total;
+  const moved = total !== before;
+  const marker = `${num(before)} →`;
+  const body = useRef<HTMLSpanElement>(null);
+  const [fits, setFits] = useState(true);
+  // Measured from widths that don't depend on whether the marker is showing, so it can't flip back and forth.
+  useLayoutEffect(() => {
+    const el = body.current;
+    if (!el) return;
+    const w = (sel: string) => el.querySelector<HTMLElement>(sel)?.offsetWidth ?? 0;
+    const measure = () => {
+      const line = w('[data-probe]') + 4 + w('[data-value]'); // "138 →", 4 pt, the total
+      if (layout === 'tile') {
+        // The tile's bottom row: the chip on the left, the total on the right.
+        const row = el.querySelector<HTMLElement>('[data-bottom-row]')!;
+        setFits(line + 4 <= row.clientWidth - w('[data-round-chip]') + 0.5); // + the 4 pt gap after the chip
+        return;
+      }
+      // The row: the full name (and its labels), or the chip, beside the badge or the total line.
+      const nameLine = el.querySelector<HTMLElement>('[data-name-line]')!;
+      const kids = [...nameLine.children] as HTMLElement[];
+      const full = kids.reduce((sum, k) => sum + (k.hasAttribute('data-name') ? k.scrollWidth : k.offsetWidth), 0) + 6 * (kids.length - 1);
+      const left = Math.max(full, w('[data-round-chip]'));
+      setFits(left + 8 + Math.max(w('[data-badge]'), line) <= el.clientWidth + 0.5);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    for (const c of el.querySelectorAll('[data-value], [data-round-chip], [data-probe], [data-badge], [data-name]')) ro.observe(c);
+    return () => ro.disconnect();
+  }, [layout, before, total, entry, name, sub]);
+
+  const chip = (
+    // The round chip: display only (no keypad in Flip 7). Solid white while this player is being entered.
+    <span
+      data-round-chip=""
+      className={`tabular flex shrink-0 items-center justify-center rounded-full font-extrabold ${z.chip} ${
+        active ? 'bg-white text-[#1F2430]' : 'border-[1.5px] border-white/70 bg-white/18 text-white'
+      }`}
+    >
+      {entry}
+    </span>
+  );
+  // Inline on one line, so the small marker and the big total share a baseline, 4 pt apart.
+  const totalLine = (
+    <span data-total-line="" className="relative flex shrink-0 items-baseline justify-end whitespace-nowrap">
+      {moved && fits && (
+        <span data-marker="" data-nowrap="" aria-hidden="true" className="tabular mr-1 text-[11px] font-semibold whitespace-nowrap text-white/80">
+          {marker}
+        </span>
+      )}
+      <CountUp value={total} data-nowrap="" className={`tabular leading-none font-extrabold whitespace-nowrap ${z.total}`} aria-label={`${name} total`} />
+      {/* An invisible copy, to measure whether the marker fits. */}
+      <span data-marker="" data-probe="" aria-hidden="true" className="tabular invisible absolute right-0 bottom-0 text-[11px] font-semibold whitespace-nowrap">
+        {marker}
+      </span>
+    </span>
+  );
+  const nameText = (
+    <NoWrap truncate data-name="" className={`font-bold ${z.name} ${layout === 'tile' ? 'flex-1' : ''}`}>
+      {name}
+    </NoWrap>
+  );
+
   return (
     <button
       type="button"
@@ -57,25 +174,42 @@ export function Flip7Row({
       disabled={disabled}
       aria-pressed={active}
       aria-label={pillLabel(name, raw, before, total, badge)}
-      className={`flex w-full items-center gap-2 rounded-[24px] pr-3 pl-1.5 text-left text-white disabled:opacity-100 ${compact ? 'h-12' : 'h-[52px] [@media(max-height:700px)]:h-12'}`}
+      className={`flex w-full min-w-0 items-center text-left text-white disabled:opacity-100 ${z.pill} ${z.height(compact)}`}
       style={{
         background: COLOR_HEX[seat.mp.color],
         boxShadow: active ? '0 0 0 3px var(--bg), 0 0 0 5px var(--text)' : undefined,
       }}
     >
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/22 text-xl" aria-hidden="true">
+      <span className={`flex shrink-0 items-center justify-center rounded-full bg-white/22 ${z.emoji}`} aria-hidden="true">
         {seat.player.emoji}
       </span>
-      <span data-name-col="" className="flex min-w-[72px] flex-1 flex-col leading-[1.15]">
-        <span className="flex min-w-0 items-center gap-1.5">
-          <NoWrap truncate className="text-base font-bold">
-            {name}
-          </NoWrap>
-          {hasFlip7(raw) && badge?.label !== 'Flip 7 · choose' && <NoWrap className="text-[12px] font-extrabold">Flip 7</NoWrap>}
+      {layout === 'tile' ? (
+        <span ref={body} className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="flex min-w-0 items-center gap-1">
+            {nameText}
+            {badge && <PillBadge badge={badge} pop={crownPop} />}
+          </span>
+          <span data-bottom-row="" className="flex min-w-0 items-center justify-between gap-1">
+            {chip}
+            {totalLine}
+          </span>
         </span>
-        {sub && <NoWrap className="text-[12px]">{sub}</NoWrap>}
-      </span>
-      <RowChipAndTotal name={name} entry={entry} active={active} banked={before} total={total} badge={badge} crownPop={crownPop} />
+      ) : (
+        <span ref={body} className="flex min-w-0 flex-1 items-center justify-between gap-2">
+          <span data-name-col="" className={`flex min-w-0 flex-col items-start ${z.stack}`}>
+            <span data-name-line="" className="flex max-w-full min-w-0 items-baseline gap-1.5">
+              {nameText}
+              {hasFlip7(raw) && badge?.label !== 'Flip 7 · choose' && <NoWrap className="shrink-0 text-[12px] font-extrabold">Flip 7</NoWrap>}
+              {sub && <NoWrap className="shrink-0 text-[12px]">{sub}</NoWrap>}
+            </span>
+            {chip}
+          </span>
+          <span data-total-area="" className={`flex shrink-0 flex-col items-end ${z.right}`}>
+            {badge && <PillBadge badge={badge} pop={crownPop} />}
+            {totalLine}
+          </span>
+        </span>
+      )}
     </button>
   );
 }
@@ -102,69 +236,6 @@ export function PillBadge({ badge, pop = false }: { badge: Badge; pop?: boolean 
   );
 }
 
-/**
- * FR-8 AC-14: the half-width pill for 4 or more players on the iPhone. About
- * 56 pt tall. The whole pill is the button and selects that player for the
- * card selector.
- */
-export function Flip7Tile({
-  seat,
-  raw,
-  total,
-  badge,
-  crownPop = false,
-  active,
-  disabled,
-  onOpen,
-  points,
-  banked,
-}: {
-  points?: number;
-  /** FR-8 AC-17: the total from confirmed rounds; `total` is then the projected total. */
-  banked?: number;
-  seat: Seat;
-  raw: Flip7Raw;
-  total: number;
-  badge: Badge | null;
-  crownPop?: boolean;
-  /** Being entered: the light ring, and the round chip turns solid white. */
-  active: boolean;
-  disabled: boolean;
-  onOpen: () => void;
-}) {
-  const name = seat.player.name;
-  const pts = points ?? flip7Score(raw);
-  const entry = chipText(raw, pts);
-  const before = banked ?? total;
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      disabled={disabled}
-      aria-pressed={active}
-      aria-label={pillLabel(name, raw, before, total, badge)}
-      className="flex h-14 w-full min-w-0 items-center gap-2 rounded-[20px] pr-2.5 pl-1.5 text-left text-white disabled:opacity-100"
-      style={{
-        background: COLOR_HEX[seat.mp.color],
-        boxShadow: active ? '0 0 0 3px var(--bg), 0 0 0 5px var(--text)' : undefined,
-      }}
-    >
-      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/22 text-[17px]" aria-hidden="true">
-        {seat.player.emoji}
-      </span>
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="flex min-w-0 items-center gap-1">
-          <NoWrap truncate className="flex-1 text-[14px] leading-tight font-bold">
-            {name}
-          </NoWrap>
-          {badge && <PillBadge badge={badge} pop={crownPop} />}
-        </span>
-        <ChipAndTotal name={name} entry={entry} active={active} banked={before} total={total} size="tile" />
-      </span>
-    </button>
-  );
-}
-
 /** The round chip: "+26", "−3" (Brutal), "Bust", or "–" when nothing is entered. A −15 shows even on a busted player. */
 function chipText(raw: Flip7Raw, pts: number): string {
   if (raw.bust) return pts ? signed(pts) : 'Bust';
@@ -181,133 +252,4 @@ function pillLabel(name: string, raw: Flip7Raw, banked: number, total: number, b
   else if (raw.bust) parts.push('bust this round');
   if (badge) parts.push(badge.label);
   return parts.join(', ');
-}
-
-/**
- * The round chip, then the total. While the projected total differs from the banked
- * one, the banked total shows small before it: "138 → 169" (FR-8 AC-17). If that
- * doesn't fit on the line, only the small part is hidden (NFR-6): the chip and the
- * big total never shrink, wrap or cut off.
- */
-function ChipAndTotal({ name, entry, active, banked, total, size }: { name: string; entry: string; active: boolean; banked: number; total: number; size: 'row' | 'tile' }) {
-  const row = useRef<HTMLSpanElement>(null);
-  const probe = useRef<HTMLSpanElement>(null);
-  const [fits, setFits] = useState(true);
-  const moved = total !== banked;
-  // Measured from widths that don't depend on whether the marker is showing, so it can't flip back and forth.
-  useLayoutEffect(() => {
-    const el = row.current;
-    const p = probe.current;
-    if (!el || !p) return;
-    const measure = () => {
-      const need = p.offsetWidth; // the marker and its gap
-      // The tile's bottom row has a fixed width: chip, then the total on the right.
-      const chip = el.querySelector<HTMLElement>('[data-round-chip]')!;
-      const big = el.querySelector<HTMLElement>('[data-value]')!;
-      setFits(need <= el.clientWidth - chip.offsetWidth - big.offsetWidth - 4 + 0.5);
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    if (el.parentElement) ro.observe(el.parentElement);
-    for (const c of el.querySelectorAll('[data-value], [data-round-chip]')) ro.observe(c);
-    return () => ro.disconnect();
-  }, [size, banked, total, entry]);
-  const marker = `${num(banked)} →`;
-  const chip =
-    size === 'row'
-      ? `tabular flex h-8 min-w-[52px] shrink-0 items-center justify-center rounded-2xl px-2.5 text-[15px] font-extrabold ${
-          active ? 'border-2 border-white bg-white text-[#1F2430]' : 'border-[1.5px] border-white/70 bg-white/18 text-white'
-        }`
-      : `tabular flex h-[22px] min-w-[38px] shrink-0 items-center justify-center rounded-full px-1.5 text-[12px] font-extrabold ${
-          active ? 'bg-white text-[#1F2430]' : 'border-[1.5px] border-white/70 bg-white/18 text-white'
-        }`;
-  return (
-    <span ref={row} className={`relative flex items-center ${size === 'row' ? 'shrink-0 gap-2' : 'min-w-0 flex-1 justify-between gap-1'}`}>
-      {/* The round chip: display only (no keypad in Flip 7). Solid white while this player is being entered. */}
-      <span data-round-chip="" className={chip}>
-        {entry}
-      </span>
-      <span className="flex shrink-0 items-baseline justify-end gap-1">
-        {moved && fits && (
-          <span data-marker="" data-nowrap="" aria-hidden="true" className="tabular text-[11px] font-semibold whitespace-nowrap text-white/80">
-            {marker}
-          </span>
-        )}
-        <CountUp
-          value={total}
-          data-nowrap=""
-          className={size === 'row' ? 'tabular min-w-12 text-right text-2xl font-extrabold whitespace-nowrap' : 'tabular text-[21px] leading-none font-extrabold whitespace-nowrap'}
-          aria-label={`${name} total`}
-        />
-      </span>
-      {/* An invisible copy, to measure whether the marker fits. */}
-      <span ref={probe} data-marker="" data-probe="" aria-hidden="true" className="tabular invisible absolute top-0 left-0 pr-1 text-[11px] font-semibold whitespace-nowrap">
-        {marker}
-      </span>
-    </span>
-  );
-}
-
-/**
- * Width of a one-column row's total area: room for "−138 → −169" (FR-8 AC-17), so the round chip sits
- * in the same place on every row, marker or not.
- */
-const ROW_TOTAL_AREA = 112;
-
-/**
- * The one-column row's right side (2–3 players and the iPad): the round chip, then a fixed-width total
- * area with the badge (rank, AC-12 status or "Flip 7 · choose") right-aligned on top and the total
- * below it, with "138 →" on the same baseline. If the marker doesn't fit in the area (four digits), it's
- * hidden for that pill only (NFR-6).
- */
-function RowChipAndTotal({ name, entry, active, banked, total, badge, crownPop }: { name: string; entry: string; active: boolean; banked: number; total: number; badge: Badge | null; crownPop: boolean }) {
-  const line = useRef<HTMLSpanElement>(null);
-  const [fits, setFits] = useState(true);
-  const moved = total !== banked;
-  const marker = `${num(banked)} →`;
-  useLayoutEffect(() => {
-    const el = line.current;
-    if (!el) return;
-    const measure = () => {
-      const probe = el.querySelector<HTMLElement>('[data-probe]');
-      const big = el.querySelector<HTMLElement>('[data-value]');
-      if (probe && big) setFits(probe.offsetWidth + 4 + big.offsetWidth <= ROW_TOTAL_AREA + 0.5);
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    for (const c of el.querySelectorAll('[data-value], [data-probe]')) ro.observe(c);
-    return () => ro.disconnect();
-  }, [banked, total]);
-  return (
-    <span className="flex shrink-0 items-center gap-2">
-      {/* The round chip: display only (no keypad in Flip 7). Solid white while this player is being entered. */}
-      {/* A fixed slot, the chip centered in it: every row's chip lines up ("Bust", "+5" or "+141"). */}
-      <span className="flex w-[60px] shrink-0 justify-center">
-        <span
-          data-round-chip=""
-          className={`tabular flex h-8 min-w-[52px] shrink-0 items-center justify-center rounded-2xl px-2.5 text-[15px] font-extrabold ${
-            active ? 'border-2 border-white bg-white text-[#1F2430]' : 'border-[1.5px] border-white/70 bg-white/18 text-white'
-          }`}
-        >
-          {entry}
-        </span>
-      </span>
-      <span data-total-area="" className="relative flex shrink-0 flex-col items-end gap-0.5" style={{ width: ROW_TOTAL_AREA }}>
-        {badge && <PillBadge badge={badge} pop={crownPop} />}
-        {/* Inline on one line, so the small marker and the big total share a baseline. */}
-        <span ref={line} className="block w-full text-right leading-none whitespace-nowrap">
-          {moved && fits && (
-            <span data-marker="" data-nowrap="" aria-hidden="true" className="tabular mr-1 text-[11px] font-semibold text-white/80">
-              {marker}
-            </span>
-          )}
-          <CountUp value={total} data-nowrap="" className="tabular text-2xl leading-none font-extrabold" aria-label={`${name} total`} />
-          <span data-marker="" data-probe="" aria-hidden="true" className="tabular invisible absolute right-0 bottom-0 text-[11px] font-semibold whitespace-nowrap">
-            {marker}
-          </span>
-        </span>
-      </span>
-    </span>
-  );
 }
