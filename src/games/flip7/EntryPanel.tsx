@@ -159,17 +159,15 @@ export function EntryPanel({
   const top = vengeance ? 13 : 12;
   return (
     <div className="flex flex-col gap-2 rounded-[24px] bg-surface p-3" role="group" aria-label={`${name}'s cards`}>
-      {/* A long sum moves to its own line rather than cutting the heading short (NFR-6). */}
-      <div className="flex flex-wrap items-center justify-between gap-x-2">
+      {/* FR-8 AC-7 (2026-12-27): no name in the header; the order pill sits at the left edge,
+          the sum on the right. A long sum moves to its own line (NFR-6). */}
+      <div className="flex flex-wrap items-center justify-between gap-x-2" data-panel-header="">
         <span className="flex min-w-0 max-w-full items-center gap-1">
-          <NoWrap truncate className="text-[15px] font-bold">
-            {name}'s cards
-          </NoWrap>
           <button
             type="button"
             onClick={() => setOrder(order === 'asc' ? 'desc' : 'asc')}
             aria-label={order === 'asc' ? `Cards 0 to ${top}. Tap to show ${top} to 0.` : `Cards ${top} to 0. Tap to show 0 to ${top}.`}
-            className="tabular -my-1.5 flex h-11 min-w-11 shrink-0 items-center justify-center"
+            className="tabular -my-1.5 flex h-11 min-w-11 shrink-0 items-center justify-start"
           >
             {/* A 30 px chip inside a 44 pt target. */}
             <span className="flex h-[30px] items-center rounded-full border-[1.5px] border-border bg-bg px-2.5 text-[13px] font-extrabold text-text">

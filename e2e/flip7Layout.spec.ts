@@ -59,21 +59,22 @@ test.describe('390×844', () => {
     });
   }
 
-  test('seat order never changes after confirming a round, while the rank badges update', async ({ page }) => {
+  test('seat order never changes; rank badges follow projected totals mid-round, and Confirm keeps them (FR-8 AC-17)', async ({ page }) => {
     await openApp(page, `#/play/${FLIP7_MID.matches[0]!.id}`, FLIP7_MID);
     const badges = () => page.locator('[id^="flip7-row-"] [data-badge]').allInnerTexts();
-    // Before: Alex 212 (to 250, −38), Sam 176 (−24), Jordan 127 (−73), Riley 141 (−59).
+    // Banked: Alex 212 (to 250, −38), Sam 176 (−24), Jordan 127 (−73), Riley 141 (−59): 2nd, 1st, 4th, 3rd.
+    // Projected with this round's draft: Alex 243 (−7), Sam 176 (−24), Jordan 185 (−15), Riley 164 (−36).
     expect((await grid(page)).order).toEqual(['Alex', 'Sam', 'Jordan', 'Riley']);
-    expect(await badges()).toEqual(['2nd', '1st', '4th', '3rd']);
+    expect(await badges()).toEqual(['1st', '3rd', '2nd', '4th']);
     await page.getByRole('button', { name: 'Confirm round' }).click();
-    // After: Alex 243 (−7), Sam 176 (−24), Jordan 185 (−15), Riley 164 (−36).
-    await expect.poll(badges).toEqual(['1st', '3rd', '2nd', '4th']);
+    await expect(page.getByText('Round 7', { exact: true })).toBeVisible();
+    expect(await badges()).toEqual(['1st', '3rd', '2nd', '4th']);
     expect((await grid(page)).order).toEqual(['Alex', 'Sam', 'Jordan', 'Riley']);
   });
 
   test('tapping a pill selects that player for the card selector (no keypad)', async ({ page }) => {
     await openApp(page, `#/play/${FLIP7_MID.matches[0]!.id}`, FLIP7_MID);
-    const jordan = page.getByRole('button', { name: /^Jordan, round 58, total 127/ });
+    const jordan = page.getByRole('button', { name: /^Jordan, total 127, 185 with this round/ });
     await jordan.click();
     await expect(page.getByRole('group', { name: "Jordan's cards" })).toBeVisible();
     await expect(page.getByRole('group', { name: /score keypad$/ })).toHaveCount(0);
@@ -82,7 +83,7 @@ test.describe('390×844', () => {
 
   test('the Gift Card layout fits in a Flipmas game', async ({ page }) => {
     await openApp(page, `#/play/${FLIP7_FLIPMAS.matches[0]!.id}`, FLIP7_FLIPMAS);
-    await page.getByRole('button', { name: /^Alex, round / }).click();
+    await page.getByRole('button', { name: /^Alex, total / }).click();
     await expect(page.getByRole('button', { name: 'Gift Card +10' })).toBeVisible();
     expect(await scrolls(page)).toEqual({ page: 0, list: 0 });
   });
@@ -99,7 +100,7 @@ test.describe('375×667', () => {
     const order = names(FLIP7_EIGHT);
     for (let i = 1; i < order.length; i++) {
       await page.getByRole('button', { name: 'Next player' }).click();
-      const tile = page.getByRole('button', { name: new RegExp(`^${order[i]}, round `) });
+      const tile = page.getByRole('button', { name: new RegExp(`^${order[i]}, total `) });
       await expect(tile).toHaveAttribute('aria-pressed', 'true');
       // Fully visible inside the list, above the fixed card panel.
       await expect

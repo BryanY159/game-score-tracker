@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { BottomToolbar } from '../components/BottomToolbar';
 import { GameHeader, PrimaryToolButton, TimerChip, ToolButton, TwoPaneGame } from '../components/GameChrome';
 import { useLandscape } from '../hooks/useLandscape';
-import { projectRound } from '../games/flip7/projection';
+import { projectRound, projectedTotals } from '../games/flip7/projection';
 import { badgeFor, ranks, stripParts } from '../games/flip7/badges';
 import { PausedOverlay, PauseButton, useGameControls, useGameShortcuts } from '../components/GameControls';
 import { CancelIcon, RoundsIcon, UndoIcon } from '../components/Icons';
@@ -122,6 +122,8 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
 
   // This round's points per player, round-level (a Brutal −15 lands on its target).
   const points = roundScores(ids.map((id) => ({ playerId: id, raw: raws[id]! })), rules);
+  // FR-8 AC-17: the pills show projected totals (banked + this round as entered); results use banked only.
+  const projected = projectedTotals(totals, over ? {} : points, ids);
   // FR-8 AC-12: live "more to win", worked out on every change to anyone's entry.
   const projection = over
     ? null
@@ -173,9 +175,9 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
       )}
     </>
   );
-  // FR-8 AC-14: rows stay in seat order; standings show as badges (ranks once a round is
-  // confirmed, or the AC-12 status while anyone is projected over).
-  const placed = confirmedCount > 0 ? ranks(seats.map((s, i) => ({ playerId: s.player.id, total: totals[s.player.id] ?? 0, target: targets[i]! }))) : null;
+  // FR-8 AC-14: rows stay in seat order; standings show as badges (ranks by projected total once
+  // anything is scored, or the AC-12 status while anyone is projected over).
+  const placed = confirmedCount > 0 || !blank ? ranks(seats.map((s, i) => ({ playerId: s.player.id, total: projected[s.player.id]!, target: targets[i]! }))) : null;
   const badge = (id: string) => (over ? null : badgeFor(id, placed?.[id] ?? null, projection));
   const rows = grid ? (
     <div className="grid grid-cols-2 gap-2" data-layout="grid">
@@ -185,7 +187,8 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
             points={points[s.player.id]}
             seat={s}
             raw={raws[s.player.id]!}
-            total={totals[s.player.id] ?? 0}
+            total={projected[s.player.id]!}
+            banked={totals[s.player.id] ?? 0}
             badge={badge(s.player.id)}
             crownPop={standing.popFor === s.player.id}
             active={!over && s.player.id === active}
@@ -205,7 +208,8 @@ export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
             crownPop={standing.popFor === s.player.id}
             seat={s}
             raw={raws[s.player.id]!}
-            total={totals[s.player.id] ?? 0}
+            total={projected[s.player.id]!}
+            banked={totals[s.player.id] ?? 0}
             target={targets[i]!}
             showTarget={handicap}
             active={!over && s.player.id === active}
