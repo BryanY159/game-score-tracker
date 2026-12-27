@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { openApp } from './helpers/app';
 import { expectLayoutClean } from './helpers/noWrap';
 import { pickForCards, playerPill } from './helpers/flip7';
-import { PROJ_BRUTAL, PROJ_EIGHT, PROJ_TWO } from './fixtures/flip7';
+import { CHOICE_THREE, PROJ_BRUTAL, PROJ_EIGHT, PROJ_TWO } from './fixtures/flip7';
 
 /** FR-8 AC-17: projected totals on the pills, the "138 → 169" marker; AC-7: the card panel header. */
 
@@ -116,3 +116,58 @@ test.describe('375×667', () => {
     await expectLayoutClean(page);
   });
 });
+
+// One-column layout (2–3 players): the round chip in the same place on every row, the badge above the
+// total, and "138 →" on the big total's baseline (2026-12-27).
+const chipCenters = (page: Page) =>
+  page.locator('[id^="flip7-row-"] [data-round-chip]').evaluateAll((cs) => cs.map((c) => { const r = c.getBoundingClientRect(); return Math.round(r.x + r.width / 2); }));
+const baselines = (page: Page) =>
+  page.locator('[data-total-area]').evaluateAll((areas) =>
+    areas.flatMap((a) => {
+      const m = a.querySelector<HTMLElement>('[data-marker]:not([data-probe])');
+      if (!m) return [];
+      // A zero-size inline-block sits on its line's baseline.
+      const at = (el: HTMLElement) => { const z = document.createElement('span'); z.style.cssText = 'display:inline-block;width:0;height:0'; el.appendChild(z); const y = z.getBoundingClientRect().bottom; z.remove(); return y; };
+      return [Math.abs(at(m) - at(a.querySelector<HTMLElement>('[data-value]')!))];
+    }),
+  );
+
+for (const vp of [{ width: 375, height: 667 }, { width: 390, height: 844 }, { width: 1180, height: 820 }])
+  test.describe(`one column at ${vp.width}×${vp.height}`, () => {
+    test.use({ viewport: vp });
+    test('round chips line up on every row, with and without markers; the badge sits above the total; the marker shares its baseline', async ({ page }) => {
+      for (const seed of [PROJ_TWO, PROJ_BRUTAL, CHOICE_THREE]) {
+        await openApp(page, `#/play/${seed.matches[0]!.id}`, seed);
+        await expect(page.locator('[id^="flip7-row-"] [data-round-chip]')).toHaveCount(seed.matchPlayers.length);
+        await expect(page.locator('[data-layout="grid"]')).toHaveCount(0);
+        const c = await chipCenters(page);
+        expect(c.length).toBeGreaterThan(1);
+        expect(new Set(c).size, `chips at ${c}`).toBe(1);
+        for (const d of await baselines(page)) expect(d).toBeLessThan(0.6);
+        // Badges: in the total area, right-aligned, above the big total; not next to the name.
+        const placed = await page.locator('[data-total-area]').evaluateAll((areas) =>
+          areas.map((a) => {
+            const b = a.querySelector('[data-badge]');
+            if (!b) return 'none';
+            const [ar, br, tr] = [a.getBoundingClientRect(), b.getBoundingClientRect(), a.querySelector('[data-value]')!.getBoundingClientRect()];
+            return Math.abs(ar.right - br.right) < 0.6 && br.bottom <= tr.top + 2 ? 'ok' : `off ${br.right}/${ar.right} ${br.bottom}/${tr.top}`;
+          }),
+        );
+        expect(placed.filter((p) => p !== 'none' && p !== 'ok')).toEqual([]);
+        expect(await page.locator('[data-name-col] [data-badge]').count()).toBe(0);
+      }
+      // Toggling a marker on and off doesn't move the chips.
+      await openApp(page, `#/play/${PROJ_TWO.matches[0]!.id}`, PROJ_TWO);
+      await expect(page.locator('[id^="flip7-row-"] [data-round-chip]')).toHaveCount(2);
+      const before = await chipCenters(page);
+      await pickForCards(page, 'Alex');
+      await cards(page, 'Alex').getByRole('button', { name: 'Clear' }).click();
+      await expect(marker(page, 'Alex')).toHaveCount(0);
+      expect(await chipCenters(page)).toEqual(before);
+      await card(page, 'Alex', 12).click();
+      await expect(marker(page, 'Alex')).toHaveText('138 →');
+      expect(await chipCenters(page)).toEqual(before);
+      await expect(playerPill(page, 'Alex').getByRole('img', { name: 'Leader' })).toBeVisible();
+      await expectLayoutClean(page);
+    });
+  });

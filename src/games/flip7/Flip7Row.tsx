@@ -71,12 +71,11 @@ export function Flip7Row({
           <NoWrap truncate className="text-base font-bold">
             {name}
           </NoWrap>
-          {badge && <PillBadge badge={badge} pop={crownPop} />}
           {hasFlip7(raw) && badge?.label !== 'Flip 7 · choose' && <NoWrap className="text-[12px] font-extrabold">Flip 7</NoWrap>}
         </span>
         {sub && <NoWrap className="text-[12px]">{sub}</NoWrap>}
       </span>
-      <ChipAndTotal name={name} entry={entry} active={active} banked={before} total={total} size="row" />
+      <RowChipAndTotal name={name} entry={entry} active={active} banked={before} total={total} badge={badge} crownPop={crownPop} />
     </button>
   );
 }
@@ -202,28 +201,10 @@ function ChipAndTotal({ name, entry, active, banked, total, size }: { name: stri
     if (!el || !p) return;
     const measure = () => {
       const need = p.offsetWidth; // the marker and its gap
-      const shown = el.querySelector<HTMLElement>('[data-marker]:not([data-probe])');
-      const shownWidth = shown ? shown.offsetWidth + 4 : 0;
-      let slack: number;
-      if (size === 'tile') {
-        // The tile's bottom row has a fixed width: chip, then the total on the right.
-        const chip = el.querySelector<HTMLElement>('[data-round-chip]')!;
-        const big = el.querySelector<HTMLElement>('[data-value]')!;
-        slack = el.clientWidth - chip.offsetWidth - big.offsetWidth - 4;
-      } else {
-        // A full-width row: the marker is the lowest priority, so it shows only while the whole name
-        // (and its badge) still fits beside it.
-        const nameCol = el.parentElement?.querySelector<HTMLElement>('[data-name-col]');
-        const nameEl = nameCol?.querySelector<HTMLElement>('[data-user-text]');
-        const top = nameEl?.parentElement;
-        if (!nameCol || !nameEl || !top) slack = Infinity;
-        else {
-          const gap = parseFloat(getComputedStyle(top).columnGap || '0');
-          const others = [...top.children].filter((c) => c !== nameEl).reduce((a, c) => a + (c as HTMLElement).offsetWidth + gap, 0);
-          slack = nameCol.offsetWidth + shownWidth - (nameEl.scrollWidth + others);
-        }
-      }
-      setFits(need <= slack + 0.5);
+      // The tile's bottom row has a fixed width: chip, then the total on the right.
+      const chip = el.querySelector<HTMLElement>('[data-round-chip]')!;
+      const big = el.querySelector<HTMLElement>('[data-value]')!;
+      setFits(need <= el.clientWidth - chip.offsetWidth - big.offsetWidth - 4 + 0.5);
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -263,6 +244,69 @@ function ChipAndTotal({ name, entry, active, banked, total, size }: { name: stri
       {/* An invisible copy, to measure whether the marker fits. */}
       <span ref={probe} data-marker="" data-probe="" aria-hidden="true" className="tabular invisible absolute top-0 left-0 pr-1 text-[11px] font-semibold whitespace-nowrap">
         {marker}
+      </span>
+    </span>
+  );
+}
+
+/**
+ * Width of a one-column row's total area: room for "−138 → −169" (FR-8 AC-17), so the round chip sits
+ * in the same place on every row, marker or not.
+ */
+const ROW_TOTAL_AREA = 112;
+
+/**
+ * The one-column row's right side (2–3 players and the iPad): the round chip, then a fixed-width total
+ * area with the badge (rank, AC-12 status or "Flip 7 · choose") right-aligned on top and the total
+ * below it, with "138 →" on the same baseline. If the marker doesn't fit in the area (four digits), it's
+ * hidden for that pill only (NFR-6).
+ */
+function RowChipAndTotal({ name, entry, active, banked, total, badge, crownPop }: { name: string; entry: string; active: boolean; banked: number; total: number; badge: Badge | null; crownPop: boolean }) {
+  const line = useRef<HTMLSpanElement>(null);
+  const [fits, setFits] = useState(true);
+  const moved = total !== banked;
+  const marker = `${num(banked)} →`;
+  useLayoutEffect(() => {
+    const el = line.current;
+    if (!el) return;
+    const measure = () => {
+      const probe = el.querySelector<HTMLElement>('[data-probe]');
+      const big = el.querySelector<HTMLElement>('[data-value]');
+      if (probe && big) setFits(probe.offsetWidth + 4 + big.offsetWidth <= ROW_TOTAL_AREA + 0.5);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    for (const c of el.querySelectorAll('[data-value], [data-probe]')) ro.observe(c);
+    return () => ro.disconnect();
+  }, [banked, total]);
+  return (
+    <span className="flex shrink-0 items-center gap-2">
+      {/* The round chip: display only (no keypad in Flip 7). Solid white while this player is being entered. */}
+      {/* A fixed slot, the chip centered in it: every row's chip lines up ("Bust", "+5" or "+141"). */}
+      <span className="flex w-[60px] shrink-0 justify-center">
+        <span
+          data-round-chip=""
+          className={`tabular flex h-8 min-w-[52px] shrink-0 items-center justify-center rounded-2xl px-2.5 text-[15px] font-extrabold ${
+            active ? 'border-2 border-white bg-white text-[#1F2430]' : 'border-[1.5px] border-white/70 bg-white/18 text-white'
+          }`}
+        >
+          {entry}
+        </span>
+      </span>
+      <span data-total-area="" className="relative flex shrink-0 flex-col items-end gap-0.5" style={{ width: ROW_TOTAL_AREA }}>
+        {badge && <PillBadge badge={badge} pop={crownPop} />}
+        {/* Inline on one line, so the small marker and the big total share a baseline. */}
+        <span ref={line} className="block w-full text-right leading-none whitespace-nowrap">
+          {moved && fits && (
+            <span data-marker="" data-nowrap="" aria-hidden="true" className="tabular mr-1 text-[11px] font-semibold text-white/80">
+              {marker}
+            </span>
+          )}
+          <CountUp value={total} data-nowrap="" className="tabular text-2xl leading-none font-extrabold" aria-label={`${name} total`} />
+          <span data-marker="" data-probe="" aria-hidden="true" className="tabular invisible absolute right-0 bottom-0 text-[11px] font-semibold whitespace-nowrap">
+            {marker}
+          </span>
+        </span>
       </span>
     </span>
   );
