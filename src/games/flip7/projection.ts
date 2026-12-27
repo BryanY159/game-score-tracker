@@ -69,3 +69,13 @@ export function projectRound(rows: ProjectionRow[]): Projection | null {
   }
   return { leaderId: leader.playerId, leaderName: leader.name, standings };
 }
+
+/**
+ * FR-8 AC-17: each player's projected total, the banked total (confirmed rounds)
+ * plus this round's round-level points as entered now (cards, modifiers, Gift Card,
+ * ÷2 and minus cards, the Flip 7 bonus and any Brutal −15 received). A bust adds 0,
+ * or its minus cards in Brutal Mode. Nothing entered adds nothing.
+ */
+export function projectedTotals(banked: Record<string, number>, points: Record<string, number>, ids: string[]): Record<string, number> {
+  return Object.fromEntries(ids.map((id) => [id, (banked[id] ?? 0) + (points[id] ?? 0)]));
+}

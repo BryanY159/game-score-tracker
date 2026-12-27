@@ -111,7 +111,7 @@ test('the card colors match the Flip 7 tokens (spec §6)', async ({ page }) => {
 test('games saved before the change still load and play (FR-8 AC-9)', async ({ page }) => {
   // Old games carry entryMode settings and number-mode or cards-mode rounds.
   await openApp(page, `#/play/${FLIP7_MID.matches[0]!.id}`, FLIP7_MID);
-  await expect(total(page, 'Jordan')).toHaveText('127');
+  await expect(total(page, 'Jordan')).toHaveText('185'); // 127 banked + this round's 58 (FR-8 AC-17)
   await expect(pill(page, 'Riley')).toContainText('+23');
   await page.getByRole('button', { name: 'Confirm round' }).click();
   await expect(page.getByText('Round 7', { exact: true })).toBeVisible();

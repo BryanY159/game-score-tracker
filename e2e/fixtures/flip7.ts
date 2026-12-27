@@ -186,3 +186,30 @@ export const PAST_BRUTAL = flip7Game(
   null,
   { settings: { edition: 'vengeance', brutal: true } },
 );
+
+// Projected totals (FR-8 AC-17, 2026-12-27): mid-round games, some players entered and some not.
+const c7 = (extra: Partial<Extract<Flip7Raw, { mode: 'cards' }>>): Flip7Raw => ({ mode: 'cards', cards: [], mods: [], x2: false, bust: false, ...extra });
+/** 2 players: Alex 138 → 169 with this round (1+8+10+12); Sam 122, nothing entered. */
+export const PROJ_TWO = flip7Game(
+  pair,
+  [
+    [70, 60],
+    [68, 62],
+  ],
+  [c7({ cards: [1, 8, 10, 12] }), null],
+  { settings: { edition: 'classic' } },
+);
+/** 8 players, round 2. Drew's round is 3 digits: 2×(6+…+12) + 15 = 141. Jordan, Casey and Christopher have nothing entered. */
+export const PROJ_EIGHT = flip7Game(
+  eight,
+  [[55, 48, 62, 40, 70, 33, 90, 150]],
+  [c7({ cards: [3, 7] }), c7({ cards: [4], bust: true }), null, c7({ cards: [5, 9, 12], mods: [4] }), null, c7({ cards: [2] }), null, c7({ cards: [6, 7, 8, 9, 10, 11, 12], x2: true })],
+  { settings: { edition: 'classic' } },
+);
+/** Brutal, 2 players: Sam flips 7 and gives Alex −15; Alex 5 → −7 (3 − 15). */
+export const PROJ_BRUTAL = flip7Game(
+  pair,
+  [[5, 40]],
+  [c7({ cards: [3] }), c7({ cards: [1, 2, 3, 4, 5, 6, 7], flip7Choice: { type: 'penalty', targetPlayerId: ALEX.id } })],
+  { settings: { edition: 'vengeance', brutal: true } },
+);

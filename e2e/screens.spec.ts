@@ -6,7 +6,7 @@ import { CASEY, EIGHT, FOUR, MORGAN } from './fixtures/players';
 import { NOW } from './fixtures/matches';
 import { MONOPOLY_EIGHT, MONOPOLY_MID, MONOPOLY_SHARED } from './fixtures/monopoly';
 import { BLITZ_DONE, BLITZ_EIGHT, BLITZ_HANDICAP, BLITZ_MID, BLITZ_TIE } from './fixtures/dutchBlitz';
-import { FLIP7_FLIPMAS_EIGHT, FLIP7_FLIPMAS_TWO, FLIP7_LEAD, PAST_CLASSIC } from './fixtures/flip7';
+import { FLIP7_FLIPMAS_EIGHT, FLIP7_FLIPMAS_TWO, FLIP7_LEAD, PAST_CLASSIC, PROJ_BRUTAL, PROJ_EIGHT, PROJ_TWO } from './fixtures/flip7';
 import { VENG_BRUTAL_EIGHT, VENG_BRUTAL_THREE, VENG_THREE } from './fixtures/flip7';
 import { FLIP7_CARDS, FLIP7_FLIPMAS, FLIP7_FLIPMAS_DONE, FLIP7_NEAR, FLIP7_NEAR_EIGHT, FLIP7_THREE, FLIP7_THREE_NEAR, FLIP7_DONE, FLIP7_EIGHT, FLIP7_MID, FLIP7_TIE } from './fixtures/flip7';
 import { TTR_END, TTR_FINAL_ROUND, TTR_FIVE, TTR_MID, TTR_TIE } from './fixtures/ticketToRide';
@@ -348,6 +348,10 @@ const SCREENS: Screen[] = [
   // FR-8 AC-14: 3 players (one column, no scrolling), and with Alex past 200.
   { name: 'flip7-three', hash: `#/play/${FLIP7_THREE.matches[0]!.id}`, ready: 'Flip 7', seed: FLIP7_THREE },
   { name: 'flip7-three-near', hash: `#/play/${FLIP7_THREE_NEAR.matches[0]!.id}`, ready: 'Flip 7', seed: FLIP7_THREE_NEAR },
+  // FR-8 AC-17 (2026-12-27): projected totals mid-round, some players entered and some not.
+  { name: 'proj-two', hash: `#/play/${PROJ_TWO.matches[0]!.id}`, ready: 'Flip 7', seed: PROJ_TWO },
+  { name: 'proj-eight', hash: `#/play/${PROJ_EIGHT.matches[0]!.id}`, ready: 'Flip 7', seed: PROJ_EIGHT },
+  { name: 'proj-brutal', hash: `#/play/${PROJ_BRUTAL.matches[0]!.id}`, ready: 'Flip 7', seed: PROJ_BRUTAL },
   // No keypad (2026-12-26): the Rounds editor on the card selector, with 2 and 8 players.
   {
     name: 'rounds-editor-two',
