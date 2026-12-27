@@ -213,3 +213,24 @@ export const PROJ_BRUTAL = flip7Game(
   [c7({ cards: [3] }), c7({ cards: [1, 2, 3, 4, 5, 6, 7], flip7Choice: { type: 'penalty', targetPlayerId: ALEX.id } })],
   { settings: { edition: 'vengeance', brutal: true } },
 );
+
+// Brutal choice at Confirm round (FR-8 AC-16, 2026-12-27): a pending Flip 7 with a live standings preview.
+/** 3 players to 200: Alex flips 7 (1–7, pending), Sam busts, Jordan 5. Banked: Alex 110, Sam −5, Jordan 70. */
+export const CHOICE_THREE = flip7Game(three, [[60, -10, 30], [50, 5, 40]], [c7({ cards: [1, 2, 3, 4, 5, 6, 7] }), c7({ bust: true }), c7({ cards: [5] })], {
+  settings: { edition: 'vengeance', brutal: true },
+});
+/**
+ * 8 players to 200, everyone entered. Alex flips 7 (1–7, pending: 150 → 178). Sam 185 + 15 = 200 reaches the
+ * target, so with no −15 for Sam the game ends and Sam wins. Projected: Sam 200, Jordan 173, Casey 162,
+ * Morgan 144, Riley 120 (bust), Christopher 106, Drew −11.
+ */
+export const CHOICE_EIGHT = flip7Game(
+  eight.map((p) => ({ ...p, target: 200 })),
+  [[150, 185, 170, 120, 160, 140, 100, -12]],
+  [c7({ cards: [1, 2, 3, 4, 5, 6, 7] }), c7({ cards: [5, 10] }), c7({ cards: [3] }), c7({ bust: true }), c7({ cards: [2] }), c7({ cards: [4] }), c7({ cards: [6] }), c7({ cards: [1] })],
+  { settings: { edition: 'vengeance', brutal: true } },
+);
+/** Two Flip 7s in one round: Alex and Jordan, both pending. */
+export const CHOICE_TWO_FLIPS = flip7Game(three, [[60, -10, 30]], [c7({ cards: [1, 2, 3, 4, 5, 6, 7] }), c7({ cards: [4] }), c7({ cards: [0, 2, 4, 6, 8, 10, 12] })], {
+  settings: { edition: 'vengeance', brutal: true },
+});

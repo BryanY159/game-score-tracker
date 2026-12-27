@@ -9,9 +9,17 @@ export function Sheet({
   children,
   footer,
   closeLabel = 'Cancel',
+  heading,
+  subtitle,
+  bodyClassName = 'overflow-y-auto',
 }: {
+  /** The body's overflow: by default it scrolls; a sheet may instead scroll one part of itself. */
+  bodyClassName?: string;
   closeLabel?: string;
   title: string;
+  /** Shown in place of the plain title (the dialog keeps `title` as its name). */
+  heading?: ReactNode;
+  subtitle?: string;
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
@@ -35,9 +43,15 @@ export function Sheet({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-3 px-5 pt-4 pb-2">
-          <NoWrap as="h2" truncate className="m-0 flex-1 text-[22px] font-extrabold">
-            {title}
-          </NoWrap>
+          <div className="flex min-w-0 flex-1 flex-col">
+            {heading ? (
+              <h2 className="m-0 flex min-w-0 items-center gap-2 text-[22px] font-extrabold">{heading}</h2>
+            ) : (
+              <NoWrap as="h2" truncate className="m-0 text-[22px] font-extrabold">
+                {title}
+              </NoWrap>
+            )}
+          </div>
           <button
             type="button"
             onClick={onClose}
@@ -46,7 +60,13 @@ export function Sheet({
             <NoWrap>{closeLabel}</NoWrap>
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4">{children}</div>
+        {/* Its own line, under the Close button too, so it fits on the iPhone (NFR-6). */}
+        {subtitle && (
+          <NoWrap truncate as="p" className="-mt-1 mb-0 block px-5 pb-2 text-[14px] text-text-2">
+            {subtitle}
+          </NoWrap>
+        )}
+        <div className={`min-h-0 flex-1 px-5 pb-4 ${bodyClassName}`}>{children}</div>
         {footer && <div className="flex gap-2 border-t border-border px-5 pt-3 pb-3">{footer}</div>}
       </div>
     </div>

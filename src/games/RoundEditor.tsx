@@ -7,8 +7,9 @@ import type { Seat } from '../db/repos/matches';
 import { COLOR_HEX } from '../domain/colors';
 import type { GameKey, Round, RoundEntry } from '../domain/types';
 import { RoundEditSheet } from './dutchBlitz/RoundsSheets';
-import { CLASSIC_RULES, blankRaw, flip7Entries, flip7Score, hasFlip7, rawOf, roundScores, type Flip7Raw, type Flip7Rules } from './flip7/scoring';
+import { CLASSIC_RULES, blankRaw, flip7Entries, hasFlip7, rawOf, roundScores, type Flip7Raw, type Flip7Rules } from './flip7/scoring';
 import { Flip7ChoiceSheet } from './flip7/Flip7ChoiceSheet';
+import { pendingChoices, withChoice } from './flip7/brutalChoice';
 import { num } from '../domain/targets';
 import { EntryPanel, sumLine, NextButton } from './flip7/EntryPanel';
 
@@ -19,6 +20,8 @@ export function RoundEditor(props: {
   flipmas?: boolean;
   /** Flip 7's edition and Brutal Mode (FR-8 AC-15). */
   rules?: Flip7Rules;
+  /** Flip 7 Brutal: totals from the other confirmed rounds and each player's target, for the choice sheet. */
+  standings?: { banked: Record<string, number>; targets: Record<string, number> };
   seats: Seat[];
   round: Round;
   onSave: (entries: RoundEntry[]) => void;
@@ -41,7 +44,9 @@ function Flip7RoundEdit({
   onClose,
   flipmas = false,
   rules = CLASSIC_RULES,
+  standings,
 }: {
+  standings?: { banked: Record<string, number>; targets: Record<string, number> };
   seats: Seat[];
   round: Round;
   onSave: (e: RoundEntry[]) => void;
@@ -50,21 +55,19 @@ function Flip7RoundEdit({
   rules?: Flip7Rules;
 }) {
   const brutal = rules.edition === 'vengeance' && rules.brutal;
-  const [choiceFor, setChoiceFor] = useState<string | null>(null);
+  // FR-8 AC-16: the Brutal choice sheet, to change a saved choice, or at Save round for pending ones.
+  const [choice, setChoice] = useState<{ queue: string[]; raws: Record<string, Flip7Raw> } | { change: string } | null>(null);
   const [raws, setRaws] = useState<Record<string, Flip7Raw>>(() =>
     Object.fromEntries(seats.map((s) => [s.player.id, rawOf(round.entries.find((x) => x.playerId === s.player.id), 'number')])),
   );
   const [active, setActive] = useState(seats[0]!.player.id);
   const [touched, setTouched] = useState(false);
   const ids = seats.map((s) => s.player.id);
+  const context = standings ?? { banked: {}, targets: Object.fromEntries(ids.map((id) => [id, 200])) };
   const raw = raws[active]!;
   const set = (input: Flip7Raw) => {
     let r = input;
     if (!hasFlip7(r) && r.flip7Choice) r = { ...r, flip7Choice: undefined };
-    if (brutal && hasFlip7(r) && !r.flip7Choice) {
-      r = { ...r, flip7Choice: { type: 'bonus' } };
-      setChoiceFor(active);
-    }
     setTouched(true);
     setRaws((x) => ({ ...x, [active]: r }));
   };
@@ -78,7 +81,15 @@ function Flip7RoundEdit({
       title={`Edit round ${round.number}`}
       onClose={onClose}
       footer={
-        <Button className="flex-1" onClick={() => onSave(touched ? flip7Entries(listed, rules) : round.entries)}>
+        <Button
+          className="flex-1"
+          onClick={() => {
+            if (!touched) return onSave(round.entries);
+            const pending = pendingChoices(ids, raws, rules);
+            if (pending.length) setChoice({ queue: pending, raws });
+            else onSave(flip7Entries(listed, rules));
+          }}
+        >
           Save round
         </Button>
       }
@@ -144,25 +155,37 @@ function Flip7RoundEdit({
             onNext={next}
             flipmas={flipmas}
             rules={rules}
-            flip7Choice={brutal && hasFlip7(raw) ? { label: raw.flip7Choice?.type === 'penalty' ? `−15 to ${seats.find((s) => s.player.id === (raw.flip7Choice as { targetPlayerId: string }).targetPlayerId)?.player.name ?? '?'}` : '+15', onOpen: () => setChoiceFor(active) } : null}
+            flip7Choice={
+              brutal && hasFlip7(raw)
+                ? {
+                    label: !raw.flip7Choice ? 'choose at Save' : raw.flip7Choice.type === 'penalty' ? `−15 to ${seats.find((s) => s.player.id === (raw.flip7Choice as { targetPlayerId: string }).targetPlayerId)?.player.name ?? '?'}` : '+15',
+                    onOpen: () => setChoice({ change: active }),
+                  }
+                : null
+            }
           />
         )}
-        {choiceFor && (
+        {choice && (
           <Flip7ChoiceSheet
-            name={seats.find((s) => s.player.id === choiceFor)!.player.name}
-            withBonus={flip7Score({ ...raws[choiceFor]!, flip7Choice: { type: 'bonus' } }, rules)}
-            others={seats.filter((s) => s.player.id !== choiceFor).map((s) => ({ seat: s, total: points[s.player.id] ?? 0 }))}
-            onBonus={() => {
-              setTouched(true);
-              setRaws((x) => ({ ...x, [choiceFor]: { ...x[choiceFor]!, flip7Choice: { type: 'bonus' } } }));
-              setChoiceFor(null);
+            key={'queue' in choice ? choice.queue[0] : choice.change}
+            flipper={'queue' in choice ? choice.queue[0]! : choice.change}
+            seats={seats}
+            context={{ ids, banked: context.banked, targets: context.targets, raws: 'queue' in choice ? choice.raws : raws, rules }}
+            initial={'change' in choice ? (raws[choice.change]!.flip7Choice ?? null) : null}
+            action={'queue' in choice ? 'save round' : 'done'}
+            onConfirm={(c) => {
+              if ('change' in choice) {
+                setTouched(true);
+                setRaws((x) => withChoice(x, choice.change, c));
+                return setChoice(null);
+              }
+              const final = withChoice(choice.raws, choice.queue[0]!, c);
+              const rest = choice.queue.slice(1);
+              if (rest.length) return setChoice({ queue: rest, raws: final });
+              setChoice(null);
+              onSave(flip7Entries(ids.map((id) => ({ playerId: id, raw: final[id]! })), rules));
             }}
-            onPenalty={(targetPlayerId) => {
-              setTouched(true);
-              setRaws((x) => ({ ...x, [choiceFor]: { ...x[choiceFor]!, flip7Choice: { type: 'penalty', targetPlayerId } } }));
-              setChoiceFor(null);
-            }}
-            onClose={() => setChoiceFor(null)}
+            onClose={() => setChoice(null)}
           />
         )}
       </div>

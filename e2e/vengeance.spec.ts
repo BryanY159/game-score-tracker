@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openApp } from './helpers/app';
-import { pickForCards, pill } from './helpers/flip7';
+import { pickForCards, pill, playerPill } from './helpers/flip7';
 import { FOUR } from './fixtures/players';
 import { NOW } from './fixtures/matches';
 import { VENG_BRUTAL_DONE, VENG_BRUTAL_THREE, VENG_THREE } from './fixtures/flip7';
@@ -93,28 +93,20 @@ test('modifiers toggle, and the scoring runs in order: 48 → ÷2 → −4 → +
   await expect(sum(page)).toHaveText('Zero → 0 =0');
 });
 
-test('Brutal: a Flip 7 gives −15 to another player, or takes +15; negative totals use "−"', async ({ page }) => {
+test('Brutal: a Flip 7 is chosen at Confirm round; negative totals use "−"; a busted player takes minus cards', async ({ page }) => {
   await openApp(page, `#/play/${VENG_BRUTAL_THREE.matches[0]!.id}`, VENG_BRUTAL_THREE);
   await expect(page.getByLabel('Sam total')).toHaveText('−5');
   await pickForCards(page, 'Alex');
   const group = page.getByRole('group', { name: "Alex's cards" });
   for (const n of [1, 2, 3, 4, 5, 6, 7]) await group.getByRole('button', { name: `Card ${n}`, exact: true }).click();
-  const sheet = page.getByRole('dialog', { name: 'Alex flipped 7!' });
-  await expect(sheet).toBeVisible();
-  await expect(sheet.getByRole('button', { name: /Take \+15/ })).toContainText('Round +43');
-  await sheet.getByRole('button', { name: 'Give −15 to Sam, total −5' }).click();
-  await expect(sheet).toHaveCount(0);
-  await expect(pill(page, 'Sam')).toContainText('−15'); // Sam's round chip
-  await expect(pill(page, 'Alex')).toContainText('+28'); // no bonus for Alex
-  await expect(page.getByRole('button', { name: /^Flip 7: −15 to Sam/ })).toBeVisible();
-  // Change it: take +15.
-  await page.getByRole('button', { name: /^Flip 7: −15 to Sam/ }).click();
-  await sheet.getByRole('button', { name: /Take \+15/ }).click();
-  await expect(pill(page, 'Alex')).toContainText('+43');
-  await expect(pill(page, 'Sam')).not.toContainText('−15');
-  // Unselecting a card clears the Flip 7 and its choice.
-  await group.getByRole('button', { name: 'Card 7', exact: true }).click();
+  // No sheet now: the pill says the choice is still to make, and there's no bonus yet.
+  await expect(page.getByRole('dialog', { name: 'Alex flipped 7!' })).toHaveCount(0);
+  await expect(playerPill(page, 'Alex').locator('[data-badge]')).toHaveText('Flip 7 · choose');
+  await expect(pill(page, 'Alex')).toContainText('+28');
   await expect(page.getByRole('button', { name: /^Flip 7:/ })).toHaveCount(0);
+  // Unselecting a card clears the Flip 7.
+  await group.getByRole('button', { name: 'Card 7', exact: true }).click();
+  await expect(playerPill(page, 'Alex').locator('[data-badge]')).not.toHaveText('Flip 7 · choose');
   // A busted player can still take minus cards in Brutal.
   await pickForCards(page, 'Jordan');
   const jordan = page.getByRole('group', { name: "Jordan's cards" });
