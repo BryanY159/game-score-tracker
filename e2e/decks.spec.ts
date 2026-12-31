@@ -192,7 +192,8 @@ test('AC-5a: Add card focuses an empty label, typing replaces, a tapped label is
   // Tapping an existing label: all of it is selected, so typing replaces it.
   await page.getByRole('button', { name: 'Edit card 7' }).click();
   await input.click();
-  expect(await input.evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd])).toEqual([0, 1]);
+  // The select-all lands a frame after the tap (so iOS can't move the caret after it).
+  await expect.poll(() => input.evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd])).toEqual([0, 1]);
   await page.keyboard.type('12');
   await expect(input).toHaveValue('12');
   await edit.getByRole('button', { name: 'Done' }).click();
