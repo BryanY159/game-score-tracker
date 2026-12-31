@@ -57,10 +57,10 @@ test('Steal: pick a player, then one of their cards; a stolen duplicate busts; S
 test('All or nothing: no staying, a badge, and a win only through the unique numbers bonus', async ({ page }) => {
   const d = effectsDeck({ bonus: { n: 3, x: 15 } });
   await openApp(page, '#/decks', { decks: [d] });
-  // Ann draws All or nothing and picks herself; then 1, 2 and 3 between Bo's 6, Shield and 5.
+  // Ann draws All or nothing (always the drawer: no player to pick); then 1, 2 and 3 between Bo's 6, Shield and 5.
   await seatTable(page, rulesSession(2, d, { order: ['an', 'n6', 'n1', 'sh', 'n2', 'n5', 'n3'] }));
   await tap(page, 'Ann');
-  await target(page, 'Ann', 'Tap for all or nothing').click();
+  await expect(target(page, 'Ann', 'Tap for all or nothing')).toHaveCount(0);
   await expect(area(page, 'Ann').locator('[data-aon]')).toHaveText('All or nothing');
   await tap(page, 'Bo');
   await tap(page, 'Ann');
@@ -82,13 +82,12 @@ test('All or nothing: no staying, a badge, and a win only through the unique num
 test("All or nothing: another player's bonus scores 0, whatever the hand", async ({ page }) => {
   const d = effectsDeck({ bonus: { n: 3, x: 15 } });
   await openApp(page, '#/decks', { decks: [d] });
-  // Ann gives Bo All or nothing; Bo collects 7, a Shield and 6; Ann reaches the bonus with 1, 2, 3.
-  await seatTable(page, rulesSession(2, d, { order: ['an', 'n7', 'n1', 'sh', 'n2', 'n6', 'n3'] }));
-  await tap(page, 'Ann');
-  await target(page, 'Bo', 'Tap for all or nothing').click();
+  // Bo draws All or nothing, then a 7; Ann reaches the bonus with 1, 2, 3.
+  await seatTable(page, rulesSession(2, d, { order: ['n1', 'an', 'n2', 'n7', 'n3'], actions: (ids) => draws(ids, [0]) }));
+  await tap(page, 'Bo');
   await expect(area(page, 'Bo').locator('[data-aon]')).toBeVisible();
-  for (const p of ['Bo', 'Ann', 'Bo', 'Ann', 'Bo', 'Ann']) await tap(page, p);
-  await expect(totals(page, 'Bo')).toHaveText('0 → 13');
+  for (const p of ['Ann', 'Bo', 'Ann']) await tap(page, p);
+  await expect(totals(page, 'Bo')).toHaveText('0 → 7');
   await page.getByRole('button', { name: 'End round' }).first().click();
   await expect(result(page, 'Bo')).toContainText('+0');
   await expect(result(page, 'Bo')).toContainText('All or nothing');

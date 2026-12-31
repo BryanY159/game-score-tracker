@@ -21,6 +21,22 @@ const CARD_TAP_MS = 500;
 const HAND_PAD = 6;
 /** Table cards: 64 × 88 pt, shrinking to 44 pt wide as the hand grows (AC-9). */
 const CARD = { w: 64, h: 88, gap: 6, min: 44 / 64 };
+/** FR-22 AC-8: the Resolving slot's card, a little larger than a full-size hand card. */
+const SLOT_CARD_W = 72;
+/** At least this wide (in the area's own frame), the slot sits beside the hand; narrower, above it. */
+const SLOT_BESIDE = 300;
+
+/** FR-22 AC-8: the action card being resolved, with its effect and what's needed. */
+export interface ResolvingCard {
+  card: Card;
+  /** The effect, short: "Swap", "Draw 2". */
+  title: string;
+  /** What's needed or what happened: "Tap a player", "On Bo". */
+  step: string;
+  badge?: string;
+  /** Set while it slides away: to the discard pile, or into a hand. */
+  leaving?: 'discard' | 'hand';
+}
 
 /** Largest scale (down to the 44 pt minimum) at which `n` cards fit in `w × h`; past that the hand scrolls. */
 export function handScale(n: number, w: number, h: number): number {
@@ -70,6 +86,7 @@ export function TableArea({
   picking = false,
   badgeOf,
   pickable,
+  resolving,
 }: {
   player: TablePlayer;
   rotation: Rotation;
@@ -99,15 +116,20 @@ export function TableArea({
   badgeOf?: (c: Card) => string | undefined;
   /** While picking, only these cards can be tapped (Shields can't be stolen, for example). */
   pickable?: (c: Card) => boolean;
+  /** FR-22 AC-8: the Resolving slot, beside the hand (or above it in a narrow area). */
+  resolving?: ResolvingCard | null;
 }) {
   const cell = useRef<HTMLDivElement>(null);
   const handBox = useRef<HTMLDivElement>(null);
+  const handWrap = useRef<HTMLDivElement>(null);
+  const [wrapH, setWrapH] = useState(0);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [handSize, setHandSize] = useState({ w: 0, h: 0 });
   useLayoutEffect(() => {
     const measure = () => {
       if (cell.current) setSize({ w: cell.current.clientWidth, h: cell.current.clientHeight });
       if (handBox.current) setHandSize({ w: handBox.current.clientWidth, h: handBox.current.clientHeight });
+      if (handWrap.current) setWrapH(handWrap.current.clientHeight);
     };
     // Measure before the first paint too: until the observer's first callback the rotated frame
     // has no size, and its cards would sit off-screen for a frame.
@@ -115,6 +137,7 @@ export function TableArea({
     const ro = new ResizeObserver(measure);
     if (cell.current) ro.observe(cell.current);
     if (handBox.current) ro.observe(handBox.current);
+    if (handWrap.current) ro.observe(handWrap.current);
     return () => ro.disconnect();
   }, []);
   const sideways = rotation === 90 || rotation === 270;
@@ -133,6 +156,11 @@ export function TableArea({
     if (!narrow && el && el.scrollWidth > el.clientWidth + 1) setStackBelow(w + 1);
   }, [narrow, w, status, footer, player.name]);
   const scale = handScale(hand.length, handSize.w - 2 * HAND_PAD, handSize.h - 2 * HAND_PAD);
+  // The Resolving slot sits beside the hand when there's room across, else above it. Its card is a
+  // little larger than the hand's, but never taller than the room it has: the hand always keeps its space.
+  const beside = w >= SLOT_BESIDE;
+  const slotRoom = beside ? wrapH : wrapH / 2;
+  const slotW = Math.max(36, Math.min(SLOT_CARD_W, CARD.w * scale * 1.15, (slotRoom * 44) / 60));
 
   // Tap to draw; hold 0.6 s to go out, with a ring filling under the finger.
   const press = useRef<{
@@ -166,7 +194,10 @@ export function TableArea({
         {status}
       </span>
     ) : (
-      <NoWrap data-status="" className={`shrink-0 rounded-full font-extrabold ${narrow ? 'px-2 py-0.5 text-[12px]' : 'px-2.5 py-1 text-[13px]'} ${active ? 'bg-btn text-btn-text' : 'bg-bg text-text'}`}>
+      <NoWrap
+        data-status=""
+        className={`shrink-0 rounded-full font-extrabold ${narrow ? 'px-2 py-0.5 text-[12px]' : 'px-2.5 py-1 text-[13px]'} ${active ? 'bg-btn text-btn-text' : 'bg-bg text-text'}`}
+      >
         {status}
       </NoWrap>
     ));
@@ -246,44 +277,51 @@ export function TableArea({
             </>
           )}
         </div>
-        {info && <div className="-mt-1 flex min-w-0 items-center gap-2" data-info="">{info}</div>}
-        <div ref={handBox} className="relative min-h-0 flex-1 overflow-y-auto" aria-label={`${player.name}'s hand`} role="group">
-          <div className="flex flex-wrap content-start" style={{ gap: CARD.gap * scale, padding: HAND_PAD }}>
-            {hand.map((c) => {
-              const lifted = c.id === liftedId;
-              const canPick = picking && (!pickable || pickable(c));
-              const tappable = !!onCard && (!picking || canPick);
-              return (
-                <DeckCard
-                  key={c.id}
-                  label={c.label}
-                  color={c.color}
-                  scale={(scale * CARD.w) / 44}
-                  badge={badgeOf?.(c)}
-                  className={c.id === newest ? 'deck-flip deck-newest' : ''}
-                  role={tappable ? 'button' : undefined}
-                  aria-label={`Card ${c.label}`}
-                  aria-pressed={tappable ? lifted : undefined}
-                  aria-disabled={onCard && !tappable ? true : undefined}
-                  onPointerDown={(e) => (cardDown.current = e.timeStamp)}
-                  onClick={
-                    tappable
-                      ? (e) => {
-                          // Holding a card does nothing (AC-12): a long press isn't a tap.
-                          if (cardDown.current !== null && e.timeStamp - cardDown.current > CARD_TAP_MS) return;
-                          onCard!(c.id);
-                        }
-                      : undefined
-                  }
-                  style={{
-                    outline: lifted ? '3px solid var(--text)' : canPick ? '3px solid var(--color-blue)' : undefined,
-                    opacity: picking && !canPick ? 0.45 : undefined,
-                    outlineOffset: 2,
-                    transition: 'transform 120ms',
-                  }}
-                />
-              );
-            })}
+        {info && (
+          <div className="-mt-1 flex min-w-0 items-center gap-2" data-info="">
+            {info}
+          </div>
+        )}
+        <div ref={handWrap} className={`flex min-h-0 min-w-0 flex-1 gap-2 ${beside ? 'flex-row' : 'flex-col'}`}>
+          {resolving && <ResolvingSlot r={resolving} cardW={slotW} />}
+          <div ref={handBox} className="relative min-h-0 min-w-0 flex-1 overflow-y-auto" aria-label={`${player.name}'s hand`} role="group">
+            <div className="flex flex-wrap content-start" style={{ gap: CARD.gap * scale, padding: HAND_PAD }}>
+              {hand.map((c) => {
+                const lifted = c.id === liftedId;
+                const canPick = picking && (!pickable || pickable(c));
+                const tappable = !!onCard && (!picking || canPick);
+                return (
+                  <DeckCard
+                    key={c.id}
+                    label={c.label}
+                    color={c.color}
+                    scale={(scale * CARD.w) / 44}
+                    badge={badgeOf?.(c)}
+                    className={c.id === newest ? 'deck-flip deck-newest' : ''}
+                    role={tappable ? 'button' : undefined}
+                    aria-label={`Card ${c.label}`}
+                    aria-pressed={tappable ? lifted : undefined}
+                    aria-disabled={onCard && !tappable ? true : undefined}
+                    onPointerDown={(e) => (cardDown.current = e.timeStamp)}
+                    onClick={
+                      tappable
+                        ? (e) => {
+                            // Holding a card does nothing (AC-12): a long press isn't a tap.
+                            if (cardDown.current !== null && e.timeStamp - cardDown.current > CARD_TAP_MS) return;
+                            onCard!(c.id);
+                          }
+                        : undefined
+                    }
+                    style={{
+                      outline: lifted ? '3px solid var(--text)' : canPick ? '3px solid var(--color-blue)' : undefined,
+                      opacity: picking && !canPick ? 0.45 : undefined,
+                      outlineOffset: 2,
+                      transition: 'transform 120ms',
+                    }}
+                  />
+                );
+              })}
+            </div>
           </div>
         </div>
         {footer && !inHeader && <div className="flex shrink-0 justify-end gap-2">{footer}</div>}
@@ -304,6 +342,34 @@ export function TableArea({
           </span>
         </button>
       )}
+    </div>
+  );
+}
+
+/**
+ * FR-22 AC-8: the card being resolved, with its effect and the step under it. It pops in, and slides
+ * up toward the table's center (the discard pile) or down into a hand as it goes. Reduce Motion: none.
+ */
+function ResolvingSlot({ r, cardW }: { r: ResolvingCard; cardW: number }) {
+  const anim = r.leaving ? (r.leaving === 'hand' ? 'resolve-to-hand' : 'resolve-to-discard') : 'resolve-in';
+  return (
+    <div
+      role="status"
+      aria-label={`Resolving ${r.card.label}: ${r.title} · ${r.step}`}
+      data-resolving={r.card.label}
+      {...(r.leaving ? { 'data-leaving': r.leaving } : {})}
+      className="flex min-w-0 shrink-0 items-center gap-2"
+      style={{ paddingInline: HAND_PAD }}
+    >
+      <DeckCard key={`${r.card.id}-${r.leaving ?? ''}`} label={r.card.label} color={r.card.color} scale={cardW / 44} badge={r.badge} className={anim} aria-hidden="true" />
+      <div className="flex min-w-0 flex-col items-start">
+        <NoWrap className="text-[15px] font-extrabold" data-resolving-title="">
+          {r.title}
+        </NoWrap>
+        <NoWrap truncate data-user-text="" className="max-w-full text-[13px] font-bold text-text-2" data-resolving-step="">
+          {r.step}
+        </NoWrap>
+      </div>
     </div>
   );
 }

@@ -195,3 +195,24 @@
     outline-color: var(--text);
   }
 }
+
+/* FR-22 AC-8: the Resolving slot's card pops in, then slides to the discard pile or into a hand. */
+@keyframes resolve-in {
+  0% { transform: scale(0.8); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.resolve-in {
+  animation: resolve-in 180ms ease-out both;
+}
+@keyframes resolve-to-discard {
+  100% { transform: translateY(-70%) scale(0.7); opacity: 0; }
+}
+.resolve-to-discard {
+  animation: resolve-to-discard 300ms ease-in both;
+}
+@keyframes resolve-to-hand {
+  100% { transform: translateX(60%) translateY(20%) scale(0.75); opacity: 0; }
+}
+.resolve-to-hand {
+  animation: resolve-to-hand 300ms ease-in both;
+}

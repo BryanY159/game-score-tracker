@@ -677,6 +677,19 @@ One PR after M26, merged once CI passes. The spec changes are FR-21 AC-7, AC-8 a
   - **Playwright** (effects.spec.ts): steal with card picking, an All or nothing win via the bonus and a loss to another player's bonus, Discard all with a Number value, a bust from a number-badged action, and each layout picked in Seats, then a turn played and a round ended.
   - **Screenshots:** table-steal-target, table-effects (the All or nothing badge and a corner badge), deck-rules-aon-warning, card-props-numbered, card-props-aon, and table-seats-{n}-{layout} and table-layout-{n}-{layout} for every layout.
 
+#### M28 · The Resolving slot, the Swap fix, targets per effect and simpler hand order (2026-12-31, after M27)
+One PR after M27, merged once CI passes. The spec changes are FR-21 AC-20 and FR-22 AC-2, AC-6 (rule 6), AC-7 and AC-8.
+- **Resolving slot:**
+  - **Engine:** `RulesCore.resolved` lists the no-choice actions (and Shields triggering) of the last user action, in order. It's reset at the start of each action and each choice.
+  - **Table:** `TableArea` takes a `resolving` card, shown beside the hand (or above it when the area is under 300 pt across) and sized to its room. `RulesBoard` plays `resolved` one at a time for 1 s each (`RESOLVE_MS`), then shows the action waiting on a choice with its step ("Tap a player", "Tap their card", "Tap one of yours"). Done cards slide to the discard pile or into a hand over 300 ms; with Reduce Motion they just disappear.
+- **Swap fix:** the take step moves the card, then waits on the give step whenever the drawer has another card that may change hands (`giveable()`, which follows Shields can be stolen). Busts are checked once the swap is complete, and the Swap card is spent only then, so the turn moves on after the give.
+- **Targets per effect:** `targetsOffered()` gives Another player and Next player for Swap, Steal and Give; all four for the other targeted effects; and only the drawer for Shield, Draw again and All or nothing (now fixed too). `normalizeAction()` already maps a target that isn't offered to Another player, on every read and restore.
+- **Hand order:** Draw order, High to low and Low to high. Both value orders group Number cards (and number-valued actions), then modifiers, then actions in draw order. `handOrderOf()` maps the retired Grouped to Low to high, and `normalizeDeck()` applies it on read.
+- **Tests:**
+  - **Vitest:** Swap with and without cards to give (Shields with the setting on and off, the taken card not givable, no bust before the give, Undo), targets per effect and their migration, the Grouped migration on restore, and each hand order with numbers, modifiers, actions and number-valued actions mixed.
+  - **Playwright** (resolving.spec.ts): each Swap step in the slot, the slide to the discard pile and Reduce Motion, a no-choice action shown for about 1 s, a chain shown in order, and the Target picker per effect.
+  - **Screenshots:** table-resolving-{2,3,4} and card-props-target-swap.
+
 ## 6. Changes made during batch 1 (M0–M4)
 
 *Batch 2 review (after M7), owner request:* a small PR before M8 adds Parcheesi triple doublets (spec FR-6 AC-6) and hold-to-repeat on every stepper (FR-18 AC-1). M10 adds the matching Parcheesi stat to FR-14 AC-5.
@@ -749,3 +762,4 @@ One PR after M26, merged once CI passes. The spec changes are FR-21 AC-7, AC-8 a
 | FR-22 AC-8 | M25 |
 | FR-22 AC-9 | M26 |
 | FR-21 AC-7 to AC-9 (layouts, 2026-12-31), FR-22 AC-2, AC-3, AC-5 to AC-7 (more effects) | M27 |
+| FR-21 AC-20 (grouping by kind), FR-22 AC-2 (targets per effect), AC-6 rule 6, AC-7 (Swap), AC-8 (Resolving slot) | M28 |

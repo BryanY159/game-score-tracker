@@ -2,13 +2,27 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { NoWrap } from '../components/NoWrap';
 import { DeckCard } from '../components/DeckCard';
 import { HomeIcon, CancelIcon, UndoIcon } from '../components/Icons';
-import { TableArea } from '../components/TableArea';
+import { TableArea, type ResolvingCard } from '../components/TableArea';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import { centerColumn, centerFacings, gridStyle, slotStyle, tableLayout } from '../domain/decks/seating';
 import { acceptTap } from '../domain/decks/table';
 import type { TableSession } from '../domain/decks/tableSession';
-import type { CardType } from '../domain/decks/types';
+import type { Card, CardType } from '../domain/decks/types';
 import { sortHand, type HandOrder } from '../domain/decks/handOrder';
-import { isIn, keptAction, rulesTable, RULES_UNDO_LABEL, shields, takeable, usable, type RoundEndReason, type RulesAction } from '../domain/decks/rules/engine';
+import {
+  isIn,
+  keptAction,
+  rulesTable,
+  RULES_UNDO_LABEL,
+  shields,
+  takeable,
+  usable,
+  type Pending,
+  type Resolved,
+  type RoundEndReason,
+  type RulesAction,
+  type RulesState,
+} from '../domain/decks/rules/engine';
 import { bustText } from '../domain/decks/rules/labels';
 import { numberBadge, type DeckRules, type Effect } from '../domain/decks/rules/model';
 import { handScore, indexTypes, placements, typeOf } from '../domain/decks/rules/scoring';
@@ -30,6 +44,33 @@ export const TARGET_TEXT: Record<Effect, (n?: number) => string> = {
   allOrNothing: () => 'Tap for all or nothing',
   discardAll: () => 'Tap to discard all',
 };
+/** The Resolving slot's title: the effect, short (AC-8). */
+export const RESOLVE_TITLE: Record<Effect, (n?: number) => string> = {
+  give: () => 'Give',
+  skip: () => 'Skip',
+  drawN: (n) => `Draw ${n ?? 2}`,
+  putOut: () => 'Put out',
+  swap: () => 'Swap',
+  discard: () => 'Discard',
+  shield: () => 'Shield',
+  drawAgain: () => 'Draw again',
+  steal: () => 'Steal',
+  allOrNothing: () => 'All or nothing',
+  discardAll: () => 'Discard all',
+};
+/** A no-choice action shows for this long, each in turn (AC-8). */
+export const RESOLVE_MS = 1000;
+/** Then it slides away for this long (none with Reduce Motion). */
+export const RESOLVE_OUT_MS = 300;
+/** What a waiting action needs next. */
+export function pendingStep(p: Pending): string {
+  if (p.kind === 'target') return 'Tap a player';
+  if (p.kind === 'giveBack') return 'Tap one of yours';
+  return p.from === p.by ? 'Tap your card' : 'Tap their card';
+}
+const pendingEffect = (p: Pending): Effect => (p.kind === 'giveBack' ? 'swap' : p.effect);
+/** Where an action card went once it resolved: into someone's hand, or the discard pile. */
+const wentTo = (s: Pick<RulesState, 'hands'>, card: Card): 'hand' | 'discard' => (Object.values(s.hands).some((h) => h.some((x) => x.id === card.id)) ? 'hand' : 'discard');
 export const END_REASON: Record<RoundEndReason, string> = { allOut: "Everyone's out", bonus: 'Unique numbers bonus', numbers: 'Number cards reached', deckOut: 'Deck ran out' };
 const ordinal = (n: number) => `${n}${n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th'}`;
 const signed = (n: number) => (n < 0 ? `−${-n}` : `+${n}`);
@@ -66,19 +107,54 @@ export function RulesBoard({
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
   const manual = rules.allowManual;
+  const reduced = useReducedMotion();
+  // AC-8 Resolving slot: no-choice actions of the last step, one at a time, then any that waits on a choice.
+  const [play, setPlay] = useState<{ items: Resolved[]; i: number } | null>(null);
+  const [leaving, setLeaving] = useState<{ area: string; r: ResolvingCard } | null>(null);
+  const nameOf = (id: string) => players.find((p) => p.id === id)?.name ?? '';
+  const titleOf = (card: Card, effect: Effect) => RESOLVE_TITLE[effect](keptAction(ix, card)?.n);
+  const shownOf = (x: Resolved): ResolvingCard => ({
+    card: x.card,
+    title: titleOf(x.card, x.effect),
+    step: x.effect === 'shield' ? 'Bust cancelled' : !x.to ? 'No one to target' : x.to === x.by ? 'On you' : `On ${nameOf(x.to)}`,
+    badge: numberBadge(typeOf(ix, x.card)),
+  });
+  const slideAway = (area: string, r: ResolvingCard, to: 'hand' | 'discard') => {
+    if (reduced) return setLeaving(null);
+    setLeaving({ area, r: { ...r, leaving: to } });
+    timers.current.push(setTimeout(() => setLeaving((l) => (l?.r.card.id === r.card.id ? null : l)), RESOLVE_OUT_MS));
+  };
+  useEffect(() => {
+    if (!play) return;
+    const t = setTimeout(() => {
+      const x = play.items[play.i]!;
+      slideAway(x.by, shownOf(x), x.effect === 'shield' ? 'discard' : wentTo(session.rules!, x.card));
+      setPlay(play.i + 1 < play.items.length ? { items: play.items, i: play.i + 1 } : null);
+    }, RESOLVE_MS);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [play]);
 
   const act = (a: RulesAction) => {
     const next = rulesTable(state, a, ctx);
     setMode(null);
     if (next === state) return;
     setSession({ ...session, rules: next });
+    const items = a.type === 'undo' || a.type === 'endRound' || a.type === 'nextRound' ? [] : (next.resolved ?? []);
+    setPlay(items.length ? { items, i: 0 } : null);
+    const p = state.pending;
+    // A choice action is done once nothing waits on its card any more: it slides away.
+    if (a.type === 'choose' && p && next.pending?.card.id !== p.card.id)
+      slideAway(p.by, { card: p.card, title: titleOf(p.card, pendingEffect(p)), step: pendingStep(p), badge: numberBadge(typeOf(ix, p.card)) }, wentTo(next, p.card));
+    else if (a.type === 'undo') setLeaving(null);
     if (next.notes.length && next.notes !== state.notes) {
       setNotes(next.notes);
       timers.current.push(setTimeout(() => setNotes([]), NOTE_MS));
     } else setNotes([]);
   };
 
-  const pending = state.pending;
+  // While earlier actions are still showing, what waits on a choice holds back (AC-8: in order, one at a time).
+  const pending = play ? null : state.pending;
   const over = !!state.roundEnd;
   const picking = !pending && (mode?.kind === 'give' || mode?.kind === 'deal' || mode?.kind === 'putOut');
   const target = (id: string): string | undefined => {
@@ -106,6 +182,14 @@ export function RulesBoard({
     return state.hands[id]!.at(-1)?.id && l.before.hands[id]!.length < state.hands[id]!.length ? state.hands[id]!.at(-1)!.id : null;
   };
 
+  /** AC-8: the Resolving slot in this area: the action showing now, the one waiting on a choice, or one sliding away. */
+  const resolvingIn = (id: string): ResolvingCard | null => {
+    const x = play?.items[play.i];
+    if (x) return x.by === id ? shownOf(x) : leaving?.area === id ? leaving.r : null;
+    if (pending && pending.by === id)
+      return { card: pending.card, title: titleOf(pending.card, pendingEffect(pending)), step: pendingStep(pending), badge: numberBadge(typeOf(ix, pending.card)) };
+    return leaving?.area === id ? leaving.r : null;
+  };
   // The center: the round's end, its result, the game's end, or a short note.
   let side: (() => ReactNode) | null = null;
   const places = placements(rules, state.banked);
@@ -134,10 +218,7 @@ export function RulesBoard({
   return (
     <div className="pt-safe pb-safe fixed inset-0 flex flex-col bg-bg">
       <h1 className="sr-only">Table</h1>
-      <div
-        className="relative grid flex-1 gap-2 p-2"
-        style={gridStyle(layout)}
-      >
+      <div className="relative grid flex-1 gap-2 p-2" style={gridStyle(layout)}>
         {layout.slots.map((slot) => {
           const p = players[slot.seat]!;
           const id = p.id;
@@ -199,7 +280,9 @@ export function RulesBoard({
             overlay = (
               <div className="absolute inset-0 flex items-center justify-center" data-round-result="">
                 <div className="pointer-events-auto flex flex-col items-center gap-0.5 rounded-[20px] bg-bg px-4 py-2 shadow-[0_0_0_1.5px_var(--border)]">
-                  <NoWrap className="text-[14px] font-bold text-text-2">{result.bust ? bustText(result.bust) : result.allOrNothing ? 'All or nothing' : `Round ${state.round}`}</NoWrap>
+                  <NoWrap className="text-[14px] font-bold text-text-2">
+                    {result.bust ? bustText(result.bust) : result.allOrNothing ? 'All or nothing' : `Round ${state.round}`}
+                  </NoWrap>
                   <NoWrap className="tabular text-[24px] leading-none font-extrabold">{signed(result.score)}</NoWrap>
                   <NoWrap className="tabular text-[15px] font-extrabold">{`Total ${state.banked[id]} · ${state.gameOver && places[id] === 1 ? 'Winner' : ordinal(places[id]!)}`}</NoWrap>
                   {state.gameOver ? (
@@ -218,7 +301,7 @@ export function RulesBoard({
                 </div>
               </div>
             );
-          else if (active && !pending && mode?.kind === 'lift') {
+          else if (active && !state.pending && mode?.kind === 'lift') {
             const card = state.hands[id]!.find((c) => c.id === mode.card);
             const canUse = !!card && usable(state, ix, card);
             overlay = card ? (
@@ -234,7 +317,7 @@ export function RulesBoard({
                 <CloseButton label="Put the card back" onClick={() => setMode(null)} />
               </Panel>
             ) : null;
-          } else if (active && !pending && mode?.kind === 'menu')
+          } else if (active && !state.pending && mode?.kind === 'menu')
             overlay = (
               <Panel label="Deck">
                 {([1, 2, 3] as const).map((n) => (
@@ -247,7 +330,7 @@ export function RulesBoard({
                 <CloseButton label="Close the deck menu" onClick={() => setMode(null)} />
               </Panel>
             );
-          const free = active && !mode && !pending;
+          const free = active && !mode && !state.pending;
           // Tapping a card lifts it only where something can be done with it: Use (a kept action), or the manual tools.
           const liftable = (cid: string) => {
             const c = state.hands[id]!.find((x) => x.id === cid);
@@ -273,10 +356,9 @@ export function RulesBoard({
                 footer={footer}
                 picking={cardPick?.area === id}
                 badgeOf={(c) => numberBadge(typeOf(ix, c))}
+                resolving={resolvingIn(id)}
                 pickable={
-                  pending?.kind === 'take' && pending.effect !== 'discard' && cardPick?.area === id
-                    ? (c) => takeable(state, ix, rules, id).some((x) => x.id === c.id)
-                    : undefined
+                  pending?.kind === 'take' && pending.effect !== 'discard' && cardPick?.area === id ? (c) => takeable(state, ix, rules, id).some((x) => x.id === c.id) : undefined
                 }
                 liftedId={active && mode?.kind === 'lift' ? mode.card : null}
                 onCard={onCard}
@@ -340,7 +422,7 @@ export function RulesBoard({
                   type="button"
                   aria-label="Deck"
                   aria-expanded={mode?.kind === 'menu'}
-                  disabled={!!pending}
+                  disabled={!!state.pending}
                   onClick={() => setMode(mode?.kind === 'menu' ? null : { kind: 'menu' })}
                   className="pointer-events-auto flex h-14 w-14 items-center justify-center rounded-full bg-btn text-btn-text ring-4 ring-bg disabled:opacity-40"
                 >

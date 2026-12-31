@@ -107,9 +107,9 @@ describe('card kinds, hand order and rules in storage (FR-22, M23)', () => {
   ];
   const rules = { ...DEFAULT_RULES, useRules: true, bustDuplicate: 'points' as const, allowManual: true };
   it('saves and reads back kinds, rules (with allowManual) and hand order; a Shield is stored kept and self-targeted', async () => {
-    const d = await createDeck(a, { name: 'Kinds', cards: kinds(), handOrder: 'grouped', rules });
+    const d = await createDeck(a, { name: 'Kinds', cards: kinds(), handOrder: 'low', rules });
     const back = (await getDeck(a, d.id))!;
-    expect(back.handOrder).toBe('grouped');
+    expect(back.handOrder).toBe('low');
     expect(back.rules).toMatchObject({ useRules: true, bustDuplicate: 'points', allowManual: true });
     expect(back.cards[0]).toMatchObject({ kind: 'number', points: 12 });
     expect(back.cards[2]!.action).toEqual({ effect: 'shield', when: 'keep', target: 'self' });
@@ -134,5 +134,44 @@ describe('card kinds, hand order and rules in storage (FR-22, M23)', () => {
     expect(v2.cards[0]).toMatchObject({ kind: 'number' });
     await c.delete();
   });
+  it('migration: Grouped hand order becomes Low to high, and targets an effect no longer allows become Another player (stored and restored)', async () => {
+    const old = {
+      app: 'game-score-tracker',
+      schemaVersion: 3,
+      exportedAt: 1,
+      tables: {
+        players: [],
+        matches: [],
+        matchPlayers: [],
+        rounds: [],
+        turnLogs: [],
+        settings: [],
+        decks: [
+          {
+            id: 'g',
+            name: 'Grouped',
+            handOrder: 'grouped',
+            rules: null,
+            cards: [
+              { id: 'sw', label: 'Sw', color: 'red', count: 1, kind: 'action', action: { effect: 'swap', when: 'now', target: 'any' } },
+              { id: 'gv', label: 'Gv', color: 'red', count: 1, kind: 'action', action: { effect: 'give', when: 'now', target: 'self' } },
+              { id: 'st', label: 'St', color: 'red', count: 1, kind: 'action', action: { effect: 'steal', when: 'now', target: 'next' } },
+              { id: 'ao', label: 'Ao', color: 'red', count: 1, kind: 'action', action: { effect: 'allOrNothing', when: 'now', target: 'other' } },
+              { id: 'pk', label: 'Pk', color: 'red', count: 1, kind: 'action', action: { effect: 'putOut', when: 'now', target: 'self' } },
+            ],
+            createdAt: 1,
+            updatedAt: 1,
+            deletedAt: null,
+          },
+        ],
+      },
+    };
+    const c = new ScoreDb(`c-${crypto.randomUUID()}`);
+    await restoreAll(c, parseBackup(JSON.stringify(old)));
+    const g = (await getDeck(c, 'g'))!;
+    expect(g.handOrder).toBe('low');
+    expect(g.cards.map((t) => t.action!.target)).toEqual(['other', 'other', 'next', 'self', 'self']);
+    expect((await listDecks(c)).find((d) => d.id === 'g')!.handOrder).toBe('low');
+    await c.delete();
+  });
 });
-
