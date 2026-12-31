@@ -1,0 +1,280 @@
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { COLOR_HEX } from '../domain/colors';
+import type { Rotation } from '../domain/decks/seating';
+import type { TablePlayer } from '../domain/decks/tableSession';
+import type { Card } from '../domain/decks/types';
+import { DeckCard } from './DeckCard';
+import { NoWrap } from './NoWrap';
+
+/** FR-21 AC-12: hold this long on empty space to go out. */
+export const HOLD_OUT_MS = 600;
+/** The ring appears this far into a press. Letting go once it shows cancels: no draw, no out. */
+export const RING_AFTER_MS = 150;
+const MOVE_SLOP = 10;
+/** Areas shorter than this (in their own frame) put Undo in the header. */
+const SHORT_AREA = 260;
+/** Table cards: 64 × 88 pt, shrinking to 44 pt wide as the hand grows (AC-9). */
+const CARD = { w: 64, h: 88, gap: 6, min: 44 / 64 };
+
+/** Largest scale (down to the 44 pt minimum) at which `n` cards fit in `w × h`; past that the hand scrolls. */
+export function handScale(n: number, w: number, h: number): number {
+  if (!n || w <= 0 || h <= 0) return 1;
+  for (let s = 1; s > CARD.min; s -= 0.025) {
+    const cw = CARD.w * s;
+    const gap = CARD.gap * s;
+    const cols = Math.max(1, Math.floor((w + gap) / (cw + gap)));
+    const rows = Math.ceil(n / cols);
+    if (rows * (CARD.h * s + gap) - gap <= h) return s;
+  }
+  return CARD.min;
+}
+
+/** Turns a screen point into the rotated area's own coordinates (for the hold ring under the finger). */
+function localPoint(el: HTMLElement, rotation: Rotation, clientX: number, clientY: number, w: number, h: number) {
+  const r = el.getBoundingClientRect();
+  const dx = clientX - (r.left + r.width / 2);
+  const dy = clientY - (r.top + r.height / 2);
+  const t = (rotation * Math.PI) / 180;
+  return {
+    x: w / 2 + dx * Math.cos(t) + dy * Math.sin(t),
+    y: h / 2 - dx * Math.sin(t) + dy * Math.cos(t),
+  };
+}
+
+/**
+ * FR-21 AC-9: one player's area. Rotated to face its player; the active area has the selection
+ * ring and a lighter background, and nothing is dimmed. Tap empty space to draw, hold to go out.
+ */
+export function TableArea({
+  player,
+  rotation,
+  active,
+  status,
+  hand,
+  newest,
+  onTap,
+  onHold,
+  footer,
+  overlay,
+  onCard,
+  liftedId,
+  targetLabel,
+  onTarget,
+}: {
+  player: TablePlayer;
+  rotation: Rotation;
+  active: boolean;
+  /** Your turn / Waiting / Out / Pick a player; none during the Seats step. */
+  status?: string;
+  hand: Card[];
+  /** The card that just landed, highlighted for about a second. */
+  newest: string | null;
+  /** A tap on empty space, with the event's own timestamp (for the 500 ms gate). */
+  onTap?: (at: number) => void;
+  onHold?: () => void;
+  /** A row under the hand: the labeled Undo button. Kept out of the header, which is narrow in 3-player strips. */
+  footer?: ReactNode;
+  /** Over the hand: the Seats step's arrow, the "Dealt 2 by Sam" note, the center menu. */
+  overlay?: ReactNode;
+  onCard?: (id: string) => void;
+  liftedId?: string | null;
+  /** "Tap to deal 2": the whole area is a target. */
+  targetLabel?: string;
+  onTarget?: () => void;
+}) {
+  const cell = useRef<HTMLDivElement>(null);
+  const handBox = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  const [handSize, setHandSize] = useState({ w: 0, h: 0 });
+  useLayoutEffect(() => {
+    const ro = new ResizeObserver(() => {
+      if (cell.current) setSize({ w: cell.current.clientWidth, h: cell.current.clientHeight });
+      if (handBox.current)
+        setHandSize({
+          w: handBox.current.clientWidth,
+          h: handBox.current.clientHeight,
+        });
+    });
+    if (cell.current) ro.observe(cell.current);
+    if (handBox.current) ro.observe(handBox.current);
+    return () => ro.disconnect();
+  }, []);
+  const sideways = rotation === 90 || rotation === 270;
+  const w = sideways ? size.h : size.w;
+  const h = sideways ? size.w : size.h;
+  // A short area (4 players on a phone) can't spare a row for Undo: it takes the status tag's place,
+  // which its label already explains ("Undo out"). Tall areas keep both.
+  const inHeader = !!footer && h < SHORT_AREA;
+  const scale = handScale(hand.length, handSize.w, handSize.h);
+
+  // Tap to draw; hold 0.6 s to go out, with a ring filling under the finger.
+  const press = useRef<{
+    x: number;
+    y: number;
+    id: number;
+    timers: ReturnType<typeof setTimeout>[];
+    /** The ring is showing (a hold, not a tap). */
+    holding: boolean;
+  } | null>(null);
+  const [ring, setRing] = useState<{ x: number; y: number } | null>(null);
+  const cancel = () => {
+    press.current?.timers.forEach(clearTimeout);
+    press.current = null;
+    setRing(null);
+  };
+  useEffect(() => cancel, []);
+  const inner = useRef<HTMLDivElement>(null);
+  const live = !!(onTap || onHold);
+
+  return (
+    <div
+      ref={cell}
+      className="relative h-full w-full min-w-0 overflow-hidden rounded-[24px]"
+      data-area={player.name}
+      style={{
+        boxShadow: active ? '0 0 0 3px var(--bg), 0 0 0 5px var(--text)' : undefined,
+      }}
+    >
+      <div
+        ref={inner}
+        data-rotation={rotation}
+        className="absolute top-1/2 left-1/2 flex flex-col gap-2 p-3 select-none"
+        style={{
+          width: w,
+          height: h,
+          transform: `translate(-50%, -50%) rotate(${rotation}deg)`,
+          background: active ? 'var(--table-active)' : 'var(--table-idle)',
+          touchAction: 'none',
+          WebkitTouchCallout: 'none',
+        }}
+        onPointerDown={(e) => {
+          if (!live || targetLabel) return;
+          // Cards and buttons have their own taps; holding a card does nothing.
+          if ((e.target as HTMLElement).closest('button, [data-deck-card]')) return;
+          cancel();
+          const p = localPoint(inner.current!, rotation, e.clientX, e.clientY, w, h);
+          const ringAt = setTimeout(() => {
+            if (press.current) press.current.holding = true;
+            setRing(p);
+          }, RING_AFTER_MS);
+          const outAt = setTimeout(() => {
+            cancel();
+            onHold?.();
+          }, HOLD_OUT_MS);
+          press.current = { x: e.clientX, y: e.clientY, id: e.pointerId, timers: [ringAt, outAt], holding: false };
+        }}
+        onPointerMove={(e) => {
+          const p = press.current;
+          if (p && p.id === e.pointerId && Math.hypot(e.clientX - p.x, e.clientY - p.y) > MOVE_SLOP) cancel();
+        }}
+        onPointerUp={(e) => {
+          const p = press.current;
+          if (!p || p.id !== e.pointerId) return;
+          const holding = p.holding;
+          cancel();
+          if (!holding) onTap?.(e.timeStamp);
+        }}
+        onPointerCancel={cancel}
+        onPointerLeave={cancel}
+        onContextMenu={(e) => e.preventDefault()}
+      >
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[22px]" style={{ background: COLOR_HEX[player.color] }} aria-hidden="true">
+            {player.emoji}
+          </span>
+          <NoWrap truncate className="min-w-0 text-[19px] font-extrabold">
+            {player.name}
+          </NoWrap>
+          {status &&
+            (inHeader ? (
+              <span data-status="" className="sr-only">
+                {status}
+              </span>
+            ) : (
+              <NoWrap data-status="" className={`shrink-0 rounded-full px-2.5 py-1 text-[13px] font-extrabold ${active ? 'bg-btn text-btn-text' : 'bg-bg text-text'}`}>
+                {status}
+              </NoWrap>
+            ))}
+          {inHeader && (
+            <>
+              <span className="flex-1" />
+              {footer}
+            </>
+          )}
+        </div>
+        <div ref={handBox} className="relative min-h-0 flex-1 overflow-y-auto" aria-label={`${player.name}'s hand`} role="group">
+          <div className="flex flex-wrap content-start" style={{ gap: CARD.gap * scale }}>
+            {hand.map((c) => {
+              const lifted = c.id === liftedId;
+              return (
+                <DeckCard
+                  key={c.id}
+                  label={c.label}
+                  color={c.color}
+                  scale={(scale * CARD.w) / 44}
+                  className={c.id === newest ? 'deck-flip deck-newest' : ''}
+                  role={onCard ? 'button' : undefined}
+                  aria-label={`Card ${c.label}`}
+                  aria-pressed={onCard ? lifted : undefined}
+                  onClick={onCard ? () => onCard(c.id) : undefined}
+                  style={{
+                    transform: lifted ? 'translateY(-8px)' : undefined,
+                    outline: lifted ? '3px solid var(--text)' : undefined,
+                    outlineOffset: 2,
+                    transition: 'transform 120ms',
+                  }}
+                />
+              );
+            })}
+          </div>
+        </div>
+        {footer && !inHeader && <div className="flex shrink-0 justify-end gap-2">{footer}</div>}
+        {ring && <HoldRing x={ring.x} y={ring.y} />}
+        {/* Below the header, so the name and status stay readable. */}
+        {overlay && <div className="absolute inset-x-3 top-[60px] bottom-3">{overlay}</div>}
+      </div>
+      {targetLabel && onTarget && (
+        <button
+          type="button"
+          onClick={onTarget}
+          aria-label={`${player.name}: ${targetLabel}`}
+          className="absolute inset-0 z-10 flex items-center justify-center rounded-[24px]"
+          style={{ boxShadow: 'inset 0 0 0 4px var(--color-blue)' }}
+        >
+          <span className="rounded-full bg-blue px-4 py-2 text-[17px] font-extrabold text-white" style={{ transform: `rotate(${rotation}deg)` }}>
+            <NoWrap>{targetLabel}</NoWrap>
+          </span>
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** The ring that fills while holding to go out (AC-12). With Reduce Motion it shows full at once. */
+function HoldRing({ x, y }: { x: number; y: number }) {
+  const r = 30;
+  const c = 2 * Math.PI * r;
+  const [full, setFull] = useState(false);
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setFull(true));
+    return () => cancelAnimationFrame(id);
+  }, []);
+  return (
+    <svg data-hold-ring="" width={76} height={76} viewBox="0 0 76 76" aria-hidden="true" className="pointer-events-none absolute" style={{ left: x - 38, top: y - 38 }}>
+      <circle cx={38} cy={38} r={r} fill="none" stroke="var(--border)" strokeWidth={6} />
+      <circle
+        cx={38}
+        cy={38}
+        r={r}
+        fill="none"
+        stroke="var(--text)"
+        strokeWidth={6}
+        strokeLinecap="round"
+        strokeDasharray={c}
+        strokeDashoffset={full ? 0 : c}
+        transform="rotate(-90 38 38)"
+        style={{ transition: `stroke-dashoffset ${HOLD_OUT_MS - RING_AFTER_MS}ms linear` }}
+      />
+    </svg>
+  );
+}

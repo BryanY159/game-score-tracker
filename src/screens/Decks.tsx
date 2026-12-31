@@ -54,25 +54,32 @@ export function Decks() {
           {rows.map((row) => {
             const sample = sampleCard(row.cards);
             return (
-              <li key={row.id} className="flex items-center gap-3 rounded-[20px] border-[1.5px] border-border py-2.5 pr-2 pl-3" data-deck-row={row.name}>
-                {sample ? <DeckCard label={sample.label} color={sample.color} size="sm" aria-hidden="true" /> : <span className="h-11 w-8 shrink-0 rounded-lg bg-surface" />}
-                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <NoWrap truncate className="text-[17px] font-extrabold">
-                    {row.name}
-                  </NoWrap>
-                  <span className="flex min-w-0 items-center gap-1.5 text-[13px] text-text-2">
-                    <NoWrap className="tabular">{plural(totalCards(row.cards), 'card')}</NoWrap>
-                    {row.preset && <NoWrap className="rounded-full bg-surface px-2 py-0.5 text-[11px] font-extrabold text-text">Preset</NoWrap>}
-                  </span>
+              <li key={row.id} className="flex flex-col gap-2 rounded-[20px] border-[1.5px] border-border py-2.5 pr-2 pl-3" data-deck-row={row.name}>
+                <div className="flex items-center gap-3">
+                  {sample ? <DeckCard label={sample.label} color={sample.color} size="sm" aria-hidden="true" /> : <span className="h-11 w-8 shrink-0 rounded-lg bg-surface" />}
+                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <NoWrap truncate className="text-[17px] font-extrabold">
+                      {row.name}
+                    </NoWrap>
+                    <span className="flex min-w-0 items-center gap-1.5 text-[13px] text-text-2">
+                      <NoWrap className="tabular">{plural(totalCards(row.cards), 'card')}</NoWrap>
+                      {row.preset && <NoWrap className="rounded-full bg-surface px-2 py-0.5 text-[11px] font-extrabold text-text">Preset</NoWrap>}
+                    </span>
+                  </div>
+                  <IconButton label={`More for ${row.name}`} onClick={() => setMenu(row)}>
+                    <span aria-hidden="true" className="text-xl leading-none font-extrabold">
+                      ⋯
+                    </span>
+                  </IconButton>
                 </div>
-                <Button variant="outline" aria-label={`Play ${row.name}`} disabled={!sample} onClick={() => navigate(`/decks/${row.id}/play`)}>
-                  Play
-                </Button>
-                <IconButton label={`More for ${row.name}`} onClick={() => setMenu(row)}>
-                  <span aria-hidden="true" className="text-xl leading-none font-extrabold">
-                    ⋯
-                  </span>
-                </IconButton>
+                <div className="flex gap-2">
+                  <Button variant="outline" className="flex-1" aria-label={`Play ${row.name}`} disabled={!sample} onClick={() => navigate(`/decks/${row.id}/play`)}>
+                    Play
+                  </Button>
+                  <Button variant="outline" className="flex-1" aria-label={`Table with ${row.name}`} disabled={!sample} onClick={() => navigate(`/decks/${row.id}/table`)}>
+                    Table
+                  </Button>
+                </div>
               </li>
             );
           })}
