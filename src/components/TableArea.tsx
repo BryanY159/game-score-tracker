@@ -142,6 +142,17 @@ export function TableArea({
     if (handWrap.current) ro.observe(handWrap.current);
     return () => ro.disconnect();
   }, []);
+  // Also before every paint: a layout switch resizes the cell in the same render, and the observer
+  // only reports it a frame later, so for a frame the rotated frame kept its old size and its labels
+  // spilled out (2026-12-31). Only a real change sets state, so this settles at once. No deps on
+  // purpose: the cell's size comes from the parent's grid, not from a prop here.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => {
+    const el = cell.current;
+    if (!el) return;
+    const next = { w: el.clientWidth, h: el.clientHeight };
+    setSize((s) => (s.w === next.w && s.h === next.h ? s : next));
+  });
   const sideways = rotation === 90 || rotation === 270;
   const w = sideways ? size.h : size.w;
   const h = sideways ? size.w : size.h;
