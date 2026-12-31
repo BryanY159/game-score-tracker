@@ -160,7 +160,7 @@ export function RulesBoard({
           const round = result ? result.score : st === 'bust' ? Math.floor((h.score * rules.bustKeepPct) / 100) : h.score;
           const sh = shields(state, ix, id);
           const modNote =
-            h.times !== 1 || h.plus !== 0 ? `Round ${h.numbers}${h.times !== 1 ? ` ×${h.times}` : ''}${h.plus ? ` ${signed(h.plus)}` : ''} = ${h.score - state.bonus[id]!}` : null;
+            h.times !== 1 || h.plus !== 0 ? `${h.numbers}${h.times !== 1 ? ` ×${h.times}` : ''}${h.plus ? ` ${signed(h.plus)}` : ''} = ${h.score - state.bonus[id]!}` : null;
           const note = state.bust[id] ? bustText(state.bust[id]!) : modNote;
           const info = (
             <>
