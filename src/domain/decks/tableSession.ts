@@ -1,6 +1,7 @@
 import type { PaletteColor } from '../types';
 import type { Rotation } from './seating';
 import type { TableState } from './table';
+import type { RulesState } from './rules/engine';
 
 /** One player at the table. Guests live only here: the table writes nothing to the database. */
 export interface TablePlayer {
@@ -21,6 +22,8 @@ export interface TableSession {
   rotations: Record<string, Rotation>;
   phase: 'seats' | 'play';
   state: TableState;
+  /** FR-22: a deck with rules on plays this state instead (`state` is then unused). */
+  rules?: RulesState;
 }
 
 export const SESSION_KEY = 'game-night:table';

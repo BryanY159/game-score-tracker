@@ -1,0 +1,342 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { NoWrap } from '../components/NoWrap';
+import { DeckCard } from '../components/DeckCard';
+import { HomeIcon, CancelIcon, UndoIcon } from '../components/Icons';
+import { TableArea } from '../components/TableArea';
+import { tableLayout, type Rotation } from '../domain/decks/seating';
+import { acceptTap } from '../domain/decks/table';
+import type { TableSession } from '../domain/decks/tableSession';
+import type { CardType } from '../domain/decks/types';
+import { sortHand, type HandOrder } from '../domain/decks/handOrder';
+import { isIn, keptAction, rulesTable, RULES_UNDO_LABEL, shields, type BustReason, type RoundEndReason, type RulesAction } from '../domain/decks/rules/engine';
+import { alwaysKept, type DeckRules, type Effect } from '../domain/decks/rules/model';
+import { handScore, indexTypes, placements } from '../domain/decks/rules/scoring';
+import { CloseButton, DeckIcon, Facing, NOTE_MS, Panel, PanelButton } from './Table';
+
+type Mode = null | { kind: 'lift'; card: string } | { kind: 'menu' } | { kind: 'give'; card: string } | { kind: 'deal'; n: 1 | 2 | 3 } | { kind: 'putOut' };
+
+/** "Tap to …" on a target area (AC-8). */
+export const TARGET_TEXT: Record<Effect, (n?: number) => string> = {
+  give: () => 'Tap to give',
+  skip: () => 'Tap to skip',
+  drawN: (n) => `Tap to make draw ${n ?? 2}`,
+  putOut: () => 'Tap to put out',
+  swap: () => 'Tap to swap',
+  discard: () => 'Tap to discard',
+  shield: () => 'Tap to shield',
+  drawAgain: () => 'Tap to draw again',
+};
+export const END_REASON: Record<RoundEndReason, string> = { allOut: "Everyone's out", bonus: 'Unique numbers bonus', numbers: 'Number cards reached', deckOut: 'Deck ran out' };
+export function bustText(b: BustReason): string {
+  return b.kind === 'duplicate' ? `Bust · duplicate ${b.label}` : b.kind === 'over' ? `Bust · over ${b.n}` : `Bust · ${b.label}`;
+}
+const ordinal = (n: number) => `${n}${n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th'}`;
+const signed = (n: number) => (n < 0 ? `−${-n}` : `+${n}`);
+
+/** FR-22 AC-8: the table with deck rules on. The Seats step is the FR-21 board's. */
+export function RulesBoard({
+  session,
+  setSession,
+  landscape,
+  onLeave,
+  types,
+  handOrder,
+  rules,
+}: {
+  session: TableSession;
+  setSession: (s: TableSession) => void;
+  landscape: boolean;
+  onLeave: () => void;
+  types: CardType[];
+  handOrder: HandOrder;
+  rules: DeckRules;
+}) {
+  const { players, rotations } = session;
+  const state = session.rules!;
+  const ix = indexTypes(types);
+  const ctx = { types, rules };
+  const layout = tableLayout(players.length, landscape);
+  const lastTap = useRef<number | null>(null);
+  const [mode, setMode] = useState<Mode>(null);
+  const [notes, setNotes] = useState<string[]>([]);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  const manual = rules.allowManual;
+
+  const act = (a: RulesAction) => {
+    const next = rulesTable(state, a, ctx);
+    setMode(null);
+    if (next === state) return;
+    setSession({ ...session, rules: next });
+    if (next.notes.length && next.notes !== state.notes) {
+      setNotes(next.notes);
+      timers.current.push(setTimeout(() => setNotes([]), NOTE_MS));
+    } else setNotes([]);
+  };
+
+  const pending = state.pending;
+  const over = !!state.roundEnd;
+  const picking = !pending && (mode?.kind === 'give' || mode?.kind === 'deal' || mode?.kind === 'putOut');
+  const target = (id: string): string | undefined => {
+    if (pending?.kind === 'target') {
+      if (!pending.allowed.includes(id)) return undefined;
+      return TARGET_TEXT[pending.effect](keptAction(ix, pending.card)?.n);
+    }
+    if (!picking || !isIn(state, id)) return undefined;
+    if (mode.kind === 'give') return id === state.active ? undefined : 'Tap to give';
+    if (mode.kind === 'deal') return `Tap to deal ${mode.n}`;
+    return 'Tap to put out';
+  };
+  const onTarget = (id: string) => {
+    if (pending?.kind === 'target') return act({ type: 'choose', by: pending.by, player: id });
+    const by = state.active!;
+    if (mode?.kind === 'give') act({ type: 'give', by, card: mode.card, to: id });
+    else if (mode?.kind === 'deal') act({ type: 'deal', by, n: mode.n, to: id });
+    else if (mode?.kind === 'putOut') act({ type: 'putOut', by, to: id });
+  };
+  /** Swap and discard: whose cards are being picked, and by whom. */
+  const cardPick = pending?.kind === 'take' ? { area: pending.from, by: pending.by } : pending?.kind === 'giveBack' ? { area: pending.by, by: pending.by } : null;
+  const newest = (id: string): string | null => {
+    const l = state.last;
+    if (!l || state.pending || l.kind === 'endRound') return null;
+    return state.hands[id]!.at(-1)?.id && l.before.hands[id]!.length < state.hands[id]!.length ? state.hands[id]!.at(-1)!.id : null;
+  };
+
+  // The center: the round's end, its result, the game's end, or a short note.
+  let side: (() => ReactNode) | null = null;
+  const places = placements(rules, state.banked);
+  if (state.scored) side = null;
+  else if (over)
+    side = () => (
+      <div className="flex flex-col items-center gap-2 rounded-[20px] bg-bg p-3 shadow-[0_0_0_1.5px_var(--border)]">
+        <NoWrap className="text-[15px] font-extrabold">{END_REASON[state.roundEnd!]}</NoWrap>
+        <button
+          type="button"
+          onClick={() => act({ type: 'endRound' })}
+          className="pointer-events-auto [block-size:44px] rounded-[22px] bg-btn px-5 text-[17px] font-extrabold text-btn-text"
+        >
+          <NoWrap>End round</NoWrap>
+        </button>
+      </div>
+    );
+  else if (notes.length)
+    side = () => (
+      <NoWrap role="status" className="block rounded-full bg-btn px-3 py-1.5 text-[15px] font-extrabold text-btn-text ring-4 ring-bg">
+        {notes[0]}
+      </NoWrap>
+    );
+  const facings: [Rotation, Rotation] = landscape ? [180, 0] : [90, 270];
+
+  return (
+    <div className="pt-safe pb-safe fixed inset-0 flex flex-col bg-bg">
+      <h1 className="sr-only">Table</h1>
+      <div
+        className="relative grid flex-1 gap-2 p-2"
+        style={{ gridTemplateRows: `repeat(${layout.rows}, minmax(0, 1fr))`, gridTemplateColumns: `repeat(${layout.cols}, minmax(0, 1fr))` }}
+      >
+        {layout.slots.map((slot) => {
+          const p = players[slot.seat]!;
+          const id = p.id;
+          const active = state.active === id && !over;
+          const st = state.status[id]!;
+          const choosing = pending && pending.by === id;
+          const status =
+            st === 'bust'
+              ? 'Bust'
+              : st !== 'in'
+                ? 'Out'
+                : choosing
+                  ? pending.kind === 'target'
+                    ? 'Pick a player'
+                    : 'Pick a card'
+                  : active
+                    ? picking
+                      ? 'Pick a player'
+                      : 'Your turn'
+                    : 'Waiting';
+          const h = handScore(ix, state.hands[id]!, rules, state.bonus[id]);
+          const result = state.scored ? state.rounds.at(-1)!.players[id]! : null;
+          const banked = state.scored ? state.banked[id]! - result!.score : state.banked[id]!;
+          const round = result ? result.score : st === 'bust' ? Math.floor((h.score * rules.bustKeepPct) / 100) : h.score;
+          const sh = shields(state, ix, id);
+          const modNote =
+            h.times !== 1 || h.plus !== 0 ? `Round ${h.numbers}${h.times !== 1 ? ` ×${h.times}` : ''}${h.plus ? ` ${signed(h.plus)}` : ''} = ${h.score - state.bonus[id]!}` : null;
+          const note = state.bust[id] ? bustText(state.bust[id]!) : modNote;
+          const info = (
+            <>
+              <NoWrap className="shrink-0 tabular text-[17px] font-extrabold" data-totals="">{`${banked} → ${banked + round}`}</NoWrap>
+              {sh > 0 && (
+                <NoWrap className="shrink-0 text-[14px] font-extrabold text-text-2" aria-label={`${sh} ${sh === 1 ? 'Shield' : 'Shields'}`}>
+                  {sh > 1 ? `🛡 ${sh}` : '🛡'}
+                </NoWrap>
+              )}
+              {note && (
+                // The last resort (NFR-6): a long note in a narrow strip truncates; the status tag already says Bust.
+                <NoWrap truncate className="min-w-0 tabular text-[14px] font-bold text-text-2" {...(state.bust[id] ? { 'data-bust': '' } : {})}>
+                  {note}
+                </NoWrap>
+              )}
+            </>
+          );
+          let footer: ReactNode = null;
+          if (state.last && state.last.by === id && !mode && !state.scored)
+            footer = (
+              <button type="button" onClick={() => act({ type: 'undo' })} className="h-11 shrink-0 rounded-[22px] bg-btn px-4 text-[15px] font-extrabold text-btn-text">
+                <NoWrap>{RULES_UNDO_LABEL[state.last.kind]}</NoWrap>
+              </button>
+            );
+          let overlay: ReactNode = null;
+          if (result)
+            overlay = (
+              <div className="absolute inset-0 flex items-center justify-center" data-round-result="">
+                <div className="pointer-events-auto flex flex-col items-center gap-0.5 rounded-[20px] bg-bg px-4 py-2 shadow-[0_0_0_1.5px_var(--border)]">
+                  <NoWrap className="text-[14px] font-bold text-text-2">{result.bust ? bustText(result.bust) : `Round ${state.round}`}</NoWrap>
+                  <NoWrap className="tabular text-[24px] leading-none font-extrabold">{signed(result.score)}</NoWrap>
+                  <NoWrap className="tabular text-[15px] font-extrabold">{`Total ${state.banked[id]} · ${state.gameOver && places[id] === 1 ? 'Winner' : ordinal(places[id]!)}`}</NoWrap>
+                  {state.gameOver ? (
+                    <NoWrap className="text-[14px] font-bold text-text-2">Game over</NoWrap>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => act({ type: 'nextRound' })}
+                      className="mt-1 h-11 shrink-0 rounded-[22px] bg-btn px-5 text-[17px] font-extrabold text-btn-text"
+                    >
+                      <NoWrap>Next round</NoWrap>
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          else if (active && !pending && mode?.kind === 'lift') {
+            const card = state.hands[id]!.find((c) => c.id === mode.card);
+            const a = card && keptAction(ix, card);
+            const usable = !!a && !alwaysKept(a.effect);
+            overlay = card ? (
+              <Panel label={`Card ${card.label}`}>
+                <DeckCard label={card.label} color={card.color} size="sm" aria-hidden="true" />
+                {usable && <PanelButton onClick={() => act({ type: 'use', by: id, card: card.id })}>Use</PanelButton>}
+                {manual && <PanelButton onClick={() => act({ type: 'discard', by: id, card: card.id })}>Discard</PanelButton>}
+                {manual && (
+                  <PanelButton disabled={!state.seats.some((o) => o !== id && isIn(state, o))} onClick={() => setMode({ kind: 'give', card: card.id })}>
+                    Give
+                  </PanelButton>
+                )}
+                <CloseButton label="Put the card back" onClick={() => setMode(null)} />
+              </Panel>
+            ) : null;
+          } else if (active && !pending && mode?.kind === 'menu')
+            overlay = (
+              <Panel label="Deck">
+                {([1, 2, 3] as const).map((n) => (
+                  <PanelButton key={n} disabled={!state.deck.length && !state.discard.length} onClick={() => setMode({ kind: 'deal', n })}>
+                    {`Deal ${n}`}
+                  </PanelButton>
+                ))}
+                <PanelButton onClick={() => setMode({ kind: 'putOut' })}>Put out</PanelButton>
+                <PanelButton onClick={() => act({ type: 'skip', by: id })}>Skip</PanelButton>
+                <CloseButton label="Close the deck menu" onClick={() => setMode(null)} />
+              </Panel>
+            );
+          const free = active && !mode && !pending;
+          // Tapping a card lifts it only where something can be done with it: Use (a kept action), or the manual tools.
+          const liftable = (cid: string) => {
+            const c = state.hands[id]!.find((x) => x.id === cid);
+            const a = c && keptAction(ix, c);
+            return manual || (!!a && !alwaysKept(a.effect));
+          };
+          let onCard: ((cid: string) => void) | undefined;
+          if (cardPick && cardPick.area === id) onCard = (cid) => act({ type: 'choose', by: cardPick.by, card: cid });
+          else if (free || (active && mode?.kind === 'lift'))
+            onCard = (cid) => {
+              if (mode?.kind === 'lift' && mode.card === cid) return setMode(null);
+              if (liftable(cid)) setMode({ kind: 'lift', card: cid });
+            };
+          return (
+            <div key={id} style={{ gridRow: slot.row, gridColumn: slot.col }} className="min-h-0 min-w-0">
+              <TableArea
+                player={p}
+                rotation={rotations[id] ?? slot.facing}
+                active={active}
+                status={status}
+                info={info}
+                hand={sortHand(state.hands[id]!, types, handOrder)}
+                newest={newest(id)}
+                footer={footer}
+                picking={cardPick?.area === id}
+                liftedId={active && mode?.kind === 'lift' ? mode.card : null}
+                onCard={onCard}
+                onTap={
+                  free
+                    ? (now) => {
+                        if (!acceptTap(lastTap.current, now)) return;
+                        lastTap.current = now;
+                        act({ type: 'draw', by: id });
+                      }
+                    : active && mode?.kind === 'lift'
+                      ? () => setMode(null)
+                      : undefined
+                }
+                // AC-8: hold to stay.
+                onHold={free ? () => act({ type: 'stay', by: id }) : undefined}
+                overlay={overlay}
+                targetLabel={target(id)}
+                onTarget={() => onTarget(id)}
+              />
+            </div>
+          );
+        })}
+        <div
+          className="pointer-events-none absolute z-20 flex -translate-x-1/2 -translate-y-1/2 items-center gap-2"
+          style={{ left: `${layout.center.x * 100}%`, top: `${layout.center.y * 100}%`, flexDirection: landscape ? 'column' : 'row' }}
+        >
+          {side && <Facing rotation={facings[0]}>{side()}</Facing>}
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              aria-label="Leave the table"
+              onClick={onLeave}
+              className="pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full bg-surface text-text ring-4 ring-bg"
+            >
+              <HomeIcon width={20} height={20} />
+            </button>
+            {state.scored ? (
+              <button
+                type="button"
+                aria-label={RULES_UNDO_LABEL.endRound}
+                onClick={() => act({ type: 'undo' })}
+                className="pointer-events-auto flex h-14 w-14 items-center justify-center rounded-full bg-btn text-btn-text ring-4 ring-bg"
+              >
+                <UndoIcon width={24} height={24} />
+              </button>
+            ) : picking ? (
+              <button
+                type="button"
+                aria-label="Cancel"
+                onClick={() => setMode(null)}
+                className="pointer-events-auto flex h-14 w-14 items-center justify-center rounded-full bg-btn text-btn-text ring-4 ring-bg"
+              >
+                <CancelIcon width={24} height={24} />
+              </button>
+            ) : (
+              // AC-8: with manual actions off, the deck button shows no menu, so it isn't shown.
+              manual &&
+              !over && (
+                <button
+                  type="button"
+                  aria-label="Deck"
+                  aria-expanded={mode?.kind === 'menu'}
+                  disabled={!!pending}
+                  onClick={() => setMode(mode?.kind === 'menu' ? null : { kind: 'menu' })}
+                  className="pointer-events-auto flex h-14 w-14 items-center justify-center rounded-full bg-btn text-btn-text ring-4 ring-bg disabled:opacity-40"
+                >
+                  <DeckIcon />
+                </button>
+              )
+            )}
+          </div>
+          {side && <Facing rotation={facings[1]}>{side()}</Facing>}
+        </div>
+      </div>
+    </div>
+  );
+}

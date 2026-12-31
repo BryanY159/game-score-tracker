@@ -17,6 +17,9 @@ import { clearSession, loadSession, saveSession, type TableSession } from '../do
 import type { CardType } from '../domain/decks/types';
 import { sortHand, type HandOrder } from '../domain/decks/handOrder';
 import { TableSetup } from './TableSetup';
+import { RulesBoard } from './RulesBoard';
+import { rulesOf, usesRules, type DeckRules } from '../domain/decks/rules/model';
+import { startRules } from '../domain/decks/rules/engine';
 
 /** FR-21 AC-7 to AC-19: `/decks/:deckId/table`. */
 export function TableRoute() {
@@ -29,14 +32,18 @@ export function TableRoute() {
         <GameHeader title="Deck not found" backTo="/decks" />
       </div>
     );
-  return <TableScreen key={deckId} deckId={deckId!} name={deck.name} types={deck.cards} handOrder={deck.handOrder} />;
+  return <TableScreen key={deckId} deckId={deckId!} name={deck.name} types={deck.cards} handOrder={deck.handOrder} rules={usesRules(deck) ? rulesOf(deck) : null} />;
 }
 
-function TableScreen({ deckId, name, types, handOrder }: { deckId: string; name: string; types: CardType[]; handOrder: HandOrder }) {
+function TableScreen({ deckId, name, types, handOrder, rules }: { deckId: string; name: string; types: CardType[]; handOrder: HandOrder; rules: DeckRules | null }) {
   const navigate = useNavigate();
   const landscape = useLandscape();
   // AC-18: an iOS reload brings the table back from this session's copy.
-  const [session, setSession] = useState<TableSession | null>(() => loadSession(deckId));
+  const [session, setSession] = useState<TableSession | null>(() => {
+    const s = loadSession(deckId);
+    // A copy from before the deck's rules were turned on or off starts over.
+    return s && !!s.rules === !!rules ? s : null;
+  });
   const [leaving, setLeaving] = useState(false);
   useWakeLock(!!session);
   useEffect(() => {
@@ -51,18 +58,16 @@ function TableScreen({ deckId, name, types, handOrder }: { deckId: string; name:
         onDone={(players, starter) => {
           const layout = tableLayout(players.length, landscape);
           const rotations = Object.fromEntries(layout.slots.map((s) => [players[s.seat]!.id, s.facing])) as Record<string, Rotation>;
+          const ids = players.map((p) => p.id);
+          const seed = randomSeed();
           setSession({
             v: 1,
             deckId,
             players,
             rotations,
             phase: 'seats',
-            state: startTable(
-              types,
-              players.map((p) => p.id),
-              starter,
-              randomSeed(),
-            ),
+            state: startTable(types, ids, starter, seed),
+            ...(rules ? { rules: startRules(types, ids, starter, seed) } : {}),
           });
         }}
       />
@@ -74,7 +79,11 @@ function TableScreen({ deckId, name, types, handOrder }: { deckId: string; name:
   };
   return (
     <>
-      <Board session={session} setSession={setSession} landscape={landscape} onLeave={() => setLeaving(true)} types={types} handOrder={handOrder} />
+      {rules && session.rules && session.phase === 'play' ? (
+        <RulesBoard session={session} setSession={setSession} landscape={landscape} onLeave={() => setLeaving(true)} types={types} handOrder={handOrder} rules={rules} />
+      ) : (
+        <Board session={session} setSession={setSession} landscape={landscape} onLeave={() => setLeaving(true)} types={types} handOrder={handOrder} />
+      )}
       {leaving && <ConfirmDialog title="Leave the table?" body="Nothing is saved." confirmLabel="Leave" onCancel={() => setLeaving(false)} onConfirm={leave} />}
     </>
   );
@@ -93,7 +102,7 @@ type Mode =
 
 /** AC-14: dealt cards land one at a time, this far apart (instant with Reduce Motion). */
 export const DEAL_GAP_MS = 150;
-const NOTE_MS = 2000;
+export const NOTE_MS = 2000;
 
 function Board({
   session,
@@ -350,7 +359,7 @@ function Board({
  * takes its rotated size in the layout; 180° is a plain transform. Sizes inside use logical
  * properties (block-size, padding-inline) so they turn with it.
  */
-function Facing({ rotation, children }: { rotation: Rotation; children: ReactNode }) {
+export function Facing({ rotation, children }: { rotation: Rotation; children: ReactNode }) {
   const sideways = rotation === 90 || rotation === 270;
   return (
     <div data-facing={rotation} style={{ writingMode: sideways ? 'vertical-rl' : undefined, transform: rotation === 270 || rotation === 180 ? 'rotate(180deg)' : undefined }}>
@@ -359,7 +368,7 @@ function Facing({ rotation, children }: { rotation: Rotation; children: ReactNod
   );
 }
 
-function Panel({ label, children }: { label: string; children: ReactNode }) {
+export function Panel({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div
       role="group"
@@ -372,7 +381,7 @@ function Panel({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function PanelButton({ children, disabled, onClick }: { children: string; disabled?: boolean; onClick: () => void }) {
+export function PanelButton({ children, disabled, onClick }: { children: string; disabled?: boolean; onClick: () => void }) {
   return (
     <button type="button" disabled={disabled} onClick={onClick} className="h-11 shrink-0 rounded-[22px] bg-btn px-3.5 text-[17px] font-extrabold text-btn-text disabled:opacity-40">
       <NoWrap>{children}</NoWrap>
@@ -380,7 +389,7 @@ function PanelButton({ children, disabled, onClick }: { children: string; disabl
   );
 }
 
-function CloseButton({ label, onClick }: { label: string; onClick: () => void }) {
+export function CloseButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
     <button type="button" aria-label={label} onClick={onClick} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-surface text-text shadow-[0_0_0_1.5px_var(--border)]">
       <CancelIcon width={18} height={18} />
@@ -388,7 +397,7 @@ function CloseButton({ label, onClick }: { label: string; onClick: () => void })
   );
 }
 
-function DeckIcon() {
+export function DeckIcon() {
   return (
     <svg width={28} height={28} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinejoin="round" aria-hidden="true">
       <rect x="7" y="3" width="12" height="16" rx="2.5" />

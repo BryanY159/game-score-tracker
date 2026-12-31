@@ -15,6 +15,8 @@ import { TTR_END, TTR_FINAL_ROUND, TTR_FIVE, TTR_MID, TTR_TIE } from './fixtures
 import { STATS_FLIP7, STATS_HISTORY } from './fixtures/stats';
 import { IPAD_FILE } from './fixtures/merge';
 import { ct, DECKS, NEAR_CAP, NUMBERS, RAINBOW, TINY } from './fixtures/decks';
+import { rulesDeck, rulesSession } from './fixtures/rulesTable';
+import type { RulesAction } from '../src/domain/decks/rules/engine';
 import type { TableAction } from '../src/domain/decks/table';
 import { HISTORY, merge, PARCHEESI_DONE, PARCHEESI_MID, PARCHEESI_PAUSED, RECENT } from './fixtures/parcheesi';
 
@@ -460,6 +462,51 @@ const SCREENS: Screen[] = [
     seed: { decks: [{ ...NUMBERS, handOrder: 'high' as const }] },
     act: (page: Page) => seatTable(page, tableSession(3, { landscape: isLandscape(page), deckId: NUMBERS.id, types: NUMBERS.cards, actions: draws(5) })),
   },
+  // FR-22 AC-8 (M25): the table with rules on. A stacked synthetic deck, built with the real engine.
+  ...[2, 3, 4].flatMap((n): Screen[] => {
+    const d = rulesDeck({ allowManual: true });
+    const order = ['n3', 'n5', 'n7', 'sh', 'x2', 'n6', 'p3', 'n1', 'n2', 'n4', 'n6', 'n2'];
+    const drawN = (ids: string[], k: number): RulesAction[] => Array.from({ length: k * ids.length }, (_, i) => ({ type: 'draw', by: ids[i % ids.length]! }));
+    const stayAll = (ids: string[]): RulesAction[] => ids.map((by) => ({ type: 'stay', by }));
+    return [
+      { name: `table-rules-${n}`, hash: '#/decks', ready: 'Decks', seed: { decks: [d] }, act: (page: Page) => seatTable(page, rulesSession(n, d, { landscape: isLandscape(page), order, actions: (ids) => drawN(ids, n === 2 ? 3 : 2) })) },
+      {
+        name: `table-round-result-${n}`,
+        hash: '#/decks',
+        ready: 'Decks',
+        seed: { decks: [d] },
+        act: (page: Page) => seatTable(page, rulesSession(n, d, { landscape: isLandscape(page), order, actions: (ids) => [...drawN(ids, 2), ...stayAll(ids), { type: 'endRound' }] })),
+      },
+    ];
+  }),
+  {
+    name: 'table-rules-bust',
+    hash: '#/decks',
+    ready: 'Decks',
+    seed: { decks: [rulesDeck()] },
+    act: (page: Page) =>
+      seatTable(page, rulesSession(3, rulesDeck(), { landscape: isLandscape(page), order: ['n5', 'n2', 'n3', 'n5'], actions: (ids) => [0, 1, 2, 0].map((i) => ({ type: 'draw', by: ids[i]! })) })),
+  },
+  {
+    name: 'table-rules-target',
+    hash: '#/decks',
+    ready: 'Decks',
+    seed: { decks: [rulesDeck()] },
+    act: (page: Page) => seatTable(page, rulesSession(3, rulesDeck(), { landscape: isLandscape(page), order: ['d2'], actions: (ids) => [{ type: 'draw', by: ids[0]! }] })),
+  },
+  ...([false, true] as const).map((manual): Screen => {
+    const d = rulesDeck({ allowManual: manual, turns: 'untilStay' });
+    return {
+      name: manual ? 'table-rules-lifted-manual' : 'table-rules-lifted',
+      hash: '#/decks',
+      ready: 'Decks',
+      seed: { decks: [d] },
+      act: async (page: Page) => {
+        await seatTable(page, rulesSession(4, d, { landscape: isLandscape(page), order: ['n3', 'kk'], actions: (ids) => [{ type: 'draw', by: ids[0]! }, { type: 'draw', by: ids[0]! }] }));
+        await page.locator('[data-area="Ann"] [data-deck-card]').filter({ hasText: 'Kick' }).click();
+      },
+    };
+  }),
   {
     name: 'table-hold-ring',
     hash: '#/decks',
