@@ -216,7 +216,8 @@ function Board({ session, setSession, landscape, onLeave }: { session: TableSess
             const card = state.hands[p.id]!.find((c) => c.id === mode.card);
             overlay = card ? (
               <Panel label={`Card ${card.label}`}>
-                <DeckCard label={card.label} color={card.color} size="md" aria-hidden="true" />
+                {/* 44 pt tall, like the buttons: even wrapped onto two rows, the panel fits a short area (4 players on a phone). */}
+                <DeckCard label={card.label} color={card.color} size="sm" aria-hidden="true" />
                 <PanelButton onClick={() => act({ type: 'discard', by: p.id, card: card.id })}>Discard</PanelButton>
                 <PanelButton disabled={!state.seats.some((id) => id !== p.id && canTarget(state, id))} onClick={() => setMode({ kind: 'give', card: card.id })}>
                   Give
@@ -358,7 +359,7 @@ function Panel({ label, children }: { label: string; children: ReactNode }) {
 
 function PanelButton({ children, disabled, onClick }: { children: string; disabled?: boolean; onClick: () => void }) {
   return (
-    <button type="button" disabled={disabled} onClick={onClick} className="h-11 shrink-0 rounded-[22px] bg-btn px-4 text-[17px] font-extrabold text-btn-text disabled:opacity-40">
+    <button type="button" disabled={disabled} onClick={onClick} className="h-11 shrink-0 rounded-[22px] bg-btn px-3.5 text-[17px] font-extrabold text-btn-text disabled:opacity-40">
       <NoWrap>{children}</NoWrap>
     </button>
   );
