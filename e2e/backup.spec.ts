@@ -15,7 +15,7 @@ test('export a backup, then restore it after the data changes', async ({ page },
   const path = info.outputPath('backup.json');
   await file.saveAs(path);
   const data = JSON.parse(readFileSync(path, 'utf8'));
-  expect(data).toMatchObject({ app: 'game-score-tracker', schemaVersion: 1 });
+  expect(data).toMatchObject({ app: 'game-score-tracker', schemaVersion: 2 });
   expect(data.tables.matches).toHaveLength(3);
   await expect(page.getByText('Last backup Today')).toBeVisible();
   await expect(page.getByText('0 games since then · 3 games saved')).toBeVisible();

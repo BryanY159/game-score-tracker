@@ -10,7 +10,7 @@ const matchRow = (id: string, updatedAt = 1, extra: Partial<Match> = {}): Match 
   id, gameKey: 'parcheesi', status: 'finished', startedAt: 0, endedAt: 1, pausedDurationMs: 0, pausedAt: null, settings: {}, notes: '', endedEarly: false, log: [],
   createdAt: 1, updatedAt, deletedAt: null, ...extra,
 });
-const tables = (p: Partial<BackupTables>): Omit<BackupTables, 'settings'> => ({ players: [], matches: [], matchPlayers: [], rounds: [], turnLogs: [], ...p });
+const tables = (p: Partial<BackupTables>): Omit<BackupTables, 'settings'> => ({ players: [], matches: [], matchPlayers: [], rounds: [], turnLogs: [], decks: [], ...p });
 
 describe('merge plan (FR-16 AC-1, AC-2)', () => {
   it('adds what is not here and counts new games and players', () => {
