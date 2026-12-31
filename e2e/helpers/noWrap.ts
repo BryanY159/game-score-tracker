@@ -23,6 +23,10 @@ export async function expectLayoutClean(page: Page) {
     };
     /** Most lines any single text run inside `el` occupies. Stacked runs (name over subtitle) are fine. */
     const lineCount = (el: Element) => {
+      // In a sideways area (rotated 90° or 270°) text runs down the screen: lines differ in left, not
+      // top. (A truncated line's fragments start at different tops there, 2026-12-31.)
+      const rot = el.closest('[data-rotation]')?.getAttribute('data-rotation');
+      const sideways = rot === '90' || rot === '270';
       let max = 0;
       const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
       let n: Node | null;
@@ -32,7 +36,7 @@ export async function expectLayoutClean(page: Page) {
         range.selectNodeContents(n);
         const tops = new Set<number>();
         for (const rect of Array.from(range.getClientRects())) {
-          if (rect.width > 0) tops.add(Math.round(rect.top / 4));
+          if (rect.width > 0) tops.add(Math.round((sideways ? rect.left : rect.top) / 4));
         }
         max = Math.max(max, tops.size);
       }
