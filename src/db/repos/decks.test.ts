@@ -6,6 +6,8 @@ import { exportAll, restoreAll } from '../../domain/backup/backup';
 import { parseBackup } from '../../domain/backup/format';
 import { applyMerge, previewMerge } from './merge';
 import type { CardType } from '../../domain/decks/types';
+import { DEFAULT_RULES } from '../../domain/decks/rules/model';
+import { handOrderOf } from '../../domain/decks/handOrder';
 
 let a: ScoreDb;
 let b: ScoreDb;
@@ -53,7 +55,7 @@ describe('decks in backup and merge (FR-15 AC-3, FR-16)', () => {
     const gone = await createDeck(a, { name: 'Gone', cards: cards(['2', 1]) });
     await deleteDeck(a, gone.id);
     const file = parseBackup(JSON.stringify(await exportAll(a)));
-    expect(file.schemaVersion).toBe(2);
+    expect(file.schemaVersion).toBe(3);
     await restoreAll(b, file);
     expect((await listDecks(b)).map((x) => x.id)).toEqual([d.id]);
     expect(await b.decks.count()).toBe(2);
@@ -96,3 +98,41 @@ describe('decks in backup and merge (FR-15 AC-3, FR-16)', () => {
     expect(again.counts.added + again.counts.conflictsTakingIncoming).toBe(0);
   });
 });
+
+describe('card kinds, hand order and rules in storage (FR-22, M23)', () => {
+  const kinds = (): CardType[] => [
+    { id: 'n', label: '7', color: 'teal', count: 3, kind: 'number', points: 12 },
+    { id: 'm', label: '×2', color: 'gold', count: 1, kind: 'modifier', mod: { op: 'times', n: 2 } },
+    { id: 's', label: 'Sh', color: 'sky', count: 1, kind: 'action', action: { effect: 'shield', when: 'now', target: 'any' } },
+  ];
+  const rules = { ...DEFAULT_RULES, useRules: true, bustDuplicate: 'points' as const, allowManual: true };
+  it('saves and reads back kinds, rules (with allowManual) and hand order; a Shield is stored kept and self-targeted', async () => {
+    const d = await createDeck(a, { name: 'Kinds', cards: kinds(), handOrder: 'grouped', rules });
+    const back = (await getDeck(a, d.id))!;
+    expect(back.handOrder).toBe('grouped');
+    expect(back.rules).toMatchObject({ useRules: true, bustDuplicate: 'points', allowManual: true });
+    expect(back.cards[0]).toMatchObject({ kind: 'number', points: 12 });
+    expect(back.cards[2]!.action).toEqual({ effect: 'shield', when: 'keep', target: 'self' });
+  });
+  it('refuses bad card properties and rules that can never end a round', async () => {
+    await expect(createDeck(a, { name: 'Bad', cards: [{ id: 'x', label: '×', color: 'red', count: 1, kind: 'modifier', mod: { op: 'times', n: 9 } }] })).rejects.toThrow('×N is 2 to 5');
+    await expect(createDeck(a, { name: 'Stuck', cards: kinds(), rules: { ...DEFAULT_RULES, useRules: true } })).rejects.toThrow('Add a way to bust or end the round');
+    // Off rules save whatever they hold.
+    expect((await createDeck(a, { name: 'Off', cards: kinds(), rules: { ...DEFAULT_RULES } })).rules!.useRules).toBe(false);
+  });
+  it('a v3 backup round-trips rules; a v2 file restores with the defaults (Number cards, Draw order, no rules)', async () => {
+    const d = await createDeck(a, { name: 'Kinds', cards: kinds(), handOrder: 'high', rules });
+    const file = parseBackup(JSON.stringify(await exportAll(a)));
+    await restoreAll(b, file);
+    expect(await getDeck(b, d.id)).toMatchObject({ handOrder: 'high', rules: { allowManual: true, bustDuplicate: 'points' } });
+    const old = { app: 'game-score-tracker', schemaVersion: 2, exportedAt: 1, tables: { players: [], matches: [], matchPlayers: [], rounds: [], turnLogs: [], settings: [], decks: [{ id: 'v2', name: 'Old', cards: [{ id: 'c', label: '5', color: 'red', count: 2 }], createdAt: 1, updatedAt: 1, deletedAt: null }] } };
+    const c = new ScoreDb(`c-${crypto.randomUUID()}`);
+    await restoreAll(c, parseBackup(JSON.stringify(old)));
+    const v2 = (await getDeck(c, 'v2'))!;
+    expect(v2.rules).toBeNull();
+    expect(handOrderOf(v2)).toBe('draw');
+    expect(v2.cards[0]).toMatchObject({ kind: 'number' });
+    await c.delete();
+  });
+});
+

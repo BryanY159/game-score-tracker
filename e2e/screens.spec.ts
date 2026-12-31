@@ -420,6 +420,38 @@ const SCREENS: Screen[] = [
     { name: `table-seats-${n}`, hash: '#/decks', ready: 'Decks', act: (page: Page) => seatTable(page, tableSession(n, { landscape: isLandscape(page), phase: 'seats' })) },
     { name: `table-play-${n}`, hash: '#/decks', ready: 'Decks', act: (page: Page) => seatTable(page, tableSession(n, { landscape: isLandscape(page), actions: draws(n === 2 ? 6 : 3) })) },
   ]),
+  // FR-22 AC-2, AC-3 (M23): the Rules tab off and on, and the card properties sheet per kind.
+  { name: 'deck-rules-off', hash: `#/decks/${NUMBERS.id}/edit`, ready: 'Edit deck', seed: DECKS, act: (page: Page) => page.getByRole('radio', { name: 'Rules' }).click() },
+  {
+    name: 'deck-rules-on',
+    hash: `#/decks/${NUMBERS.id}/edit`,
+    ready: 'Edit deck',
+    seed: DECKS,
+    act: async (page: Page) => {
+      await page.getByRole('radio', { name: 'Rules' }).click();
+      const tab = page.getByTestId('rules-tab');
+      for (const name of ['Use rules', 'Duplicate number', 'Round total over N', 'Drawing a card', 'Someone has N numbers', 'Unique numbers bonus', 'Allow manual actions'])
+        await tab.getByRole('switch', { name }).click();
+      await tab.getByRole('radio', { name: 'Keep a %' }).click();
+    },
+  },
+  ...(['Number', 'Modifier', 'Action'] as const).map(
+    (kind): Screen => ({
+      name: `card-props-${kind.toLowerCase()}`,
+      hash: `#/decks/${NUMBERS.id}/edit`,
+      ready: 'Edit deck',
+      seed: DECKS,
+      act: async (page: Page) => {
+        await page.getByRole('button', { name: `Edit card ${kind === 'Modifier' ? '×2' : kind === 'Action' ? 'Wild' : '7'}` }).first().click();
+        const sheet = page.getByRole('dialog', { name: 'Edit card' });
+        await sheet.getByRole('radio', { name: kind }).click();
+        if (kind === 'Action') await sheet.getByRole('radio', { name: 'Make a player draw N' }).click();
+        await page.locator(':focus').blur();
+        // Show the kind's own fields, at the end of the sheet.
+        await sheet.evaluate((d) => d.querySelectorAll('*').forEach((el) => el.scrollHeight > el.clientHeight + 1 && getComputedStyle(el).overflowY !== 'visible' && (el.scrollTop = el.scrollHeight)));
+      },
+    }),
+  ),
   // FR-21 AC-20 (M22): Value high to low on NUMBERS (numbers, then −10/+12/×2, then Wild last).
   {
     name: 'table-sorted-3',
