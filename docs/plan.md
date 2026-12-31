@@ -653,6 +653,30 @@ One PR per milestone, M21 first. Every milestone meets the definition of done at
 - **Deck results (M26):** a rules game is saved finished when it ends, so the Results screen shows it read-only, with Play again (back to the table) and Done. MatchDetail has no Edit for deck games. The app has no notes or Delete UI for any game yet, so none was added here.
 - **History:** one **Decks** filter covers every deck's games. Stats lists each deck separately.
 
+#### M27 · More action effects and table layouts (2026-12-31, after M26)
+One PR after M26, merged once CI passes. The spec changes are FR-21 AC-7, AC-8 and AC-9, and FR-22 AC-2, AC-3, AC-5, AC-6 and AC-7.
+- **Model:** the effects `steal`, `allOrNothing` and `discardAll`. `ActionSpec` gets `discardWhat` and `asNumber`, and `DeckRules` gets `stealShields` (default true). There's a `numberValue()` helper, a `numberBadge()` helper, and `rulesWarning()` for the All or nothing warning. Steal normalizes "Yourself" to "Another player".
+- **Scoring:** cards that count as numbers (Number cards, and actions with a Number value) feed the total, duplicates, unique numbers and "N cards". Duplicates against an action's value always compare values.
+- **Engine:**
+  - `spend()` sends a finished action card to the discard pile, or into its owner's hand as a used number.
+  - `spent` lists the used number cards.
+  - `aon` marks All or nothing players: a stay is refused, and `roundResult` scores 0 unless they reached the bonus.
+  - `takeable()` applies Shields can be stolen to Steal and Swap.
+  - Steal waits on a card pick.
+  - Discard all removes the matching cards.
+- **Editor:** the new effects, the Discard setting, the Also counts as a number toggle and Number value, and the corner badge on the card sheet. The Rules tab gets the Shields can be stolen toggle, and both the tab and the card sheet show the warning.
+- **Table:** "Tap to steal", "Tap for all or nothing" and "Tap to discard all". Cards that can't be taken are dimmed. There's an All or nothing badge, and hold does nothing for those players. Hands show corner badges.
+- **Layouts:** `LayoutId` (Long sides, Short ends, Strips, Around).
+  - The portrait Short ends and Around layouts are turned a quarter clockwise for landscape.
+  - Areas can span grid cells, and grid tracks can have their own sizes. The center copies face the layout's ends.
+  - `session.layout`. The last layout per player count is kept in localStorage.
+  - The Seats step gets a Layout picker with thumbnails.
+  - The narrow-area header stacks the name over the status.
+- **Tests:**
+  - **Vitest** (effects.test.ts and seating.test.ts): every case listed in the request, including Undo for each effect.
+  - **Playwright** (effects.spec.ts): steal with card picking, an All or nothing win via the bonus and a loss to another player's bonus, Discard all with a Number value, a bust from a number-badged action, and each layout picked in Seats, then a turn played and a round ended.
+  - **Screenshots:** table-steal-target, table-effects (the All or nothing badge and a corner badge), deck-rules-aon-warning, card-props-numbered, card-props-aon, and table-seats-{n}-{layout} and table-layout-{n}-{layout} for every layout.
+
 ## 6. Changes made during batch 1 (M0–M4)
 
 *Batch 2 review (after M7), owner request:* a small PR before M8 adds Parcheesi triple doublets (spec FR-6 AC-6) and hold-to-repeat on every stepper (FR-18 AC-1). M10 adds the matching Parcheesi stat to FR-14 AC-5.
@@ -724,3 +748,4 @@ One PR per milestone, M21 first. Every milestone meets the definition of done at
 | FR-22 AC-5 to AC-7 | M24 |
 | FR-22 AC-8 | M25 |
 | FR-22 AC-9 | M26 |
+| FR-21 AC-7 to AC-9 (layouts, 2026-12-31), FR-22 AC-2, AC-3, AC-5 to AC-7 (more effects) | M27 |

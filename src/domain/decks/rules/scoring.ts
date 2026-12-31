@@ -1,6 +1,6 @@
 import type { Card, CardType } from '../types';
 import { typeIdOf } from '../handOrder';
-import { kindOf, pointsOf, type DeckRules } from './model';
+import { kindOf, numberValue, type DeckRules } from './model';
 
 /** FR-22 AC-5: one hand's round score, before any bust rule. */
 export interface HandScore {
@@ -15,11 +15,15 @@ export type TypeIndex = Map<string, CardType>;
 export const indexTypes = (types: readonly CardType[]): TypeIndex => new Map(types.map((t) => [t.id, t]));
 export const typeOf = (ix: TypeIndex, card: Card): CardType | undefined => ix.get(typeIdOf(card));
 
-/** The Number cards in a hand (rule 9: only these count toward duplicates, unique numbers and N Number cards). */
-export function numberCards(ix: TypeIndex, hand: readonly Card[]): { card: Card; points: number }[] {
+/**
+ * The cards that count as numbers (rule 9: only these count toward duplicates, unique numbers and
+ * N Number cards): Number cards, and action cards that also count as a number.
+ */
+export function numberCards(ix: TypeIndex, hand: readonly Card[]): { card: Card; points: number; action: boolean }[] {
   return hand.flatMap((card) => {
     const t = typeOf(ix, card);
-    return t && kindOf(t) === 'number' ? [{ card, points: pointsOf(t) }] : [];
+    const v = t ? numberValue(t) : null;
+    return t && v !== null ? [{ card, points: v, action: kindOf(t) === 'action' }] : [];
   });
 }
 
@@ -31,7 +35,8 @@ export function handScore(ix: TypeIndex, hand: readonly Card[], rules: DeckRules
     const t = typeOf(ix, card);
     if (!t) continue;
     const k = kindOf(t);
-    if (k === 'number') numbers += pointsOf(t);
+    const v = numberValue(t);
+    if (v !== null) numbers += v;
     else if (k === 'modifier' && t.mod) {
       if (t.mod.op === 'plus') plus += t.mod.n;
       else times *= t.mod.n;
@@ -49,12 +54,14 @@ export function distinctNumbers(ix: TypeIndex, hand: readonly Card[]): number {
   return new Set(numberCards(ix, hand).map((n) => n.points)).size;
 }
 
-/** Rule 9 duplicate check: does `card` (a Number) match another Number already in `hand`? */
+/**
+ * Rule 9 duplicate check: does `card` (a number) match another number already in `hand`? An action
+ * that also counts as a number always compares by its Number value, in either mode.
+ */
 export function isDuplicate(ix: TypeIndex, hand: readonly Card[], card: Card, by: 'points' | 'label'): boolean {
-  const t = typeOf(ix, card);
-  if (!t || kindOf(t) !== 'number') return false;
-  const key = by === 'points' ? String(pointsOf(t)) : t.label;
-  return numberCards(ix, hand).some((n) => n.card.id !== card.id && (by === 'points' ? String(n.points) : n.card.label) === key);
+  const mine = numberCards(ix, [card])[0];
+  if (!mine) return false;
+  return numberCards(ix, hand).some((n) => n.card.id !== card.id && (by === 'points' || n.action || mine.action ? n.points === mine.points : n.card.label === mine.card.label));
 }
 
 /**

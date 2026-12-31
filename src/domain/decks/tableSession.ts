@@ -1,5 +1,5 @@
 import type { PaletteColor } from '../types';
-import type { Rotation } from './seating';
+import type { LayoutId, Rotation } from './seating';
 import type { TableState } from './table';
 import type { RulesState } from './rules/engine';
 
@@ -20,6 +20,8 @@ export interface TableSession {
   deckId: string;
   players: TablePlayer[];
   rotations: Record<string, Rotation>;
+  /** FR-21 AC-8: the table layout picked in Seats (absent: the first for the player count). */
+  layout?: LayoutId;
   phase: 'seats' | 'play';
   state: TableState;
   /** FR-22: a deck with rules on plays this state instead (`state` is then unused). */

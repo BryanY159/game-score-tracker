@@ -4,13 +4,14 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { GameHeader } from '../components/GameChrome';
 import { CancelIcon, HomeIcon } from '../components/Icons';
 import { DeckCard } from '../components/DeckCard';
+import { LayoutPicker } from '../components/LayoutPicker';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import { NoWrap } from '../components/NoWrap';
 import { TableArea } from '../components/TableArea';
 import { useDeck } from '../hooks/useDeck';
 import { useLandscape } from '../hooks/useLandscape';
 import { useWakeLock } from '../hooks/useWakeLock';
-import { tableLayout, turn, type Rotation } from '../domain/decks/seating';
+import { centerColumn, centerFacings, defaultRotations, gridStyle, layoutFor, rememberedLayout, rememberLayout, slotStyle, tableLayout, turn, type LayoutId, type Rotation } from '../domain/decks/seating';
 import { randomSeed } from '../domain/decks/shuffle';
 import { acceptTap, canTarget, everyoneOut, noCardsLeft, startTable, table, UNDO_LABEL, type TableAction } from '../domain/decks/table';
 import { clearSession, loadSession, saveSession, type TableSession } from '../domain/decks/tableSession';
@@ -59,15 +60,16 @@ function TableScreen({ deckId, name, types, handOrder, rules }: { deckId: string
         deckName={name}
         onBack={() => navigate('/decks')}
         onDone={(players, starter) => {
-          const layout = tableLayout(players.length, landscape);
-          const rotations = Object.fromEntries(layout.slots.map((s) => [players[s.seat]!.id, s.facing])) as Record<string, Rotation>;
+          const id = rememberedLayout(players.length);
           const ids = players.map((p) => p.id);
+          const rotations = defaultRotations(tableLayout(players.length, landscape, id), ids);
           const seed = randomSeed();
           setSession({
             v: 1,
             deckId,
             players,
             rotations,
+            layout: id,
             phase: 'seats',
             state: startTable(types, ids, starter, seed),
             ...(rules ? { rules: startRules(types, ids, starter, seed), startedAt: Date.now() } : {}),
@@ -156,8 +158,14 @@ function Board({
   handOrder: HandOrder;
 }) {
   const { players, rotations, phase, state } = session;
-  const layout = tableLayout(players.length, landscape);
+  const layoutId = layoutFor(players.length, session.layout);
+  const layout = tableLayout(players.length, landscape, layoutId);
   const seats = phase === 'seats';
+  // FR-21 AC-8: a new layout resets each area to face its own edge; the last one used is the next default.
+  const pickLayout = (id: LayoutId) => {
+    rememberLayout(players.length, id);
+    setSession({ ...session, layout: id, rotations: defaultRotations(tableLayout(players.length, landscape, id), players.map((p) => p.id)) });
+  };
   const reduced = useReducedMotion();
   const lastTap = useRef<number | null>(null);
   const [mode, setMode] = useState<Mode>(null);
@@ -240,12 +248,13 @@ function Board({
       </NoWrap>
     );
   }
-  const facings: [Rotation, Rotation] = landscape ? [180, 0] : [90, 270];
+  const facings = centerFacings(layout);
 
   return (
     <div className="pt-safe pb-safe fixed inset-0 flex flex-col bg-bg">
       <h1 className="sr-only">{seats ? 'Seats' : 'Table'}</h1>
-      <div className="relative grid flex-1 gap-2 p-2" style={{ gridTemplateRows: `repeat(${layout.rows}, minmax(0, 1fr))`, gridTemplateColumns: `repeat(${layout.cols}, minmax(0, 1fr))` }}>
+      {seats && <LayoutPicker players={players.length} landscape={landscape} value={layoutId} onChange={pickLayout} />}
+      <div className="relative grid min-h-0 flex-1 gap-2 p-2" style={gridStyle(layout)}>
         {layout.slots.map((slot) => {
           const p = players[slot.seat]!;
           const active = !seats && state.active === p.id;
@@ -308,7 +317,7 @@ function Board({
             );
           const free = active && !mode;
           return (
-            <div key={p.id} style={{ gridRow: slot.row, gridColumn: slot.col }} className="min-h-0 min-w-0">
+            <div key={p.id} style={slotStyle(slot)} className="min-h-0 min-w-0">
               <TableArea
                 player={p}
                 rotation={rotations[p.id] ?? slot.facing}
@@ -340,7 +349,7 @@ function Board({
         })}
         <div
           className="pointer-events-none absolute z-20 flex -translate-x-1/2 -translate-y-1/2 items-center gap-2"
-          style={{ left: `${layout.center.x * 100}%`, top: `${layout.center.y * 100}%`, flexDirection: landscape ? 'column' : 'row' }}
+          style={{ left: `${layout.center.x * 100}%`, top: `${layout.center.y * 100}%`, flexDirection: centerColumn(layout) ? 'column' : 'row' }}
         >
           {side && <Facing rotation={facings[0]}>{side(facings[0])}</Facing>}
           <div className="flex items-center gap-2">

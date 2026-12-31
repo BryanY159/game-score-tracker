@@ -1,4 +1,4 @@
-import { tableLayout } from '../../src/domain/decks/seating';
+import { tableLayout, type LayoutId } from '../../src/domain/decks/seating';
 import { startTable } from '../../src/domain/decks/table';
 import { rulesTable, startRules, type RulesAction, type RulesState } from '../../src/domain/decks/rules/engine';
 import { DEFAULT_RULES, type DeckRules } from '../../src/domain/decks/rules/model';
@@ -25,18 +25,18 @@ export function rulesDeck(r: Partial<DeckRules> = {}, id = '00000000-0000-4000-9
 }
 
 /** The deck in this order (type ids, top first), then the rest of the deck's cards. */
-function stacked(order: string[]): Card[] {
-  const left = new Map(RULES_TYPES.map((t) => [t.id, t.count]));
+function stacked(order: string[], types: CardType[] = RULES_TYPES): Card[] {
+  const left = new Map(types.map((t) => [t.id, t.count]));
   const used = new Map<string, number>();
   const card = (tid: string): Card => {
-    const t = RULES_TYPES.find((x) => x.id === tid)!;
+    const t = types.find((x) => x.id === tid)!;
     const k = used.get(tid) ?? 0;
     used.set(tid, k + 1);
     left.set(tid, left.get(tid)! - 1);
     return { id: `${tid}#${k}`, label: t.label, color: t.color };
   };
   const top = order.map(card);
-  const rest = RULES_TYPES.flatMap((t) => Array.from({ length: Math.max(0, left.get(t.id)!) }, () => card(t.id)));
+  const rest = types.flatMap((t) => Array.from({ length: Math.max(0, left.get(t.id)!) }, () => card(t.id)));
   return [...top, ...rest];
 }
 
@@ -44,14 +44,30 @@ function stacked(order: string[]): Card[] {
 export function rulesSession(
   count: number,
   d: Deck,
-  opts: { landscape?: boolean; order?: string[]; actions?: (ids: string[], s: RulesState) => RulesAction[] } = {},
+  opts: { landscape?: boolean; order?: string[]; actions?: (ids: string[], s: RulesState) => RulesAction[]; layout?: LayoutId; phase?: 'seats' | 'play' } = {},
 ): TableSession {
   const players = SEATED.slice(0, count);
   const ids = players.map((p) => p.id);
-  const layout = tableLayout(count, opts.landscape ?? false);
+  const layout = tableLayout(count, opts.landscape ?? false, opts.layout);
   const rotations = Object.fromEntries(layout.slots.map((s) => [ids[s.seat]!, s.facing]));
   const ctx = { types: d.cards, rules: d.rules! };
-  let s: RulesState = { ...startRules(d.cards, ids, ids[0]!, 42), deck: stacked(opts.order ?? []) };
+  let s: RulesState = { ...startRules(d.cards, ids, ids[0]!, 42), deck: stacked(opts.order ?? [], d.cards) };
   for (const a of opts.actions?.(ids, s) ?? []) s = rulesTable(s, a, ctx);
-  return { v: 1, deckId: d.id, players, rotations, phase: 'play', state: startTable(d.cards, ids, ids[0]!, 42), rules: s };
+  return { v: 1, deckId: d.id, players, rotations, ...(opts.layout ? { layout: opts.layout } : {}), phase: opts.phase ?? 'play', state: startTable(d.cards, ids, ids[0]!, 42), rules: s };
+}
+
+/**
+ * Synthetic effect cards (2026-12-31): Steal, All or nothing, Discard all with a Number value, and a
+ * Skip that also counts as a number. Generic, based on no existing game.
+ */
+export const EFFECT_TYPES: CardType[] = [
+  ...[1, 2, 3, 4, 5, 6, 7].map(n),
+  { id: 'sh', label: 'Shld', color: 'sky', count: 1, kind: 'action', action: { effect: 'shield', when: 'keep', target: 'self' } },
+  { id: 'st', label: 'Grab', color: 'purple', count: 1, kind: 'action', action: { effect: 'steal', when: 'now', target: 'other' } },
+  { id: 'an', label: 'AoN', color: 'red', count: 1, kind: 'action', action: { effect: 'allOrNothing', when: 'now', target: 'any' } },
+  { id: 'da', label: 'Wipe', color: 'pink', count: 1, kind: 'action', action: { effect: 'discardAll', when: 'now', target: 'any', discardWhat: 'all', asNumber: 6 } },
+  { id: 's5', label: 'Hop', color: 'lime', count: 1, kind: 'action', action: { effect: 'skip', when: 'now', target: 'other', asNumber: 5 } },
+];
+export function effectsDeck(r: Partial<DeckRules> = {}, id = '00000000-0000-4000-9000-000000000021'): Deck {
+  return { ...deck(id, 'Effects test', EFFECT_TYPES), rules: rulesOn({ bonus: { n: 3, x: 15 }, ...r }) };
 }

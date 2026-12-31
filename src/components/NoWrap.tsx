@@ -1,4 +1,4 @@
-import type { ElementType, HTMLAttributes } from 'react';
+import type { ElementType, HTMLAttributes, Ref } from 'react';
 
 /**
  * A short label that must never wrap (NFR-6). `truncate` is the last resort,
@@ -10,7 +10,7 @@ export function NoWrap({
   truncate = false,
   className = '',
   ...rest
-}: HTMLAttributes<HTMLElement> & { as?: ElementType; truncate?: boolean }) {
+}: HTMLAttributes<HTMLElement> & { as?: ElementType; truncate?: boolean; ref?: Ref<HTMLElement> }) {
   return (
     <Tag
       data-nowrap=""

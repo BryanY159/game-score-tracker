@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { tableLayout } from '../../src/domain/decks/seating';
+import { tableLayout, type LayoutId } from '../../src/domain/decks/seating';
 import { startTable, table, type TableAction } from '../../src/domain/decks/table';
 import { SESSION_KEY, type TablePlayer, type TableSession } from '../../src/domain/decks/tableSession';
 import type { CardType } from '../../src/domain/decks/types';
@@ -14,13 +14,13 @@ export const SEATED: TablePlayer[] = [
 ];
 
 /** A table session as the app keeps it in sessionStorage, built with the real engine and a fixed seed. */
-export function tableSession(n: number, opts: { landscape?: boolean; phase?: 'seats' | 'play'; actions?: (ids: string[]) => TableAction[]; types?: CardType[]; deckId?: string } = {}): TableSession {
+export function tableSession(n: number, opts: { landscape?: boolean; phase?: 'seats' | 'play'; actions?: (ids: string[]) => TableAction[]; types?: CardType[]; deckId?: string; layout?: LayoutId } = {}): TableSession {
   const players = SEATED.slice(0, n);
   const ids = players.map((p) => p.id);
-  const layout = tableLayout(n, opts.landscape ?? false);
+  const layout = tableLayout(n, opts.landscape ?? false, opts.layout);
   const rotations = Object.fromEntries(layout.slots.map((s) => [ids[s.seat]!, s.facing]));
   const state = (opts.actions?.(ids) ?? []).reduce(table, startTable(opts.types ?? STANDARD_52.cards, ids, ids[0]!, 42));
-  return { v: 1, deckId: opts.deckId ?? PRESET_PREFIX + STANDARD_52.key, players, rotations, phase: opts.phase ?? 'play', state };
+  return { v: 1, deckId: opts.deckId ?? PRESET_PREFIX + STANDARD_52.key, players, rotations, ...(opts.layout ? { layout: opts.layout } : {}), phase: opts.phase ?? 'play', state };
 }
 
 /** Puts a table in this tab's session copy and reloads onto it (FR-21 AC-18). */
