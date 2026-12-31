@@ -27,13 +27,13 @@ import { editorStandings } from '../games/flip7/brutalChoice';
 import { RoundsSheet } from '../games/dutchBlitz/RoundsSheets';
 import { outcomeFor } from '../games/outcome';
 import { roundTotals } from '../games/rounds';
-import { requireGame } from '../games/registry';
+import { gameOf } from '../games/registry';
 
 /** FR-8 Flip 7 on the rounds template, entered with the card selector (no keypad since 2026-12-26). */
 export function Flip7Scoring({ bundle }: { bundle: MatchBundle }) {
   const { match, seats, rounds } = bundle;
   const navigate = useNavigate();
-  const game = requireGame(match.gameKey);
+  const game = gameOf(match);
   const controls = useGameControls(match);
   const paused = match.pausedAt !== null;
   const outcome = outcomeFor(bundle);

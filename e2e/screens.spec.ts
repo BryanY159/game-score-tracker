@@ -16,6 +16,7 @@ import { STATS_FLIP7, STATS_HISTORY } from './fixtures/stats';
 import { IPAD_FILE } from './fixtures/merge';
 import { ct, DECKS, NEAR_CAP, NUMBERS, RAINBOW, TINY } from './fixtures/decks';
 import { rulesDeck, rulesSession } from './fixtures/rulesTable';
+import { DECK_GAME_ID, DECK_GAMES } from './fixtures/deckGames';
 import type { RulesAction } from '../src/domain/decks/rules/engine';
 import type { TableAction } from '../src/domain/decks/table';
 import { HISTORY, merge, PARCHEESI_DONE, PARCHEESI_MID, PARCHEESI_PAUSED, RECENT } from './fixtures/parcheesi';
@@ -461,6 +462,19 @@ const SCREENS: Screen[] = [
     ready: 'Decks',
     seed: { decks: [{ ...NUMBERS, handOrder: 'high' as const }] },
     act: (page: Page) => seatTable(page, tableSession(3, { landscape: isLandscape(page), deckId: NUMBERS.id, types: NUMBERS.cards, actions: draws(5) })),
+  },
+  // FR-22 AC-9 (M26): deck games in Results, History and Stats.
+  { name: 'results-deck-game', hash: `#/play/${DECK_GAME_ID}/results`, ready: 'Alex wins', seed: DECK_GAMES },
+  { name: 'history-deck-game', hash: `#/history/${DECK_GAME_ID}`, ready: 'Night deck', seed: DECK_GAMES },
+  {
+    name: 'stats-deck',
+    hash: '#/stats',
+    ready: 'Stats',
+    seed: DECK_GAMES,
+    act: async (page: Page) => {
+      await page.getByRole('tablist', { name: 'Games' }).getByText('Night deck').click();
+      await page.getByText('Night deck records').waitFor();
+    },
   },
   // FR-22 AC-8 (M25): the table with rules on. A stacked synthetic deck, built with the real engine.
   ...[2, 3, 4].flatMap((n): Screen[] => {

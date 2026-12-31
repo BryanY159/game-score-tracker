@@ -40,7 +40,8 @@ function latestTieDecision(log: MatchEvent[]): TtrTie | null {
   }
   return null;
 }
-import { requireGame } from './registry';
+import { gameOf } from './registry';
+import { deckOutcome } from './deck';
 
 export interface OutcomeRow {
   seat: Seat;
@@ -73,8 +74,10 @@ export function outcomeFor(b: MatchBundle, log: MatchEvent[] = b.match.log, roun
   const ids = b.seats.map((s) => ({ matchPlayerId: s.mp.id, playerId: s.player.id }));
   const seatOf = (playerId: string) => b.seats.find((s) => s.player.id === playerId)!;
 
-  if (requireGame(b.match.gameKey).template === 'rounds') {
-    const game = requireGame(b.match.gameKey);
+  // FR-22 AC-9: deck games are saved finished; their outcome comes from the rounds and the rules snapshot.
+  if (b.match.gameKey === 'deck') return deckOutcome(b);
+  if (gameOf(b.match).template === 'rounds') {
+    const game = gameOf(b.match);
     const targets = b.seats.map((s) => ({ playerId: s.player.id, target: s.mp.target ?? game.defaultTarget ?? 0 }));
     const res = roundsResult(targets, rounds, log);
     const confirmed = rounds.filter((r) => r.confirmed);

@@ -24,6 +24,8 @@ export interface TableSession {
   state: TableState;
   /** FR-22: a deck with rules on plays this state instead (`state` is then unused). */
   rules?: RulesState;
+  /** When play started, for the saved game's length (FR-22 AC-9). */
+  startedAt?: number;
 }
 
 export const SESSION_KEY = 'game-night:table';

@@ -108,7 +108,7 @@ test('manual actions off: a Shield saves a bust, a kept action is used on a late
   await hold(page, 'Ann');
   await hold(page, 'Bo');
   await page.getByRole('button', { name: 'End round' }).first().click();
-  await expect(area(page, 'Bo').locator('[data-round-result]')).toContainText('Game over');
+  await expect(area(page, 'Bo').getByRole('button', { name: 'Results' })).toBeVisible();
   await expect(area(page, 'Bo').locator('[data-round-result]')).toContainText('Total 13 · Winner');
   await expect(page.getByRole('button', { name: 'Next round' })).toHaveCount(0);
   // Undo end round (the center button) brings the round back.

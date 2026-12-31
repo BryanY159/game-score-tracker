@@ -13,7 +13,7 @@ import { appendTurn, editTurn, undoTurn } from '../db/repos/turnLogs';
 import { COLOR_HEX } from '../domain/colors';
 import { canClaim, ROUTE_LENGTHS, ROUTE_POINTS, ttrState } from '../games/ticketToRide/scoring';
 import { describeTurn, TurnLogSheet } from '../games/ticketToRide/TurnLogSheet';
-import { requireGame } from '../games/registry';
+import { gameOf } from '../games/registry';
 import { useCelebrate } from '../components/Celebration';
 import { CountUp } from '../components/CountUp';
 import { digitOf, key } from '../hooks/useShortcuts';
@@ -22,7 +22,7 @@ import { digitOf, key } from '../hooks/useShortcuts';
 export function TtrTurns({ bundle }: { bundle: MatchBundle }) {
   const { match, seats, turns } = bundle;
   const navigate = useNavigate();
-  const game = requireGame(match.gameKey);
+  const game = gameOf(match);
   const controls = useGameControls(match);
   const paused = match.pausedAt !== null;
   const ids = seats.map((s) => s.player.id);

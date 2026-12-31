@@ -8,7 +8,8 @@ import { acceptTap } from '../domain/decks/table';
 import type { TableSession } from '../domain/decks/tableSession';
 import type { CardType } from '../domain/decks/types';
 import { sortHand, type HandOrder } from '../domain/decks/handOrder';
-import { isIn, keptAction, rulesTable, RULES_UNDO_LABEL, shields, type BustReason, type RoundEndReason, type RulesAction } from '../domain/decks/rules/engine';
+import { isIn, keptAction, rulesTable, RULES_UNDO_LABEL, shields, type RoundEndReason, type RulesAction } from '../domain/decks/rules/engine';
+import { bustText } from '../domain/decks/rules/labels';
 import { alwaysKept, type DeckRules, type Effect } from '../domain/decks/rules/model';
 import { handScore, indexTypes, placements } from '../domain/decks/rules/scoring';
 import { CloseButton, DeckIcon, Facing, NOTE_MS, Panel, PanelButton } from './Table';
@@ -27,9 +28,6 @@ export const TARGET_TEXT: Record<Effect, (n?: number) => string> = {
   drawAgain: () => 'Tap to draw again',
 };
 export const END_REASON: Record<RoundEndReason, string> = { allOut: "Everyone's out", bonus: 'Unique numbers bonus', numbers: 'Number cards reached', deckOut: 'Deck ran out' };
-export function bustText(b: BustReason): string {
-  return b.kind === 'duplicate' ? `Bust · duplicate ${b.label}` : b.kind === 'over' ? `Bust · over ${b.n}` : `Bust · ${b.label}`;
-}
 const ordinal = (n: number) => `${n}${n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th'}`;
 const signed = (n: number) => (n < 0 ? `−${-n}` : `+${n}`);
 
@@ -42,6 +40,7 @@ export function RulesBoard({
   types,
   handOrder,
   rules,
+  onResults,
 }: {
   session: TableSession;
   setSession: (s: TableSession) => void;
@@ -50,6 +49,8 @@ export function RulesBoard({
   types: CardType[];
   handOrder: HandOrder;
   rules: DeckRules;
+  /** AC-8: at the game's end, save it and show the results screen. */
+  onResults: () => void;
 }) {
   const { players, rotations } = session;
   const state = session.rules!;
@@ -194,7 +195,9 @@ export function RulesBoard({
                   <NoWrap className="tabular text-[24px] leading-none font-extrabold">{signed(result.score)}</NoWrap>
                   <NoWrap className="tabular text-[15px] font-extrabold">{`Total ${state.banked[id]} · ${state.gameOver && places[id] === 1 ? 'Winner' : ordinal(places[id]!)}`}</NoWrap>
                   {state.gameOver ? (
-                    <NoWrap className="text-[14px] font-bold text-text-2">Game over</NoWrap>
+                    <button type="button" onClick={onResults} className="mt-1 h-11 shrink-0 rounded-[22px] bg-btn px-5 text-[17px] font-extrabold text-btn-text">
+                      <NoWrap>Results</NoWrap>
+                    </button>
                   ) : (
                     <button
                       type="button"

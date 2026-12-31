@@ -3,6 +3,7 @@ import { readSettings } from './settings';
 import { elapsedMs } from '../../domain/timer';
 import type { GameRecord, StatPlayer } from '../../domain/stats';
 import { editionOf, rulesOf } from '../../games/flip7/scoring';
+import { deckSettings } from '../../games/deck';
 
 /**
  * Everything Stats needs. Players in stats are saved profiles that aren't
@@ -21,7 +22,9 @@ export async function loadStats(db: ScoreDb): Promise<{ records: GameRecord[]; p
   const roundsOf = (matchId: string) => rounds.filter((r) => r.matchId === matchId && r.confirmed && r.deletedAt === null).sort((a, b) => a.number - b.number);
   const records: GameRecord[] = live.map((m) => ({
     matchId: m.id,
-    gameKey: m.gameKey === 'flip7' && editionOf(m.settings) === 'vengeance' ? 'flip7Vengeance' : m.gameKey,
+    // FR-22 AC-9: one entry per deck, named from its games' snapshots.
+    gameKey: m.gameKey === 'deck' ? (`deck:${deckSettings(m).deckId}` as const) : m.gameKey === 'flip7' && editionOf(m.settings) === 'vengeance' ? 'flip7Vengeance' : m.gameKey,
+    name: m.gameKey === 'deck' ? deckSettings(m).deckName : undefined,
     endedAt: m.endedAt ?? m.updatedAt,
     lengthMs: elapsedMs(m),
     rounds: roundsOf(m.id).length,

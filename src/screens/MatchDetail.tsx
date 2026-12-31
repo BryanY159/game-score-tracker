@@ -17,8 +17,11 @@ import { endTime } from '../domain/history';
 import { ordinal } from '../domain/placement';
 import { elapsedMs, formatLength } from '../domain/timer';
 import { rankedSeats, seatDetail, seatValue } from '../games/display';
-import { requireGame } from '../games/registry';
+import { gameOf } from '../games/registry';
 import { Tile } from './Results';
+import { manualLine, type DeckRoundRaw } from '../games/deck';
+import { bustText } from '../domain/decks/rules/labels';
+import type { BustReason } from '../domain/decks/rules/engine';
 
 /** FR-13 AC-2: one finished game: players, scores, breakdown, length. */
 export function MatchDetail() {
@@ -37,7 +40,7 @@ export function MatchDetail() {
     );
   }
   const { match } = bundle;
-  const game = requireGame(match.gameKey);
+  const game = gameOf(match);
   const date = new Date(endTime(bundle)).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
 
   return (
@@ -46,11 +49,14 @@ export function MatchDetail() {
       <main className="flex flex-1 flex-col gap-4 px-4 pb-6">
         <DetailContent bundle={bundle} />
       </main>
-      <BottomToolbar>
-        <PrimaryToolButton icon={<PencilIcon />} onClick={() => navigate(`/history/${match.id}/edit`)}>
-          Edit scores
-        </PrimaryToolButton>
-      </BottomToolbar>
+      {/* FR-22 AC-9: a deck game's rounds come from play, so it can't be edited. */}
+      {match.gameKey !== 'deck' && (
+        <BottomToolbar>
+          <PrimaryToolButton icon={<PencilIcon />} onClick={() => navigate(`/history/${match.id}/edit`)}>
+            Edit scores
+          </PrimaryToolButton>
+        </BottomToolbar>
+      )}
     </GameScreen>
   );
 }
@@ -58,7 +64,7 @@ export function MatchDetail() {
 /** The players and tiles of a finished game: the page above, and History's side pane in landscape. */
 function DetailContent({ bundle }: { bundle: MatchBundle }) {
   const { match } = bundle;
-  const game = requireGame(match.gameKey);
+  const game = gameOf(match);
   return (
     <>
         <ul className="m-0 flex list-none flex-col gap-2 p-0" aria-label="Players">
@@ -102,6 +108,7 @@ function DetailContent({ bundle }: { bundle: MatchBundle }) {
           )}
         </div>
       <VengeanceRounds bundle={bundle} />
+      <DeckRounds bundle={bundle} />
     </>
   );
 }
@@ -112,7 +119,7 @@ export function MatchDetailPanel({ matchId }: { matchId: string }) {
   const bundle = useLiveQuery(() => getMatchBundle(db, matchId), [matchId]);
   if (!bundle || bundle.match.status !== 'finished') return null;
   const { match } = bundle;
-  const game = requireGame(match.gameKey);
+  const game = gameOf(match);
   const date = new Date(endTime(bundle)).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
   return (
     <section className="flex flex-col gap-4" aria-label="Game detail">
@@ -126,9 +133,11 @@ export function MatchDetailPanel({ matchId }: { matchId: string }) {
           </NoWrap>
         </div>
         <FlipmasTag match={match} />
-        <Button icon={<PencilIcon />} onClick={() => navigate(`/history/${match.id}/edit`)}>
-          Edit scores
-        </Button>
+        {match.gameKey !== 'deck' && (
+          <Button icon={<PencilIcon />} onClick={() => navigate(`/history/${match.id}/edit`)}>
+            Edit scores
+          </Button>
+        )}
       </div>
       <DetailContent bundle={bundle} />
     </section>
@@ -161,6 +170,43 @@ function VengeanceRounds({ bundle }: { bundle: MatchBundle }) {
                 </span>
                 <span className="tabular shrink-0 font-extrabold">{num(e?.score ?? 0)}</span>
               </p>
+            );
+          })}
+        </div>
+      ))}
+    </section>
+  );
+}
+
+/** FR-22 AC-9: a deck game's rounds, with each bust and manual action ("Manual: Gave 7 to Bo"). */
+function DeckRounds({ bundle }: { bundle: MatchBundle }) {
+  if (bundle.match.gameKey !== 'deck') return null;
+  const name = (id: string) => bundle.seats.find((s) => s.player.id === id)?.player.name ?? '?';
+  const rounds = bundle.rounds.filter((r) => r.confirmed).sort((a, b) => a.number - b.number);
+  return (
+    <section className="flex flex-col gap-2" aria-label="Rounds">
+      <h2 className="m-0 text-[17px] font-extrabold">Rounds</h2>
+      {rounds.map((r) => (
+        <div key={r.id} className="flex flex-col gap-1 rounded-2xl bg-surface px-3.5 py-2.5" data-round={r.number}>
+          <NoWrap className="text-[14px] font-extrabold">Round {r.number}</NoWrap>
+          {bundle.seats.map((s) => {
+            const e = r.entries.find((x) => x.playerId === s.player.id);
+            const raw = (e?.raw ?? {}) as Partial<DeckRoundRaw>;
+            const bust = raw.bust ? bustText(raw.bust as BustReason) : null;
+            return (
+              <div key={s.mp.id} className="flex flex-col">
+                <p className="m-0 flex items-baseline justify-between gap-2 text-[14px] leading-snug">
+                  <span className="min-w-0">
+                    <b>{s.player.name}</b> {bust && <span className="text-text-2">{bust}</span>}
+                  </span>
+                  <span className="tabular shrink-0 font-extrabold">{num(e?.score ?? 0)}</span>
+                </p>
+                {(raw.manual ?? []).map((m, i) => (
+                  <p key={i} className="m-0 text-[13px] leading-snug text-text-2">
+                    {`Manual: ${manualLine(m, name)}`}
+                  </p>
+                ))}
+              </div>
             );
           })}
         </div>

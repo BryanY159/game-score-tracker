@@ -12,7 +12,7 @@ import { COLOR_HEX } from '../domain/colors';
 import { relativeDay } from '../domain/dates';
 import { resultLine } from '../domain/summary';
 import { progressLine } from '../games/progress';
-import { requireGame } from '../games/registry';
+import { gameOf } from '../games/registry';
 import { readSettings } from '../db/repos/settings';
 import { backupStatus } from '../domain/backup/reminder';
 
@@ -53,7 +53,7 @@ export function Home() {
                 <div key={b.match.id} className="flex items-center gap-3 rounded-[20px] border-[1.5px] border-border p-3.5">
                   <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                     <NoWrap truncate className="text-[17px] font-extrabold">
-                      {requireGame(b.match.gameKey).name}
+                      {gameOf(b.match).name}
                     </NoWrap>
                     <NoWrap truncate className="text-[14px] text-text-2">
                       {progressLine(b)}
@@ -125,7 +125,7 @@ export function Home() {
                     )}
                     <div className="flex min-w-0 flex-1 flex-col">
                       <NoWrap truncate className="text-base font-bold">
-                        {requireGame(b.match.gameKey).name}
+                        {gameOf(b.match).name}
                       </NoWrap>
                       <NoWrap truncate className="text-[13px] text-text-2">
                         {resultLine(b)}

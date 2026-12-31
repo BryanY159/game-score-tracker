@@ -11,7 +11,7 @@ import { busiestPair, gameSpecific, headToHead, overall, perGame, TARGET_STAT_GA
 import { flip7Sections, type StatRow, type StatSection } from '../domain/flip7Stats';
 import { signed } from '../domain/targets';
 import type { Player } from '../domain/types';
-import { STAT_GAMES, statGameName, type StatKey } from '../domain/stats';
+import { STAT_GAMES, statGames, type StatKey } from '../domain/stats';
 import { useLandscape } from '../hooks/useLandscape';
 
 const WinTrend = lazy(() => import('../components/charts/WinTrend'));
@@ -26,7 +26,7 @@ export function Stats() {
   if (!data) return <ScreenHeader title="Stats" />;
   const { records, players, minGames, profiles } = data;
   const profile = (id: string) => profiles.find((p) => p.id === id)!;
-  const played = STAT_GAMES.filter((g) => records.some((r) => r.gameKey === g.key));
+  const played = statGames(records);
   const details = (
     <>
           <div className="grid grid-cols-1 gap-5 px-4 md:grid-cols-2">
@@ -114,7 +114,7 @@ function Leaderboard({
           .filter(Boolean)
           .join(' · '),
       }))
-    : overall(records, players, minGames, STAT_GAMES.map((g) => g.key)).map((s) => ({
+    : overall(records, players, minGames, [...STAT_GAMES.map((g) => g.key), ...statGames(records).map((g) => g.key).filter((k) => k.startsWith('deck:'))]).map((s) => ({
         id: s.playerId,
         eligible: s.eligible,
         rate: s.winRate,
@@ -290,7 +290,7 @@ function GameRecords({ records, tab, eligible, profile }: { records: GameRecord[
   if (!recs.length) return null;
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="m-0 text-[17px] font-extrabold">{statGameName(tab)} records</h2>
+      <NoWrap as="h2" truncate className="m-0 text-[17px] font-extrabold">{`${statGames(records).find((g) => g.key === tab)?.name ?? ''} records`}</NoWrap>
       <ul className="m-0 flex list-none flex-col p-0" aria-label="Records">
         {recs.map((r) => (
           <li key={r.label} className="flex min-h-12 items-center gap-3 border-b border-border py-1 last:border-b-0">

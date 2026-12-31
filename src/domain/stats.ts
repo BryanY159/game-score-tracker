@@ -5,7 +5,8 @@ import type { GameKey } from './types';
  * Flipmas stay together under Flip 7. Only Stats uses this key; games are still
  * saved as Flip 7 with their edition.
  */
-export type StatKey = GameKey | 'flip7Vengeance';
+/** FR-22 AC-9: `deck:<deckId>`, one entry per deck. */
+export type StatKey = GameKey | 'flip7Vengeance' | `deck:${string}`;
 export const STAT_GAMES: { key: StatKey; name: string }[] = [
   { key: 'parcheesi', name: 'Parcheesi' },
   { key: 'ticketToRide', name: 'Ticket to Ride' },
@@ -14,7 +15,19 @@ export const STAT_GAMES: { key: StatKey; name: string }[] = [
   { key: 'dutchBlitz', name: 'Dutch Blitz' },
   { key: 'monopoly', name: 'Monopoly' },
 ];
-export const statGameName = (k: StatKey) => STAT_GAMES.find((g) => g.key === k)!.name;
+export const statGameName = (k: StatKey) => STAT_GAMES.find((g) => g.key === k)?.name ?? k;
+export const isDeckStat = (k: StatKey | null): k is `deck:${string}` => !!k && k.startsWith('deck:');
+
+/** The built-in games, then each deck with finished games, named from its latest game's snapshot. */
+export function statGames(records: GameRecord[]): { key: StatKey; name: string }[] {
+  const decks = new Map<StatKey, { name: string; at: number }>();
+  for (const r of records)
+    if (isDeckStat(r.gameKey) && (decks.get(r.gameKey)?.at ?? -Infinity) <= r.endedAt) decks.set(r.gameKey, { name: r.name ?? 'Deck', at: r.endedAt });
+  return [
+    ...STAT_GAMES.filter((g) => records.some((r) => r.gameKey === g.key)),
+    ...[...decks.entries()].sort((a, b) => a[1].name.localeCompare(b[1].name)).map(([key, d]) => ({ key, name: d.name })),
+  ];
+}
 
 /**
  * Stats (FR-14). Everything here is a rate or an average, never a raw total
@@ -47,6 +60,8 @@ export interface GameRecord {
   lengthMs: number;
   rounds: number;
   seats: StatSeat[];
+  /** Deck games: the deck's name when the game was played (FR-22 AC-9 snapshot). */
+  name?: string;
   /** Flip 7 games only: whether it was Brutal Mode, and each confirmed round's entries in order. */
   flip7?: { brutal: boolean; rounds: StatEntry[][] };
 }
@@ -255,6 +270,11 @@ export function gameSpecific(records: GameRecord[], gameKey: StatKey, eligible: 
       out.push({ label: 'Average game length', playerId: null, value: mins >= 60 ? `${Math.floor(mins / 60)} h ${Math.round(mins % 60)} min` : `${Math.round(mins)} min` });
       break;
     }
+  }
+  // FR-22 AC-9: deck games keep each player's busts in their details.
+  if (isDeckStat(gameKey)) {
+    push('Lowest bust rate', best(per((s, r) => (r.rounds ? (num(s.details.busts) ?? 0) / r.rounds : null)), -1), pct);
+    out.push({ label: 'Rounds per game, on average', playerId: null, value: one(avg(games.map((r) => r.rounds)) ?? 0) });
   }
   return out;
 }

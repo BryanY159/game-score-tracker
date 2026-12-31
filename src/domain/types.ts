@@ -36,7 +36,8 @@ export interface GameDefinition {
   available: boolean;
 }
 
-export type GameKey = 'parcheesi' | 'ticketToRide' | 'flip7' | 'dutchBlitz' | 'monopoly';
+/** 'deck': a game played with deck rules at the table (FR-22 AC-9); its name and rules live in the match's settings. */
+export type GameKey = 'parcheesi' | 'ticketToRide' | 'flip7' | 'dutchBlitz' | 'monopoly' | 'deck';
 export type GameTemplate = 'placement' | 'rounds' | 'ticketToRide';
 export type MatchStatus = 'inProgress' | 'finished' | 'cancelled';
 
