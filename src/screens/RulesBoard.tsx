@@ -3,15 +3,15 @@ import { NoWrap } from '../components/NoWrap';
 import { DeckCard } from '../components/DeckCard';
 import { HomeIcon, CancelIcon, UndoIcon } from '../components/Icons';
 import { TableArea } from '../components/TableArea';
-import { tableLayout, type Rotation } from '../domain/decks/seating';
+import { centerColumn, centerFacings, gridStyle, slotStyle, tableLayout } from '../domain/decks/seating';
 import { acceptTap } from '../domain/decks/table';
 import type { TableSession } from '../domain/decks/tableSession';
 import type { CardType } from '../domain/decks/types';
 import { sortHand, type HandOrder } from '../domain/decks/handOrder';
-import { isIn, keptAction, rulesTable, RULES_UNDO_LABEL, shields, type RoundEndReason, type RulesAction } from '../domain/decks/rules/engine';
+import { isIn, keptAction, rulesTable, RULES_UNDO_LABEL, shields, takeable, usable, type RoundEndReason, type RulesAction } from '../domain/decks/rules/engine';
 import { bustText } from '../domain/decks/rules/labels';
-import { alwaysKept, type DeckRules, type Effect } from '../domain/decks/rules/model';
-import { handScore, indexTypes, placements } from '../domain/decks/rules/scoring';
+import { numberBadge, type DeckRules, type Effect } from '../domain/decks/rules/model';
+import { handScore, indexTypes, placements, typeOf } from '../domain/decks/rules/scoring';
 import { CloseButton, DeckIcon, Facing, NOTE_MS, Panel, PanelButton } from './Table';
 
 type Mode = null | { kind: 'lift'; card: string } | { kind: 'menu' } | { kind: 'give'; card: string } | { kind: 'deal'; n: 1 | 2 | 3 } | { kind: 'putOut' };
@@ -26,6 +26,9 @@ export const TARGET_TEXT: Record<Effect, (n?: number) => string> = {
   discard: () => 'Tap to discard',
   shield: () => 'Tap to shield',
   drawAgain: () => 'Tap to draw again',
+  steal: () => 'Tap to steal',
+  allOrNothing: () => 'Tap for all or nothing',
+  discardAll: () => 'Tap to discard all',
 };
 export const END_REASON: Record<RoundEndReason, string> = { allOut: "Everyone's out", bonus: 'Unique numbers bonus', numbers: 'Number cards reached', deckOut: 'Deck ran out' };
 const ordinal = (n: number) => `${n}${n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th'}`;
@@ -56,7 +59,7 @@ export function RulesBoard({
   const state = session.rules!;
   const ix = indexTypes(types);
   const ctx = { types, rules };
-  const layout = tableLayout(players.length, landscape);
+  const layout = tableLayout(players.length, landscape, session.layout);
   const lastTap = useRef<number | null>(null);
   const [mode, setMode] = useState<Mode>(null);
   const [notes, setNotes] = useState<string[]>([]);
@@ -126,14 +129,14 @@ export function RulesBoard({
         {notes[0]}
       </NoWrap>
     );
-  const facings: [Rotation, Rotation] = landscape ? [180, 0] : [90, 270];
+  const facings = centerFacings(layout);
 
   return (
     <div className="pt-safe pb-safe fixed inset-0 flex flex-col bg-bg">
       <h1 className="sr-only">Table</h1>
       <div
         className="relative grid flex-1 gap-2 p-2"
-        style={{ gridTemplateRows: `repeat(${layout.rows}, minmax(0, 1fr))`, gridTemplateColumns: `repeat(${layout.cols}, minmax(0, 1fr))` }}
+        style={gridStyle(layout)}
       >
         {layout.slots.map((slot) => {
           const p = players[slot.seat]!;
@@ -166,6 +169,11 @@ export function RulesBoard({
           const info = (
             <>
               <NoWrap className="shrink-0 tabular text-[17px] font-extrabold" data-totals="">{`${banked} → ${banked + round}`}</NoWrap>
+              {state.aon[id] && (
+                <NoWrap className="shrink-0 rounded-full bg-btn px-2 py-0.5 text-[13px] font-extrabold text-btn-text" data-aon="">
+                  All or nothing
+                </NoWrap>
+              )}
               {sh > 0 && (
                 <NoWrap className="shrink-0 text-[14px] font-extrabold text-text-2" aria-label={`${sh} ${sh === 1 ? 'Shield' : 'Shields'}`}>
                   {sh > 1 ? `🛡 ${sh}` : '🛡'}
@@ -191,7 +199,7 @@ export function RulesBoard({
             overlay = (
               <div className="absolute inset-0 flex items-center justify-center" data-round-result="">
                 <div className="pointer-events-auto flex flex-col items-center gap-0.5 rounded-[20px] bg-bg px-4 py-2 shadow-[0_0_0_1.5px_var(--border)]">
-                  <NoWrap className="text-[14px] font-bold text-text-2">{result.bust ? bustText(result.bust) : `Round ${state.round}`}</NoWrap>
+                  <NoWrap className="text-[14px] font-bold text-text-2">{result.bust ? bustText(result.bust) : result.allOrNothing ? 'All or nothing' : `Round ${state.round}`}</NoWrap>
                   <NoWrap className="tabular text-[24px] leading-none font-extrabold">{signed(result.score)}</NoWrap>
                   <NoWrap className="tabular text-[15px] font-extrabold">{`Total ${state.banked[id]} · ${state.gameOver && places[id] === 1 ? 'Winner' : ordinal(places[id]!)}`}</NoWrap>
                   {state.gameOver ? (
@@ -212,12 +220,11 @@ export function RulesBoard({
             );
           else if (active && !pending && mode?.kind === 'lift') {
             const card = state.hands[id]!.find((c) => c.id === mode.card);
-            const a = card && keptAction(ix, card);
-            const usable = !!a && !alwaysKept(a.effect);
+            const canUse = !!card && usable(state, ix, card);
             overlay = card ? (
               <Panel label={`Card ${card.label}`}>
-                <DeckCard label={card.label} color={card.color} size="sm" aria-hidden="true" />
-                {usable && <PanelButton onClick={() => act({ type: 'use', by: id, card: card.id })}>Use</PanelButton>}
+                <DeckCard label={card.label} color={card.color} size="sm" badge={numberBadge(typeOf(ix, card))} aria-hidden="true" />
+                {canUse && <PanelButton onClick={() => act({ type: 'use', by: id, card: card.id })}>Use</PanelButton>}
                 {manual && <PanelButton onClick={() => act({ type: 'discard', by: id, card: card.id })}>Discard</PanelButton>}
                 {manual && (
                   <PanelButton disabled={!state.seats.some((o) => o !== id && isIn(state, o))} onClick={() => setMode({ kind: 'give', card: card.id })}>
@@ -244,8 +251,7 @@ export function RulesBoard({
           // Tapping a card lifts it only where something can be done with it: Use (a kept action), or the manual tools.
           const liftable = (cid: string) => {
             const c = state.hands[id]!.find((x) => x.id === cid);
-            const a = c && keptAction(ix, c);
-            return manual || (!!a && !alwaysKept(a.effect));
+            return manual || (!!c && usable(state, ix, c));
           };
           let onCard: ((cid: string) => void) | undefined;
           if (cardPick && cardPick.area === id) onCard = (cid) => act({ type: 'choose', by: cardPick.by, card: cid });
@@ -255,7 +261,7 @@ export function RulesBoard({
               if (liftable(cid)) setMode({ kind: 'lift', card: cid });
             };
           return (
-            <div key={id} style={{ gridRow: slot.row, gridColumn: slot.col }} className="min-h-0 min-w-0">
+            <div key={id} style={slotStyle(slot)} className="min-h-0 min-w-0">
               <TableArea
                 player={p}
                 rotation={rotations[id] ?? slot.facing}
@@ -266,6 +272,12 @@ export function RulesBoard({
                 newest={newest(id)}
                 footer={footer}
                 picking={cardPick?.area === id}
+                badgeOf={(c) => numberBadge(typeOf(ix, c))}
+                pickable={
+                  pending?.kind === 'take' && pending.effect !== 'discard' && cardPick?.area === id
+                    ? (c) => takeable(state, ix, rules, id).some((x) => x.id === c.id)
+                    : undefined
+                }
                 liftedId={active && mode?.kind === 'lift' ? mode.card : null}
                 onCard={onCard}
                 onTap={
@@ -279,8 +291,8 @@ export function RulesBoard({
                       ? () => setMode(null)
                       : undefined
                 }
-                // AC-8: hold to stay.
-                onHold={free ? () => act({ type: 'stay', by: id }) : undefined}
+                // AC-8: hold to stay. All or nothing: holding does nothing.
+                onHold={free && !state.aon[id] ? () => act({ type: 'stay', by: id }) : undefined}
                 overlay={overlay}
                 targetLabel={target(id)}
                 onTarget={() => onTarget(id)}
@@ -290,7 +302,7 @@ export function RulesBoard({
         })}
         <div
           className="pointer-events-none absolute z-20 flex -translate-x-1/2 -translate-y-1/2 items-center gap-2"
-          style={{ left: `${layout.center.x * 100}%`, top: `${layout.center.y * 100}%`, flexDirection: landscape ? 'column' : 'row' }}
+          style={{ left: `${layout.center.x * 100}%`, top: `${layout.center.y * 100}%`, flexDirection: centerColumn(layout) ? 'column' : 'row' }}
         >
           {side && <Facing rotation={facings[0]}>{side()}</Facing>}
           <div className="flex items-center gap-2">

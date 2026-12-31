@@ -4,7 +4,7 @@ import { NumField } from '../components/DeckFields';
 import { NoWrap } from '../components/NoWrap';
 import { Toggle } from '../components/Pickers';
 import { Segmented } from '../components/Segmented';
-import type { DeckRules } from '../domain/decks/rules/model';
+import { rulesWarning, type DeckRules } from '../domain/decks/rules/model';
 import type { CardType } from '../domain/decks/types';
 
 /** A titled group of options. */
@@ -46,6 +46,11 @@ export function DeckRulesTab({ rules, onChange, types }: { rules: DeckRules; onC
           ? 'Off: the table works as it does now, with no score kept. Turn on to keep score and save games.'
           : 'The table follows these rules, keeps score and saves each game to History.'}
       </Note>
+      {rulesWarning(rules, types) && (
+        <p role="status" className="m-0 rounded-[12px] bg-surface px-4 py-3 text-[15px] font-bold text-text" data-warning="">
+          {rulesWarning(rules, types)}
+        </p>
+      )}
       <fieldset disabled={off} className={`m-0 flex min-w-0 flex-col gap-3 border-0 p-0 ${off ? 'opacity-45' : ''}`}>
         <Section title="Turns">
           <Segmented
@@ -171,6 +176,11 @@ export function DeckRulesTab({ rules, onChange, types }: { rules: DeckRules; onC
             />
           </div>
           <Note>A tie for the win plays one more round, until there's no tie.</Note>
+        </Section>
+
+        <Section title="Action cards">
+          <Option label="Shields can be stolen" on={rules.stealShields} onChange={(v) => set({ stealShields: v })} />
+          <Note>{rules.stealShields ? 'Steal and Swap can take a Shield.' : "Steal and Swap can't take a Shield. A hand of only Shields has nothing to take."}</Note>
         </Section>
 
         <Section title="Manual actions">

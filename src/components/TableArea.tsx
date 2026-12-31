@@ -12,6 +12,8 @@ export const HOLD_OUT_MS = 600;
 export const RING_AFTER_MS = 150;
 const MOVE_SLOP = 10;
 /** Areas shorter than this (in their own frame) put Undo in the header. */
+/** FR-21 AC-8: under this facing width the header stacks the name over the status. */
+export const NARROW_AREA = 180;
 const SHORT_AREA = 260;
 /** A press on a card longer than this is a hold, not a tap. */
 const CARD_TAP_MS = 500;
@@ -66,6 +68,8 @@ export function TableArea({
   onTarget,
   info,
   picking = false,
+  badgeOf,
+  pickable,
 }: {
   player: TablePlayer;
   rotation: Rotation;
@@ -91,6 +95,10 @@ export function TableArea({
   info?: ReactNode;
   /** FR-22: this area's cards are being picked (swap, discard): they're outlined as targets. */
   picking?: boolean;
+  /** FR-22: the corner badge of a card that also counts as a number. */
+  badgeOf?: (c: Card) => string | undefined;
+  /** While picking, only these cards can be tapped (Shields can't be stolen, for example). */
+  pickable?: (c: Card) => boolean;
 }) {
   const cell = useRef<HTMLDivElement>(null);
   const handBox = useRef<HTMLDivElement>(null);
@@ -115,6 +123,15 @@ export function TableArea({
   // A short area (4 players on a phone) can't spare a row for Undo: it takes the status tag's place,
   // which its label already explains ("Undo out"). Tall areas keep both.
   const inHeader = !!footer && h < SHORT_AREA;
+  // Also stacked when the name would otherwise truncate (a long name beside a status and Undo),
+  // until the area gets wider than when that happened.
+  const nameRef = useRef<HTMLSpanElement>(null);
+  const [stackBelow, setStackBelow] = useState(0);
+  const narrow = w > 0 && (w < NARROW_AREA || w < stackBelow);
+  useLayoutEffect(() => {
+    const el = nameRef.current;
+    if (!narrow && el && el.scrollWidth > el.clientWidth + 1) setStackBelow(w + 1);
+  }, [narrow, w, status, footer, player.name]);
   const scale = handScale(hand.length, handSize.w - 2 * HAND_PAD, handSize.h - 2 * HAND_PAD);
 
   // Tap to draw; hold 0.6 s to go out, with a ring filling under the finger.
@@ -136,6 +153,23 @@ export function TableArea({
   const inner = useRef<HTMLDivElement>(null);
   const cardDown = useRef<number | null>(null);
   const live = !!(onTap || onHold);
+
+  const nameEl = (
+    <NoWrap ref={nameRef} truncate className={`min-w-0 font-extrabold ${narrow ? 'max-w-full text-[17px]' : 'text-[19px]'}`}>
+      {player.name}
+    </NoWrap>
+  );
+  const statusEl =
+    status &&
+    (inHeader ? (
+      <span data-status="" className="sr-only">
+        {status}
+      </span>
+    ) : (
+      <NoWrap data-status="" className={`shrink-0 rounded-full font-extrabold ${narrow ? 'px-2 py-0.5 text-[12px]' : 'px-2.5 py-1 text-[13px]'} ${active ? 'bg-btn text-btn-text' : 'bg-bg text-text'}`}>
+        {status}
+      </NoWrap>
+    ));
 
   return (
     <div
@@ -193,19 +227,18 @@ export function TableArea({
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[22px]" style={{ background: COLOR_HEX[player.color] }} aria-hidden="true">
             {player.emoji}
           </span>
-          <NoWrap truncate className="min-w-0 text-[19px] font-extrabold">
-            {player.name}
-          </NoWrap>
-          {status &&
-            (inHeader ? (
-              <span data-status="" className="sr-only">
-                {status}
-              </span>
-            ) : (
-              <NoWrap data-status="" className={`shrink-0 rounded-full px-2.5 py-1 text-[13px] font-extrabold ${active ? 'bg-btn text-btn-text' : 'bg-bg text-text'}`}>
-                {status}
-              </NoWrap>
-            ))}
+          {/* A narrow area (under ~180 pt across) stacks the name over the status, so the name keeps its room. */}
+          {narrow ? (
+            <div className="flex min-w-0 flex-col items-start gap-0.5" data-stacked="">
+              {nameEl}
+              {statusEl}
+            </div>
+          ) : (
+            <>
+              {nameEl}
+              {statusEl}
+            </>
+          )}
           {inHeader && (
             <>
               <span className="flex-1" />
@@ -218,28 +251,33 @@ export function TableArea({
           <div className="flex flex-wrap content-start" style={{ gap: CARD.gap * scale, padding: HAND_PAD }}>
             {hand.map((c) => {
               const lifted = c.id === liftedId;
+              const canPick = picking && (!pickable || pickable(c));
+              const tappable = !!onCard && (!picking || canPick);
               return (
                 <DeckCard
                   key={c.id}
                   label={c.label}
                   color={c.color}
                   scale={(scale * CARD.w) / 44}
+                  badge={badgeOf?.(c)}
                   className={c.id === newest ? 'deck-flip deck-newest' : ''}
-                  role={onCard ? 'button' : undefined}
+                  role={tappable ? 'button' : undefined}
                   aria-label={`Card ${c.label}`}
-                  aria-pressed={onCard ? lifted : undefined}
+                  aria-pressed={tappable ? lifted : undefined}
+                  aria-disabled={onCard && !tappable ? true : undefined}
                   onPointerDown={(e) => (cardDown.current = e.timeStamp)}
                   onClick={
-                    onCard
+                    tappable
                       ? (e) => {
                           // Holding a card does nothing (AC-12): a long press isn't a tap.
                           if (cardDown.current !== null && e.timeStamp - cardDown.current > CARD_TAP_MS) return;
-                          onCard(c.id);
+                          onCard!(c.id);
                         }
                       : undefined
                   }
                   style={{
-                    outline: lifted ? '3px solid var(--text)' : picking ? '3px solid var(--color-blue)' : undefined,
+                    outline: lifted ? '3px solid var(--text)' : canPick ? '3px solid var(--color-blue)' : undefined,
+                    opacity: picking && !canPick ? 0.45 : undefined,
                     outlineOffset: 2,
                     transition: 'transform 120ms',
                   }}

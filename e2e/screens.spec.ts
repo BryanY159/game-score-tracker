@@ -15,7 +15,8 @@ import { TTR_END, TTR_FINAL_ROUND, TTR_FIVE, TTR_MID, TTR_TIE } from './fixtures
 import { STATS_FLIP7, STATS_HISTORY } from './fixtures/stats';
 import { IPAD_FILE } from './fixtures/merge';
 import { ct, DECKS, NEAR_CAP, NUMBERS, RAINBOW, TINY } from './fixtures/decks';
-import { rulesDeck, rulesSession } from './fixtures/rulesTable';
+import { effectsDeck, rulesDeck, rulesSession } from './fixtures/rulesTable';
+import { layoutsFor } from '../src/domain/decks/seating';
 import { DECK_GAME_ID, DECK_GAMES } from './fixtures/deckGames';
 import type { RulesAction } from '../src/domain/decks/rules/engine';
 import type { TableAction } from '../src/domain/decks/table';
@@ -521,6 +522,96 @@ const SCREENS: Screen[] = [
       },
     };
   }),
+  // 2026-12-31: Steal, All or nothing, Discard all, number-valued actions, and more table layouts.
+  {
+    name: 'table-steal-target',
+    hash: '#/decks',
+    ready: 'Decks',
+    seed: { decks: [effectsDeck({ stealShields: false })] },
+    act: (page: Page) =>
+      seatTable(
+        page,
+        rulesSession(3, effectsDeck({ stealShields: false }), {
+          landscape: isLandscape(page),
+          order: ['n2', 'sh', 'n6', 'n1', 'n4', 'st'],
+          actions: (ids) => [...[0, 1, 2, 0, 1, 2].map((i): RulesAction => ({ type: 'draw', by: ids[i]! })), { type: 'choose', by: ids[2]!, player: ids[1]! }],
+        }),
+      ),
+  },
+  {
+    name: 'table-effects',
+    hash: '#/decks',
+    ready: 'Decks',
+    seed: { decks: [effectsDeck()] },
+    act: (page: Page) =>
+      seatTable(
+        page,
+        rulesSession(3, effectsDeck(), {
+          landscape: isLandscape(page),
+          order: ['an', 'n3', 's5', 'n2'],
+          actions: (ids) => [
+            { type: 'draw', by: ids[0]! },
+            { type: 'choose', by: ids[0]!, player: ids[1]! },
+            { type: 'draw', by: ids[1]! },
+            { type: 'draw', by: ids[2]! },
+            { type: 'choose', by: ids[2]!, player: ids[0]! },
+          ],
+        }),
+      ),
+  },
+  {
+    name: 'deck-rules-aon-warning',
+    hash: `#/decks/${effectsDeck().id}/edit`,
+    ready: 'Edit deck',
+    seed: { decks: [effectsDeck({ bonus: null })] },
+    act: (page: Page) => page.getByRole('radio', { name: /^Rules/ }).click(),
+  },
+  ...(['numbered', 'aon'] as const).map(
+    (k): Screen => ({
+      name: `card-props-${k}`,
+      hash: `#/decks/${NUMBERS.id}/edit`,
+      ready: 'Edit deck',
+      seed: DECKS,
+      act: async (page: Page) => {
+        await page.getByRole('button', { name: 'Edit card Wild' }).first().click();
+        const sheet = page.getByRole('dialog', { name: 'Edit card' });
+        await sheet.getByRole('radio', { name: 'Action' }).click();
+        if (k === 'aon') await sheet.getByRole('radio', { name: 'All or nothing' }).click();
+        else {
+          await sheet.getByRole('radio', { name: 'Discard all' }).click();
+          await sheet.getByRole('radio', { name: 'Number cards only' }).click();
+          await sheet.getByRole('switch', { name: 'Also counts as a number' }).click();
+          await sheet.getByRole('textbox', { name: /Number value/ }).fill('12');
+        }
+        await page.locator(':focus').blur();
+        await sheet.evaluate((d) => d.querySelectorAll('*').forEach((el) => el.scrollHeight > el.clientHeight + 1 && getComputedStyle(el).overflowY !== 'visible' && (el.scrollTop = el.scrollHeight)));
+      },
+    }),
+  ),
+  ...[2, 3, 4].flatMap((n) =>
+    layoutsFor(n).flatMap((id): Screen[] => {
+      const d = rulesDeck();
+      return [
+        { name: `table-seats-${n}-${id}`, hash: '#/decks', ready: 'Decks', act: (page: Page) => seatTable(page, tableSession(n, { landscape: isLandscape(page), phase: 'seats', layout: id })) },
+        {
+          name: `table-layout-${n}-${id}`,
+          hash: '#/decks',
+          ready: 'Decks',
+          seed: { decks: [d] },
+          act: (page: Page) =>
+            seatTable(
+              page,
+              rulesSession(n, d, {
+                landscape: isLandscape(page),
+                layout: id,
+                order: ['n3', 'n5', 'n7', 'sh', 'x2', 'n6', 'p3', 'n1', 'n2'],
+                actions: (ids) => Array.from({ length: 2 * ids.length }, (_, i): RulesAction => ({ type: 'draw', by: ids[i % ids.length]! })),
+              }),
+            ),
+        },
+      ];
+    }),
+  ),
   {
     name: 'table-hold-ring',
     hash: '#/decks',

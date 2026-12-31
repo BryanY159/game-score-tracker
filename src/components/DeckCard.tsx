@@ -26,8 +26,17 @@ export function DeckCard({
   scale = 1,
   className = '',
   style,
+  badge,
   ...rest
-}: { label: string; color: DeckColor; size?: DeckCardSize; /** Table hands shrink as they grow (FR-21 AC-9). */ scale?: number } & HTMLAttributes<HTMLSpanElement>) {
+}: {
+  label: string;
+  color: DeckColor;
+  size?: DeckCardSize;
+  /** Table hands shrink as they grow (FR-21 AC-9). */
+  scale?: number;
+  /** FR-22 AC-2: an action that also counts as a number shows its Number value in the corner. */
+  badge?: string;
+} & HTMLAttributes<HTMLSpanElement>) {
   const z = SIZES[size];
   const font = (labelLength(label) <= 2 ? z.big : z.small) * scale;
   const text = useRef<HTMLSpanElement>(null);
@@ -62,6 +71,24 @@ export function DeckCard({
       <span ref={text} className="whitespace-nowrap" style={{ fontFamily: 'var(--font-deck-card, var(--font-sans))' }}>
         {label || <span className="opacity-45">?</span>}
       </span>
+      {badge !== undefined && (
+        <span
+          data-badge=""
+          aria-hidden="true"
+          className="absolute flex items-center justify-center rounded-full bg-bg leading-none font-extrabold whitespace-nowrap text-text"
+          style={{
+            top: 2 * scale,
+            left: 2 * scale,
+            minWidth: Math.max(12, (size === 'lg' ? 30 : 16) * scale),
+            height: Math.max(12, (size === 'lg' ? 30 : 16) * scale),
+            padding: `0 ${2 * scale}px`,
+            fontSize: Math.max(8, (size === 'lg' ? 18 : 10) * scale),
+            letterSpacing: '-0.03em',
+          }}
+        >
+          {badge}
+        </span>
+      )}
     </span>
   );
 }

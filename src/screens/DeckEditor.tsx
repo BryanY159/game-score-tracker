@@ -18,6 +18,7 @@ import { MAX_CARDS, MAX_COUNT, MAX_LABEL, MAX_NAME, type CardType } from '../dom
 import { handOrderOf, type HandOrder } from '../domain/decks/handOrder';
 import {
   alwaysKept,
+  AON_WARNING,
   DEFAULT_ACTION,
   DEFAULT_RULES,
   defaultMod,
@@ -28,8 +29,9 @@ import {
   normalizeAction,
   pointsOf,
   rulesOf,
+  numberBadge,
   TARGET_LABEL,
-  TARGETS,
+  targetsOffered,
   typeProblem,
   type ActionSpec,
   type CardKind,
@@ -41,6 +43,8 @@ import { DeckRulesTab } from './DeckRulesTab';
 import { DECK_HUES, type DeckColor } from '../domain/decks/palette';
 import { plural } from './Decks';
 import { field, IntField, NumField, toInt } from '../components/DeckFields';
+import { Toggle } from '../components/Pickers';
+import { labelNumber } from '../domain/decks/handOrder';
 
 /** A hyphen typed before a number becomes the real minus sign the app uses ("−5"). */
 export function normalizeLabel(label: string): string {
@@ -200,7 +204,7 @@ function DeckEditor() {
                         aria-label={r.label ? `Edit card ${r.label}` : 'Edit card with no label'}
                         className="flex h-[60px] shrink-0 items-center rounded-[10px]"
                       >
-                        <DeckCard label={r.label} color={r.color} />
+                        <DeckCard label={r.label} color={r.color} badge={numberBadge(r)} />
                       </button>
                       {/* FR-22: what the card does, when it isn't a plain Number worth its label. */}
                       <NoWrap className="min-w-0 flex-1 text-[14px] font-bold text-text-2" data-kind-tag="">
@@ -274,6 +278,7 @@ function DeckEditor() {
       {editingRow && (
         <CardSheet
           row={editingRow}
+          bonusOn={rules.bonus !== null}
           maxCount={Math.min(MAX_COUNT, editingRow.count + roomLeft(rows))}
           onClose={() => setEditing(null)}
           onSave={(patch) => change(rows.map((r) => (r.id === editingRow.id ? { ...r, ...patch } : r)))}
@@ -344,17 +349,37 @@ const SHORT_EFFECT: Record<Effect, string> = {
   drawAgain: 'Again',
   swap: 'Swap',
   discard: 'Discard',
+  steal: 'Steal',
+  allOrNothing: 'All in',
+  discardAll: 'Clear',
 };
 /** A short tag for a card row: "12 pts", "×2", "+4", "Skip", "Draw 2". Empty for a Number worth its label. */
 export function kindTag(t: CardType): string {
   const k = kindOf(t);
   if (k === 'modifier') return t.mod ? (t.mod.op === 'times' ? `×${t.mod.n}` : `${t.mod.n < 0 ? '−' : '+'}${Math.abs(t.mod.n)}`) : '';
-  if (k === 'action') return t.action ? (t.action.effect === 'drawN' ? `Draw ${t.action.n ?? 2}` : SHORT_EFFECT[t.action.effect]) : '';
+  if (k === 'action') {
+    if (!t.action) return '';
+    const tag = t.action.effect === 'drawN' ? `Draw ${t.action.n ?? 2}` : SHORT_EFFECT[t.action.effect];
+    return typeof t.action.asNumber === 'number' ? `${tag} · ${t.action.asNumber}` : tag;
+  }
   return t.points !== undefined && t.points !== pointsOf({ label: t.label }) ? `${t.points} pts` : '';
 }
 
 /** FR-22 AC-2: one card type's properties: label, color, count and kind (Number, Modifier, Action). */
-function CardSheet({ row, maxCount, onClose, onSave }: { row: CardType; maxCount: number; onClose: () => void; onSave: (patch: Partial<CardType>) => void }) {
+function CardSheet({
+  row,
+  maxCount,
+  bonusOn,
+  onClose,
+  onSave,
+}: {
+  row: CardType;
+  maxCount: number;
+  /** The deck's unique numbers bonus is on (All or nothing needs it). */
+  bonusOn: boolean;
+  onClose: () => void;
+  onSave: (patch: Partial<CardType>) => void;
+}) {
   const [label, setLabel] = useState(row.label);
   const [color, setColor] = useState<DeckColor>(row.color);
   const [count, setCount] = useState(row.count);
@@ -396,7 +421,7 @@ function CardSheet({ row, maxCount, onClose, onSave }: { row: CardType; maxCount
     >
       <div className="flex flex-col gap-4 pb-2">
         <div className="flex items-center gap-3">
-          <DeckCard label={ok ? clean : row.label} color={color} />
+          <DeckCard label={ok ? clean : row.label} color={color} badge={kind === 'action' ? numberBadge({ kind, action }) : undefined} />
           <label className="flex min-w-0 flex-1 flex-col gap-1">
             <span className="text-[13px] font-bold text-text-2">Label, up to {MAX_LABEL} characters</span>
             <input
@@ -483,6 +508,25 @@ function CardSheet({ row, maxCount, onClose, onSave }: { row: CardType; maxCount
               ))}
             </div>
             {action.effect === 'drawN' && <NumField label="N (1 to 5)" value={action.n ?? NaN} onChange={(n) => setAction({ ...action, n })} />}
+            {action.effect === 'discardAll' && (
+              <div className="flex flex-col gap-2">
+                <NoWrap className="text-[13px] font-bold text-text-2">Discard</NoWrap>
+                <Segmented
+                  label="Discard"
+                  value={action.discardWhat ?? 'all'}
+                  onChange={(discardWhat) => setAction({ ...action, discardWhat })}
+                  options={[
+                    { value: 'all', label: 'Everything' },
+                    { value: 'numbers', label: 'Number cards only' },
+                  ]}
+                />
+              </div>
+            )}
+            {action.effect === 'allOrNothing' && !bonusOn && (
+              <p role="status" className="m-0 rounded-[12px] bg-surface px-3 py-2 text-[14px] font-bold text-text" data-warning="">
+                {AON_WARNING}
+              </p>
+            )}
             {alwaysKept(action.effect) ? (
               <p className="m-0 text-[14px] text-text-2">Always kept: it cancels your next bust by itself.</p>
             ) : (
@@ -506,10 +550,21 @@ function CardSheet({ row, maxCount, onClose, onSave }: { row: CardType; maxCount
                   label="Target"
                   value={action.target}
                   onChange={(target) => setAction({ ...action, target })}
-                  columns={2}
-                  options={TARGETS.map((t) => ({ value: t, label: TARGET_LABEL[t] }))}
+                  columns={targetsOffered(action.effect).length === 3 ? 3 : 2}
+                  options={targetsOffered(action.effect).map((t) => ({ value: t, label: TARGET_LABEL[t] }))}
                 />
               </div>
+            )}
+            <div className="flex min-h-11 items-center justify-between gap-3">
+              <NoWrap className="min-w-0 text-[16px] font-bold">Also counts as a number</NoWrap>
+              <Toggle
+                checked={action.asNumber !== undefined}
+                label="Also counts as a number"
+                onChange={(v) => setAction(v ? { ...action, asNumber: labelNumber(clean) ?? 0 } : (({ asNumber: _a, ...rest }) => (void _a, rest))(action))}
+              />
+            </div>
+            {action.asNumber !== undefined && (
+              <NumField label="Number value (−99 to 999)" signed value={action.asNumber} onChange={(n) => setAction({ ...action, asNumber: n })} />
             )}
           </div>
         )}

@@ -2,7 +2,7 @@ import { toCards } from '../build';
 import { nextSeed, seeded, shuffle } from '../shuffle';
 import { takeTop } from '../table';
 import type { Card, CardType } from '../types';
-import { alwaysKept, kindOf, normalizeAction, type ActionSpec, type DeckRules, type Effect } from './model';
+import { alwaysKept, kindOf, normalizeAction, numberBadge, numberValue, type ActionSpec, type DeckRules, type Effect } from './model';
 import { bustScore, distinctNumbers, gameEnd, handScore, indexTypes, isDuplicate, numberCards, typeOf, type TypeIndex } from './scoring';
 
 /**
@@ -33,6 +33,8 @@ export interface PlayerRoundResult {
   status: Status;
   bust: BustReason | null;
   manual: ManualEntry[];
+  /** All or nothing was on: only the unique numbers bonus scores; anything else is 0. */
+  allOrNothing?: boolean;
 }
 export interface RoundResult {
   number: number;
@@ -45,7 +47,7 @@ type Task = { t: 'draw'; who: string; forced: boolean } | { t: 'resolve'; who: s
 /** What the chain waits on: a player, or a card in someone's hand. */
 export type Pending =
   | { kind: 'target'; by: string; card: Card; effect: Effect; allowed: string[] }
-  | { kind: 'take'; by: string; card: Card; from: string; effect: 'swap' | 'discard' }
+  | { kind: 'take'; by: string; card: Card; from: string; effect: 'swap' | 'discard' | 'steal' }
   | { kind: 'giveBack'; by: string; card: Card; to: string; taken: string };
 
 export interface RulesCore {
@@ -58,6 +60,10 @@ export interface RulesCore {
   skipNext: Record<string, boolean>;
   bonus: Record<string, number>;
   manual: Record<string, ManualEntry[]>;
+  /** All or nothing resolved on this player this round: they can't stay. */
+  aon: Record<string, boolean>;
+  /** Cards whose action is used up: they stay in the hand as numbers (Also counts as a number). */
+  spent: string[];
   active: string | null;
   starter: string;
   round: number;
@@ -126,6 +132,8 @@ export function startRules(types: readonly CardType[], seats: string[], starter:
     skipNext: per(seats, () => false),
     bonus: per(seats, () => 0),
     manual: per(seats, () => []),
+    aon: per(seats, () => false),
+    spent: [],
     active: starter,
     starter,
     round: 1,
@@ -164,6 +172,19 @@ export function keptAction(ix: TypeIndex, card: Card): ActionSpec | null {
   return t && kindOf(t) === 'action' && t.action ? normalizeAction(t.action) : null;
 }
 const isShield = (ix: TypeIndex, card: Card) => keptAction(ix, card)?.effect === 'shield';
+/** A kept action that can still be used on your turn (Use): not a Shield, not used up. */
+export function usable(c: Pick<RulesCore, 'spent'>, ix: TypeIndex, card: Card): boolean {
+  const a = keptAction(ix, card);
+  return !!a && !alwaysKept(a.effect) && !c.spent.includes(card.id);
+}
+/** The cards Steal and Swap may take from a hand: Shields only if the deck lets them be stolen. */
+export function takeable(c: Pick<RulesCore, 'hands'>, ix: TypeIndex, rules: DeckRules, id: string): Card[] {
+  return c.hands[id]!.filter((x) => rules.stealShields || !isShield(ix, x));
+}
+const countsAsNumber = (ix: TypeIndex, card: Card): boolean => {
+  const t = typeOf(ix, card);
+  return !!t && kindOf(t) === 'action' && numberValue(t) !== null;
+};
 /** How many Shields a player holds (each cancels one bust, rule 3). */
 export const shields = (c: RulesCore, ix: TypeIndex, id: string): number => c.hands[id]!.filter((x) => isShield(ix, x)).length;
 
@@ -183,7 +204,7 @@ function afterCardIn(c0: RulesCore, ctx: RulesCtx, ix: TypeIndex, id: string, ca
   const t = typeOf(ix, card);
   let reason: BustReason | null = null;
   if (drawn && r.bustType !== null && t?.id === r.bustType) reason = { kind: 'card', label: card.label };
-  else if (r.bustDuplicate && isDuplicate(ix, c.hands[id]!, card, r.bustDuplicate)) reason = { kind: 'duplicate', label: card.label };
+  else if (r.bustDuplicate && isDuplicate(ix, c.hands[id]!, card, r.bustDuplicate)) reason = { kind: 'duplicate', label: countsAsNumber(ix, card) ? numberBadge(typeOf(ix, card))! : card.label };
   else if (r.bustOver !== null && handScore(ix, c.hands[id]!, r).score > r.bustOver) reason = { kind: 'over', n: r.bustOver };
   if (reason) {
     const hand = c.hands[id]!;
@@ -209,8 +230,29 @@ function afterCardIn(c0: RulesCore, ctx: RulesCtx, ix: TypeIndex, id: string, ca
   return c;
 }
 
+/**
+ * An action card is done: to the discard pile, or (Also counts as a number) into its owner's hand,
+ * used up, where it counts toward bust, the bonus and N cards like any number.
+ */
+function spend(c0: RulesCore, ctx: RulesCtx, ix: TypeIndex, owner: string, card: Card): RulesCore {
+  if (!countsAsNumber(ix, card) || !isIn(c0, owner)) return toDiscard(c0, card);
+  let c = setHand(c0, owner, [...c0.hands[owner]!, card]);
+  c = { ...c, spent: c.spent.includes(card.id) ? c.spent : [...c.spent, card.id] };
+  return afterCardIn(c, ctx, ix, owner, card, false);
+}
+
 /** Who an action may target (AC-6 rule 4 fallbacks): a list to choose from, or one forced player, or nobody. */
-export function targetsFor(c: RulesCore, by: string, a: ActionSpec): { choose: string[] } | { one: string } | null {
+export function targetsFor(c: RulesCore, by: string, a: ActionSpec, rules?: DeckRules, ix?: TypeIndex): { choose: string[] } | { one: string } | null {
+  // Steal: only another player with a card to take; with none, no one to target (rule 4).
+  if (a.effect === 'steal') {
+    const has = (id: string) => id !== by && isIn(c, id) && (!rules || !ix ? c.hands[id]!.length > 0 : takeable(c, ix, rules, id).length > 0);
+    if (a.target === 'next') {
+      const n = nextOther(c, by);
+      return n && has(n) ? { one: n } : null;
+    }
+    const ok = c.seats.filter(has);
+    return ok.length ? { choose: ok } : null;
+  }
   const ins = inPlayers(c);
   const drawerIn = isIn(c, by);
   if (a.target === 'self') return drawerIn ? { one: by } : null;
@@ -223,28 +265,47 @@ export function targetsFor(c: RulesCore, by: string, a: ActionSpec): { choose: s
   return drawerIn ? { one: by } : null;
 }
 
-/** Apply an action card's effect on a chosen target (AC-7). Swap and discard then wait on a card. */
+/** Apply an action card's effect on a chosen target (AC-7). Swap, discard and steal then wait on a card. */
 function applyEffect(c0: RulesCore, ctx: RulesCtx, ix: TypeIndex, by: string, card: Card, effect: Effect, to: string): RulesCore {
   let c = c0;
+  const done = (x: RulesCore) => spend(x, ctx, ix, by, card);
   switch (effect) {
     case 'give':
       c = setHand(c, to, [...c.hands[to]!, card]);
+      if (countsAsNumber(ix, card)) c = { ...c, spent: [...c.spent, card.id] };
       return afterCardIn(c, ctx, ix, to, card, false);
     case 'skip':
-      return toDiscard({ ...c, skipNext: { ...c.skipNext, [to]: true } }, card);
+      return done({ ...c, skipNext: { ...c.skipNext, [to]: true } });
     case 'drawN': {
       const n = keptAction(ix, card)?.n ?? 2;
       const draws: Task[] = Array.from({ length: n }, () => ({ t: 'draw', who: to, forced: true }));
-      return toDiscard({ ...c, queue: [...draws, ...c.queue] }, card);
+      return done({ ...c, queue: [...draws, ...c.queue] });
     }
     case 'putOut':
-      return toDiscard({ ...c, status: { ...c.status, [to]: 'putOut' } }, card);
+      return done({ ...c, status: { ...c.status, [to]: 'putOut' } });
     case 'drawAgain':
-      return toDiscard({ ...c, queue: [{ t: 'draw', who: by, forced: true }, ...c.queue] }, card);
+      return done({ ...c, queue: [{ t: 'draw', who: by, forced: true }, ...c.queue] });
+    case 'allOrNothing':
+      // More than one on the same player has no extra effect.
+      return done({ ...c, aon: { ...c.aon, [to]: true } });
+    case 'discardAll': {
+      // Shields don't block it; with "Everything" they go too. The player stays in.
+      const what = keptAction(ix, card)?.discardWhat ?? 'all';
+      const gone = what === 'all' ? c.hands[to]! : numberCards(ix, c.hands[to]!).map((n) => n.card);
+      c = setHand(
+        c,
+        to,
+        c.hands[to]!.filter((x) => !gone.includes(x)),
+      );
+      return done({ ...c, discard: [...c.discard, ...gone] });
+    }
     case 'swap':
     case 'discard':
-      if (!c.hands[to]!.length) return note(toDiscard(c, card), NOTE.noCards);
+    case 'steal': {
+      const cards = effect === 'discard' ? c.hands[to]! : takeable(c, ix, ctx.rules, to);
+      if (!cards.length) return note(done(c), NOTE.noCards);
       return { ...c, pending: { kind: 'take', by, card, from: to, effect } };
+    }
     case 'shield':
       // Always kept; never resolved here.
       return setHand(c, by, [...c.hands[by]!, card]);
@@ -257,8 +318,8 @@ function resolveAction(c0: RulesCore, ctx: RulesCtx, ix: TypeIndex, by: string, 
   if (!c.chain) return c;
   if (c.chain.count >= CHAIN_CAP) return note(toDiscard(c, card), NOTE.chainLimit);
   c = { ...c, chain: { ...c.chain, count: c.chain.count + 1 } };
-  const tg = targetsFor(c, by, a);
-  if (!tg) return note(toDiscard(c, card), NOTE.noTarget);
+  const tg = targetsFor(c, by, a, ctx.rules, ix);
+  if (!tg) return note(spend(c, ctx, ix, by, card), NOTE.noTarget);
   if ('one' in tg) return applyEffect(c, ctx, ix, by, card, a.effect, tg.one);
   return { ...c, pending: { kind: 'target', by, card, effect: a.effect, allowed: tg.choose } };
 }
@@ -303,6 +364,8 @@ function run(c0: RulesCore, ctx: RulesCtx, ix: TypeIndex): RulesCore {
     }
     if (a.when === 'keep' || alwaysKept(a.effect)) {
       c = setHand(c, who, [...c.hands[who]!, card]);
+      // A kept action that also counts as a number counts from the moment it lands.
+      if (countsAsNumber(ix, card)) c = afterCardIn(c, ctx, ix, who, card, true);
       continue;
     }
     c = resolveAction(c, ctx, ix, who, card, a);
@@ -363,8 +426,12 @@ export function roundResult(c: RulesCore, ctx: RulesCtx, reason: RoundEndReason)
   const players = Object.fromEntries(
     c.seats.map((id) => {
       const h = handScore(ix, c.hands[id]!, ctx.rules, c.bonus[id]);
-      const score = c.status[id] === 'bust' ? bustScore(h.score, ctx.rules.bustKeepPct) : h.score;
-      return [id, { ...h, score, bonus: c.bonus[id]!, status: c.status[id]!, bust: c.bust[id]!, manual: c.manual[id]! } satisfies PlayerRoundResult];
+      const aon = !!c.aon[id];
+      // All or nothing: only reaching the bonus yourself scores (the round plus the bonus); anything else is 0.
+      const score = aon ? (c.bonus[id]! > 0 ? h.score : 0) : c.status[id] === 'bust' ? bustScore(h.score, ctx.rules.bustKeepPct) : h.score;
+      const out: PlayerRoundResult = { ...h, score, bonus: c.bonus[id]!, status: c.status[id]!, bust: c.bust[id]!, manual: c.manual[id]! };
+      if (aon) out.allOrNothing = true;
+      return [id, out];
     }),
   );
   return { number: c.round, reason, players };
@@ -399,6 +466,8 @@ export function rulesTable(state: RulesState, action: RulesAction, ctx: RulesCtx
       skipNext: per(s, () => false),
       bonus: per(s, () => 0),
       manual: per(s, () => []),
+      aon: per(s, () => false),
+      spent: [],
       active: starter,
       starter,
       round: before.round + 1,
@@ -425,11 +494,18 @@ export function rulesTable(state: RulesState, action: RulesAction, ctx: RulesCtx
         p.from,
         c.hands[p.from]!.filter((x) => x.id !== taken.id),
       );
-      if (p.effect === 'discard') c = toDiscard(toDiscard(c, taken), p.card);
-      else {
+      if (p.effect !== 'discard' && !takeable(before, ix, r, p.from).some((x) => x.id === taken.id)) return state;
+      if (p.effect === 'discard') c = spend(toDiscard(c, taken), ctx, ix, p.by, p.card);
+      else if (p.effect === 'steal') {
+        // Rule 6: a stolen card counts toward the thief's bust at once.
         c = setHand(c, p.by, [...c.hands[p.by]!, taken]);
-        c = toDiscard(c, p.card);
         c = afterCardIn(c, ctx, ix, p.by, taken, false);
+        if (!c.roundEnd) c = spend(c, ctx, ix, p.by, p.card);
+        else c = toDiscard(c, p.card);
+      } else {
+        c = setHand(c, p.by, [...c.hands[p.by]!, taken]);
+        c = afterCardIn(c, ctx, ix, p.by, taken, false);
+        c = c.roundEnd ? toDiscard(c, p.card) : spend(c, ctx, ix, p.by, p.card);
         const mine = c.hands[p.by]!.filter((x) => x.id !== taken.id);
         // Swap: give one of yours back, unless you have no other cards or you just busted.
         if (mine.length && isIn(c, p.by) && p.from !== p.by && !c.roundEnd) c = { ...c, pending: { kind: 'giveBack', by: p.by, card: p.card, to: p.from, taken: taken.id } };
@@ -458,13 +534,15 @@ export function rulesTable(state: RulesState, action: RulesAction, ctx: RulesCtx
     case 'draw':
       return done(run(begin(before, 'draw', by, [{ t: 'draw', who: by, forced: false }]), ctx, ix), 'draw', by);
     case 'stay': {
+      // All or nothing: no staying for the rest of the round.
+      if (before.aon[by]) return state;
       const c = begin({ ...before, status: { ...before.status, [by]: 'stayed' } }, 'manual', by, []);
       return done(run(c, ctx, ix), 'stay', by);
     }
     case 'use': {
       const card = before.hands[by]!.find((x) => x.id === action.card);
       const a = card && keptAction(ix, card);
-      if (!card || !a || alwaysKept(a.effect)) return state;
+      if (!card || !a || !usable(before, ix, card)) return state;
       const c = begin(
         setHand(
           before,

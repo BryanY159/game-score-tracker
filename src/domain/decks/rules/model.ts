@@ -8,7 +8,7 @@ export interface Modifier {
   /** plus: −99 to 99; times: 2 to 5. */
   n: number;
 }
-export type Effect = 'give' | 'skip' | 'drawN' | 'putOut' | 'shield' | 'drawAgain' | 'swap' | 'discard';
+export type Effect = 'give' | 'skip' | 'drawN' | 'putOut' | 'shield' | 'drawAgain' | 'swap' | 'discard' | 'steal' | 'allOrNothing' | 'discardAll';
 export type Target = 'any' | 'other' | 'self' | 'next';
 export interface ActionSpec {
   effect: Effect;
@@ -16,9 +16,13 @@ export interface ActionSpec {
   n?: number;
   when: 'now' | 'keep';
   target: Target;
+  /** Discard all only: everything (the default) or Number cards only. */
+  discardWhat?: 'all' | 'numbers';
+  /** "Also counts as a number": after it resolves it stays in the hand as this Number value. */
+  asNumber?: number;
 }
 
-export const EFFECTS: Effect[] = ['give', 'skip', 'drawN', 'putOut', 'shield', 'drawAgain', 'swap', 'discard'];
+export const EFFECTS: Effect[] = ['give', 'skip', 'drawN', 'putOut', 'shield', 'drawAgain', 'swap', 'discard', 'steal', 'allOrNothing', 'discardAll'];
 export const EFFECT_LABEL: Record<Effect, string> = {
   give: 'Give this card',
   skip: "Skip a player's next turn",
@@ -28,12 +32,17 @@ export const EFFECT_LABEL: Record<Effect, string> = {
   drawAgain: 'Draw again',
   swap: 'Swap a card with a player',
   discard: 'Discard a card from a player',
+  steal: 'Steal a card from a player',
+  allOrNothing: 'All or nothing',
+  discardAll: 'Discard all',
 };
 export const TARGETS: Target[] = ['any', 'other', 'self', 'next'];
 export const TARGET_LABEL: Record<Target, string> = { any: 'Any player', other: 'Another player', self: 'Yourself', next: 'Next player' };
 /** Shield and Draw again always target the drawer; a Shield is always kept. */
 export const fixedTarget = (e: Effect): boolean => e === 'shield' || e === 'drawAgain';
 export const alwaysKept = (e: Effect): boolean => e === 'shield';
+/** The targets an effect offers: Steal never targets yourself. */
+export const targetsOffered = (e: Effect): Target[] => (e === 'steal' ? TARGETS.filter((t) => t !== 'self') : TARGETS);
 
 export const POINTS_MIN = -99;
 export const POINTS_MAX = 999;
@@ -68,6 +77,8 @@ export interface DeckRules {
   winner: 'high' | 'low';
   /** Revision 2026-12-31: off hides Discard, Give, Deal to…, Put out… and Skip in rules games. */
   allowManual: boolean;
+  /** Steal and Swap may take a Shield (on by default). */
+  stealShields: boolean;
 }
 
 export const DEFAULT_RULES: DeckRules = {
@@ -84,6 +95,7 @@ export const DEFAULT_RULES: DeckRules = {
   end: { kind: 'target', n: 200 },
   winner: 'high',
   allowManual: false,
+  stealShields: true,
 };
 
 /** The rules in effect: `null` (presets, older decks) is the defaults, with rules off. */
@@ -114,9 +126,19 @@ export function normalizeType(t: CardType): CardType {
   return out;
 }
 export function normalizeAction(a: ActionSpec): ActionSpec {
-  const out: ActionSpec = { effect: a.effect, when: alwaysKept(a.effect) ? 'keep' : a.when, target: fixedTarget(a.effect) ? 'self' : a.target };
+  const target = fixedTarget(a.effect) ? 'self' : targetsOffered(a.effect).includes(a.target) ? a.target : 'other';
+  const out: ActionSpec = { effect: a.effect, when: alwaysKept(a.effect) ? 'keep' : a.when, target };
   if (a.effect === 'drawN') out.n = a.n ?? 2;
+  if (a.effect === 'discardAll') out.discardWhat = a.discardWhat ?? 'all';
+  if (typeof a.asNumber === 'number') out.asNumber = a.asNumber;
   return out;
+}
+/** A card type's Number value: a Number's points, or an action that also counts as a number; else null. */
+export function numberValue(t: Pick<CardType, 'kind' | 'points' | 'label' | 'action'>): number | null {
+  const k = kindOf(t);
+  if (k === 'number') return pointsOf(t);
+  if (k === 'action' && typeof t.action?.asNumber === 'number') return t.action.asNumber;
+  return null;
 }
 export function normalizeDeck<D extends Pick<Deck, 'cards'> & { rules?: DeckRules | null }>(d: D): D & { rules: DeckRules | null } {
   return { ...d, cards: d.cards.map(normalizeType), rules: d.rules ? rulesOf(d) : null };
@@ -136,6 +158,7 @@ export function typeProblem(t: CardType): string | null {
   if (k === 'action') {
     if (!t.action || !EFFECTS.includes(t.action.effect)) return 'Pick an effect';
     if (t.action.effect === 'drawN' && !int(t.action.n, DRAW_N_MIN, DRAW_N_MAX)) return `Draw N is ${DRAW_N_MIN} to ${DRAW_N_MAX}`;
+    if (t.action.asNumber !== undefined && !int(t.action.asNumber, POINTS_MIN, POINTS_MAX)) return `Number value is ${POINTS_MIN} to ${POINTS_MAX}`;
   }
   return null;
 }
@@ -153,4 +176,17 @@ export function rulesProblem(r: DeckRules, types: readonly CardType[]): string |
   const canBust = r.bustDuplicate !== null || r.bustOver !== null || r.bustType !== null;
   if (!canBust && r.endNumbers === null && !r.endDeckOut && r.bonus === null) return 'Add a way to bust or end the round';
   return null;
+}
+
+export const AON_WARNING = 'All or nothing needs the unique numbers bonus';
+/** A warning that doesn't block saving: All or nothing can only be won through the unique numbers bonus. */
+export function rulesWarning(r: DeckRules, types: readonly CardType[]): string | null {
+  return r.useRules && r.bonus === null && types.some(isAllOrNothing) ? AON_WARNING : null;
+}
+export const isAllOrNothing = (t: Pick<CardType, 'kind' | 'action'>): boolean => kindOf(t) === 'action' && t.action?.effect === 'allOrNothing';
+
+/** The corner badge of an action that also counts as a number ("5", "−2"); none otherwise. */
+export function numberBadge(t: Pick<CardType, 'kind' | 'action'> | undefined): string | undefined {
+  const v = t && kindOf(t) === 'action' ? t.action?.asNumber : undefined;
+  return typeof v === 'number' ? (v < 0 ? `−${-v}` : String(v)) : undefined;
 }
