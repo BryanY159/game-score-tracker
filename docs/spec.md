@@ -351,6 +351,17 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
   - **Live total:** a running card total. The deck is capped at **500 cards**: + buttons and Add range stop at the cap, with "500 cards max".
   - **Save rules:** Save needs a name of 1–30 characters and at least one card. Leaving with unsaved changes asks to confirm.
   - **No wrapping (NFR-6):** labels never wrap. 3–4 character labels use a smaller font size so they fit the card.
+- **AC-5a Editor changes (2026-12-31, FR-22 batch).** These replace the "?" default label and the profile-palette colors above:
+  - **New card labels:**
+    - Add card and every new row start with an **empty label**. "?" shows only as grey placeholder text.
+    - The label field gets focus right away, so the iPhone keyboard opens.
+    - Tapping an existing label selects all of its text, so typing replaces it.
+  - **Saving:** a card type with an empty label can't be saved. Its row shows "Add a label" in red text, and Save points to the first such row.
+  - **Color:** comes from the **deck card palette** (§6), shown as a 6-column grid of swatches. Each swatch is at least 44 pt, with a check on the selected one.
+    - Add card uses the next palette color.
+    - Add range "Cycle colors" steps through the 20 hue colors in palette order.
+  - **Ranges:** Add range still makes numeric labels.
+  - **Tabs:** the editor has **Cards | Rules** tabs (FR-22).
 - **AC-6 Solo play.**
   - Tapping the deck flips the top card onto a face-up pile.
   - A strip shows the last 8 flips, newest first.
@@ -411,6 +422,148 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
   - The screen stays awake during table play (Screen Wake Lock, re-requested when the app returns to the foreground).
   - Reduce Motion turns deal and flip animations into instant changes.
   - Tap targets are at least 44 pt, cards included.
+- **AC-20 Hand order (added 2026-12-31).**
+  - **The setting:** a deck setting on the Cards tab, under the name. The options are:
+    - **Draw order** (the default).
+    - **Value high to low.**
+    - **Value low to high.**
+    - **Grouped:** Numbers by value (low to high), then Modifiers, then Actions. Within each group, ties keep draw order.
+  - **Value:** a card's points if it has them (FR-22), otherwise the number in its label ("−3" is −3, "+4" is 4, "×2" is 2). Labels with no number go last, alphabetically.
+  - **Where it applies:**
+    - **Table:** every hand.
+    - **Solo play:** the recent strip. The pile's top card is always the newest flip.
+  - **Highlight:** the newest card keeps its ~1 s highlight in its sorted position.
+  - **Presets** use Draw order. To change it, duplicate the preset.
+
+### FR-22 Deck rules (added 2026-12-31)
+
+**General**
+- **AC-1 Scope.** An optional, generic toolkit of mechanics, configured per deck on the editor's Rules tab.
+  - Rules belong to a deck. To make another game with the same cards, duplicate the deck and change its rules.
+  - There are no rule presets.
+  - **Use rules off** (the default): the deck behaves exactly as FR-21 describes.
+  - **Use rules on:** the table enforces the rules, keeps score, and saves games (AC-9).
+  - Solo play ignores rules, except hand order.
+
+**Card properties**
+- **AC-2 Card properties sheet.** Tapping a card type opens a sheet with its label, color and count (as before), plus its **Kind**:
+  - **Number** (the default): Points, a whole number from −99 to 999. It defaults to the label's number, or 0 if the label has none.
+  - **Modifier:** **+N** (N from −99 to 99) or **×N** (N from 2 to 5).
+  - **Action:** set three things.
+    - **Effect:**
+      - Give this card.
+      - Skip a player's next turn.
+      - Make a player draw N (1–5).
+      - Put a player out.
+      - Shield (cancels your next bust).
+      - Draw again.
+      - Swap a card with a player.
+      - Discard a card from a player.
+    - **When drawn:**
+      - **Resolve now**, or
+      - **Keep:** the card goes to your hand and is used later on your turn (AC-7).
+      - A Shield is always kept, and it triggers by itself.
+    - **Target:**
+      - Choose any player (including yourself).
+      - Choose another player.
+      - Yourself (forced).
+      - Next player (the next player in turn order who isn't out).
+      - Shield and Draw again always target the drawer, so their sheet shows no Target choice.
+
+  Kind and its fields are saved even while rules are off, and Grouped hand order uses Kind.
+
+**Rules tab**
+- **AC-3 Rules tab.** It starts with a **Use rules** toggle. Every option below is optional, and the defaults are marked.
+  - **Turns:**
+    - **One draw per turn** (the default), or
+    - **Draw until you stay:** your turn continues until you stay (hold, as FR-21 AC-12) or bust.
+  - **Bust:** any of these, each turned on separately.
+    - **A duplicate Number**, compared by points or by label (a setting).
+    - **Round total over N.** The total is the projected round score (AC-5).
+    - **Drawing a chosen card type** (pick one from the deck's types).
+    - **Bust score:** 0 (the default), or keep P% of the round score, rounded down.
+  - **Round ends** when any one of these happens:
+    - **Everyone is out** (always on). Out means stayed, busted or put out.
+    - **Someone has N Number cards** (optional).
+    - **The deck runs out** (optional). With it on, an empty deck ends the round instead of reshuffling.
+  - **Unique numbers bonus** (optional): holding N Number cards with different values gives +X and ends the round at once.
+  - **Scoring:**
+    - **×N scope:** Number cards only (the default), or the whole round total.
+  - **Game end:**
+    - **Target score N** (the default is 200; checked at each round's end), or **a fixed number of rounds R**.
+    - **Winner:** the highest score (the default) or the lowest.
+    - **Ties for the win:** the tied players' scores stay as they are, and everyone plays one more round. This repeats until there's no tie.
+- **AC-4 Validation.** Saving is blocked, with an inline message, when:
+  - Rules are on and no round end beyond "everyone is out" can be reached, with no deck-runs-out and no bust: "Add a way to bust or end the round".
+  - N is missing on a turned-on option.
+  - The chosen bust card type was deleted.
+
+**Scoring and interactions**
+- **AC-5 Round scoring.**
+  - **Numbers** = the sum of Number points.
+  - **Plus** = the sum of +N modifiers. **Times** = the product of ×N modifiers (1 if none).
+  - **Scope "Number cards only":** round = Numbers × Times + Plus.
+  - **Scope "whole total":** round = (Numbers + Plus) × Times. That is, add the +N first, then apply ×N.
+  - **Bonus:** the unique numbers bonus is added after both.
+  - **Bust** scores by the bust rule. **Put out** and **stay** keep the round score.
+- **AC-6 Interaction rules.**
+  1. **Actions resolve when drawn,** even during a forced "draw N", unless they're Keep cards. The remaining forced draws continue afterwards.
+     - A chain is capped at 10 actions. Any more are discarded with a "Chain limit: card discarded" note.
+  2. **A bust during forced draws** stops the rest of those draws.
+  3. **Shields:**
+     - A player can hold several. Each one cancels one bust.
+     - The card that caused the bust and the Shield both go to the discard pile.
+     - The player stays in, and a forced draw continues.
+  4. **No valid target:**
+     - "Choose another player" falls back to the drawer.
+     - If the drawer isn't eligible either (they're out), the card is discarded with a "No one to target" note.
+     - "Next player" with no one else in also falls back to the drawer.
+  5. **Skip next turn** is used up when that player's turn would start. If it isn't used, it expires at the end of the round.
+  6. **Given or swapped cards** count toward a bust immediately, for the player who receives them. A Shield they hold applies.
+  7. **The ×N scope** is the deck setting (AC-3).
+  8. **Reaching the unique numbers bonus mid-chain** ends the round at once, and the rest of the chain is dropped.
+  9. **Only Number cards count** toward duplicates, unique numbers and "N Number cards".
+  10. **Put out** keeps the round score. **Bust** scores by the bust rule.
+  11. **Kept actions** can be used only on the holder's turn. Shields trigger by themselves.
+  12. **Undo** reverses a whole chain as one step, including any targets picked during it. It's still one step deep, as in FR-21 AC-15.
+  13. **Empty deck mid-chain** (with deck-runs-out off): the discard pile is reshuffled. If it's empty too, the chain stops.
+- **AC-7 Effects in detail.**
+  - **Give this card:** the card goes into the target's hand.
+  - **Skip:** marks the target's next turn to be skipped.
+  - **Draw N:** the target draws N cards one at a time, following rules 1 and 2.
+  - **Put out:** the target is out and keeps their round score.
+  - **Shield:** kept (rule 3).
+  - **Draw again:** the drawer draws one more card now. With one draw per turn, the turn passes only after that draw.
+  - **Swap:** pick the player, tap the card to take from their hand, then tap one of yours to give. If you have no other cards, you only take.
+  - **Discard:** pick the player, then tap one of their cards.
+  - **Where the action card goes:** after resolving, it goes to the discard pile, except Give this card (it goes to the target) and Shield (kept).
+
+**At the table**
+- **AC-8 Table with rules on.** Everything from FR-21 applies, with these additions.
+  - **Area header:**
+    - "banked → projected" totals, e.g. "64 → 82", in tabular numerals.
+    - The status tag: **Your turn / Waiting / Out / Bust**, plus "Pick a player" while targeting.
+    - The bust reason: "Bust · duplicate 5", "Bust · over 30" or "Bust · [label]".
+    - A shield icon, with a count when there's more than one.
+    - A modifier note when one applies: "Round 7 ×2 = 14".
+  - **Targeting** reuses the tap-a-player flow, with "Tap to [effect]" labels: give, skip, make draw N, put out, swap, discard.
+    - For swap and discard, the target's cards become tappable next, in order.
+  - **Kept actions:** tap the card in your hand. **Use** appears alongside Discard and Give.
+  - **Stay:** a hold (0.6 s) means you **stay**. In rules mode, the area then shows Out with its banked score.
+  - **Draw button:** while a chain is waiting on a target, Draw and the deck button do nothing.
+  - **End of round:**
+    - It ends when a round-end condition is met, with the existing "End round" box.
+    - With rules on, the box first names why: "Everyone's out", "Unique numbers bonus" or "Deck ran out".
+    - End round then shows each area's round result, new total and rank, facing its player. Tap **Next round** to continue.
+  - **Game end:** at the target score or after the last round, the existing results screen shows.
+- **AC-9 Saving.** Rules games save to History and Stats under the deck's name, with profiles, guests and ties handled as for other games.
+  - **When the game is saved:** at its end.
+  - **Leaving mid-game:** the Home confirm offers **Save as ended early**, **Discard** or **Keep playing**. Ended-early games show in History, as for other games.
+  - **Rules off:** table play still saves nothing.
+  - **Editing:** finished rules games can't be edited (their rounds come from play). History allows notes and Delete only.
+  - **Snapshot:** each match stores a copy of the deck's name and rules, so later edits to the deck don't change past games.
+  - **Stats:** one entry per deck with finished games.
+  - **Data model:** see §5 below.
 
 ## 4. Non-functional requirements
 
@@ -437,6 +590,21 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
 | Backup (device only) | createdAt, reason, file (a full export) | automatic backups before a merge; not exported (schema v2) |
 
 Export and merge include `decks` (schema v2 adds the table; a v1 file restores with no decks). Table play (FR-21) is never stored, except a `sessionStorage` copy for the current session.
+
+**Deck rules (FR-22, 2026-12-31):**
+
+- **CardType** gains:
+  - `kind: 'number' | 'modifier' | 'action'` (default `'number'`).
+  - `points?: number`.
+  - `mod?: { op: 'plus' | 'times'; n: number }`.
+  - `action?: { effect, n?, when: 'now' | 'keep', target }`.
+- **CardType `color`** becomes `DeckColor` (§6). The 8 existing keys keep their meaning.
+- **Deck** gains `handOrder` and `rules: DeckRules | null`. `useRules` lives inside `rules`.
+- **Match:**
+  - `gameKey` gains `'deck'`.
+  - `settings` holds `{ deckId, deckName, rules }`.
+  - Rounds are stored as Round entries, with per-player round scores and `raw` details (bust reason, numbers, modifiers).
+- **Backups:** SCHEMA_VERSION 3. An older file restores with the defaults (no rules, draw order, kind number).
 
 `Match.log` is the per-game entry log for placement games (Parcheesi pawn steps and triple doublets; Monopoly bankruptcies and the end-early entry, which holds each remaining player's net worth, the final order and how a tie for first was settled), oldest first. The current state is replayed from it, so Undo (FR-5 AC-4) drops the last entry. Rounds games use the Round table instead: the round being entered is saved as an unconfirmed Round on every change, and Confirm Round marks it confirmed. Their `Match.log` holds only a tie decision (FR-11 AC-3) or, in Flip 7, an "extra round" entry (FR-11 AC-4), which applies while the number of confirmed rounds is unchanged, so editing the rounds asks again if a tie remains. Ticket to Ride uses TurnLog.
 
@@ -503,6 +671,30 @@ What goes in `details` depends on the game:
 
 The cards keep these colors in dark mode, like real cards. The selected ring and ✓ badge use the Text color: `#1F2430` in light mode, as in the mockup, and light in dark mode so they stay visible on the dark panel.
 
+### Deck card palette (FR-21, FR-22; added 2026-12-31)
+
+Separate from the player palette.
+
+- **Colors:** 24 = 10 hues × 2 shades + 4 neutrals.
+- **Label color:** white when its contrast with the card is at least 3:1 (the label is large and bold); otherwise dark #1F2430.
+- **Light cards** (white and cream) get a 1.5 pt `--border` outline, so they show against a light background.
+
+| Hue | Lighter | Label | Darker | Label |
+|---|---|---|---|---|
+| Red | redLight #EF4444 | white 3.8 | red #C0392B | white 5.4 |
+| Orange | orangeLight #F97316 | dark 5.5 | orange #C2410C | white 5.2 |
+| Yellow | gold #EAB308 | dark 8.1 | goldDark #A16207 | white 4.9 |
+| Lime | limeLight #84CC16 | dark 7.9 | lime #4D7C0F | white 5.0 |
+| Green | greenLight #22C55E | dark 6.8 | green #15803D | white 5.0 |
+| Teal | tealLight #14B8A6 | dark 6.2 | teal #0F766E | white 5.5 |
+| Sky | skyLight #0EA5E9 | dark 5.6 | sky #0369A1 | white 5.9 |
+| Blue | blueLight #3B82F6 | white 3.7 | blue #1D4ED8 | white 6.7 |
+| Purple | purpleLight #8B5CF6 | white 4.2 | purple #6D28D9 | white 7.1 |
+| Pink | pinkLight #EC4899 | white 3.5 | pink #BE185D | white 6.0 |
+| Neutrals | white #FFFFFF (dark 15.5), cream #F5ECD7 (dark 13.2) | | gray #6B7280 (white 4.8), charcoal #1F2430 (white 15.5) | |
+
+The 8 existing keys (red, orange, gold, green, teal, blue, purple, pink) keep their exact hex values. So existing decks look the same, except that gold now gets a dark label (it was 1.9:1 with white).
+
 ## 7. Screens
 
 1. Home
@@ -518,6 +710,7 @@ The cards keep these colors in dark mode, like real cards. The selected ring and
 11. Players
 12. Settings and backup
 13. Decks list, deck editor, solo play, table setup, Seats and table (FR-21)
+14. Deck editor Cards and Rules tabs, the card properties sheet, the table with rules on, the round result overlay, and deck games in History and Stats (FR-22)
 
 ## 8. Flagged concerns
 
