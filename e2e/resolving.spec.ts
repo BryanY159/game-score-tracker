@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { holdOn } from './helpers/hold';
 import { openApp } from './helpers/app';
 import { expectLayoutClean } from './helpers/noWrap';
 import type { RulesAction } from '../src/domain/decks/rules/engine';
@@ -29,9 +30,9 @@ test('Swap: three steps in the Resolving slot; the turn moves on only after the 
   await tap(page, 'Ann');
   await expect(slot(page, 'Ann')).toHaveAttribute('data-resolving', 'Swap');
   await expect(slot(page, 'Ann').locator('[data-resolving-title]')).toHaveText('Swap');
-  await expect(step(page, 'Ann')).toHaveText('Tap a player');
+  await expect(step(page, 'Ann')).toHaveText('Hold a player');
   await expectLayoutClean(page);
-  await target(page, 'Bo', 'Tap to swap').click();
+  await holdOn(target(page, 'Bo', 'Hold to swap'));
   await expect(step(page, 'Ann')).toHaveText('Tap their card');
   await cards(page, 'Bo').filter({ hasText: '6' }).click();
   // The give step: still Ann's turn, the Swap card still in the slot.
@@ -57,7 +58,7 @@ test('a choice action slides to the discard pile; with Reduce Motion it just dis
   await openApp(page, '#/decks', { decks: [d] });
   await seatTable(page, rulesSession(2, d, { order: ['n2', 'n5', 'sw'], actions: (ids) => draws(ids, [0, 1]) }));
   await tap(page, 'Ann');
-  await target(page, 'Bo', 'Tap to swap').click();
+  await holdOn(target(page, 'Bo', 'Hold to swap'));
   await cards(page, 'Bo').filter({ hasText: '5' }).click();
   await cards(page, 'Ann').filter({ hasText: '2' }).click();
   await expect(slot(page, 'Ann')).toHaveAttribute('data-leaving', 'discard');
@@ -66,7 +67,7 @@ test('a choice action slides to the discard pile; with Reduce Motion it just dis
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await area(page, 'Ann').getByRole('button', { name: 'Undo draw' }).click();
   await tap(page, 'Ann');
-  await target(page, 'Bo', 'Tap to swap').click();
+  await holdOn(target(page, 'Bo', 'Hold to swap'));
   await cards(page, 'Bo').filter({ hasText: '5' }).click();
   await cards(page, 'Ann').filter({ hasText: '2' }).click();
   await expect(slot(page, 'Ann')).toHaveCount(0, { timeout: 100 });

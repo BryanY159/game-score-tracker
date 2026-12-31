@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { holdOn } from './helpers/hold';
 import { openApp } from './helpers/app';
 import { expectLayoutClean } from './helpers/noWrap';
 import { DECKS, TINY } from './fixtures/decks';
@@ -38,8 +39,8 @@ test('a full round with 3 players: draw, deal out of turn, skip, discard, give, 
   await menu(page);
   await panel(page, 'Christopher').getByRole('button', { name: 'Deal 2' }).click();
   await expect(status(page, 'Christopher')).toHaveText('Pick a player');
-  for (const name of ['Ann', 'Bo', 'Christopher']) await expect(area(page, name).getByRole('button', { name: `${name}: Tap to deal 2` })).toBeVisible();
-  await page.getByRole('button', { name: 'Ann: Tap to deal 2' }).click();
+  for (const name of ['Ann', 'Bo', 'Christopher']) await expect(area(page, name).getByRole('button', { name: `${name}: Hold to deal 2` })).toBeVisible();
+  await holdOn(page.getByRole('button', { name: 'Ann: Hold to deal 2' }));
   await expect(area(page, 'Ann').getByRole('status')).toHaveText('Dealt 2 by Christopher');
   await expect.poll(() => count(page, 'Ann')).toBe(3);
   await expect(status(page, 'Christopher')).toHaveText('Your turn');
@@ -47,7 +48,7 @@ test('a full round with 3 players: draw, deal out of turn, skip, discard, give, 
   await expect.poll(() => count(page, 'Ann')).toBe(1);
   await menu(page);
   await panel(page, 'Christopher').getByRole('button', { name: 'Deal 2' }).click();
-  await page.getByRole('button', { name: 'Ann: Tap to deal 2' }).click();
+  await holdOn(page.getByRole('button', { name: 'Ann: Hold to deal 2' }));
   await expect.poll(() => count(page, 'Ann')).toBe(3);
 
   // Skip, undo it, skip again.
@@ -79,8 +80,8 @@ test('a full round with 3 players: draw, deal out of turn, skip, discard, give, 
   await cards(page, 'Ann').first().click();
   await area(page, 'Ann').getByRole('button', { name: 'Give' }).click();
   await expect(status(page, 'Ann')).toHaveText('Pick a player');
-  await expect(page.getByRole('button', { name: 'Ann: Tap to give' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Bo: Tap to give' }).click();
+  await expect(page.getByRole('button', { name: 'Ann: Hold to give' })).toHaveCount(0);
+  await holdOn(page.getByRole('button', { name: 'Bo: Hold to give' }));
   await expect.poll(() => count(page, 'Bo')).toBe(2);
   await undo(page, 'Ann', 'Undo give');
   await expect.poll(() => count(page, 'Bo')).toBe(1);
@@ -91,7 +92,7 @@ test('a full round with 3 players: draw, deal out of turn, skip, discard, give, 
   await expect(status(page, 'Ann')).toHaveText('Your turn');
   await cards(page, 'Ann').first().click();
   await area(page, 'Ann').getByRole('button', { name: 'Give' }).click();
-  await page.getByRole('button', { name: 'Bo: Tap to give' }).click();
+  await holdOn(page.getByRole('button', { name: 'Bo: Hold to give' }));
   await expect.poll(() => count(page, 'Bo')).toBe(2);
   await expect.poll(() => count(page, 'Ann')).toBe(1);
 
@@ -104,19 +105,19 @@ test('a full round with 3 players: draw, deal out of turn, skip, discard, give, 
   // Bo puts Christopher out and keeps the turn. Undo, then again.
   await menu(page);
   await panel(page, 'Bo').getByRole('button', { name: 'Put out' }).click();
-  await page.getByRole('button', { name: 'Christopher: Tap to put out' }).click();
+  await holdOn(page.getByRole('button', { name: 'Christopher: Hold to put out' }));
   await expect(status(page, 'Christopher')).toHaveText('Out');
   await expect(status(page, 'Bo')).toHaveText('Your turn');
   await undo(page, 'Bo', 'Undo put out');
   await expect(status(page, 'Christopher')).toHaveText('Waiting');
   await menu(page);
   await panel(page, 'Bo').getByRole('button', { name: 'Put out' }).click();
-  await expect(page.getByRole('button', { name: 'Bo: Tap to put out' })).toBeVisible();
-  await page.getByRole('button', { name: 'Christopher: Tap to put out' }).click();
+  await expect(page.getByRole('button', { name: 'Bo: Hold to put out' })).toBeVisible();
+  await holdOn(page.getByRole('button', { name: 'Christopher: Hold to put out' }));
   // Out players can't be dealt to or given to.
   await menu(page);
   await panel(page, 'Bo').getByRole('button', { name: 'Put out' }).click();
-  await expect(page.getByRole('button', { name: 'Christopher: Tap to put out' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Christopher: Hold to put out' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
 
   // No cards anywhere: the center says so, and Deal is off.
@@ -157,7 +158,7 @@ test('Reduce Motion: a deal lands at once', async ({ page }) => {
   await seatTable(page, tableSession(2));
   await menu(page);
   await panel(page, 'Ann').getByRole('button', { name: 'Deal 3' }).click();
-  await page.getByRole('button', { name: 'Ann: Tap to deal 3' }).click();
+  await holdOn(page.getByRole('button', { name: 'Ann: Hold to deal 3' }));
   expect(await count(page, 'Ann')).toBe(3);
   await expect(status(page, 'Ann')).toHaveText('Your turn');
 });

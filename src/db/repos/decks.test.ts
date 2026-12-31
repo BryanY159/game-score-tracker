@@ -115,7 +115,7 @@ describe('card kinds, hand order and rules in storage (FR-22, M23)', () => {
     expect(back.cards[2]!.action).toEqual({ effect: 'shield', when: 'keep', target: 'self' });
   });
   it('refuses bad card properties and rules that can never end a round', async () => {
-    await expect(createDeck(a, { name: 'Bad', cards: [{ id: 'x', label: '×', color: 'red', count: 1, kind: 'modifier', mod: { op: 'times', n: 9 } }] })).rejects.toThrow('×N is 2 to 5');
+    await expect(createDeck(a, { name: 'Bad', cards: [{ id: 'x', label: '×', color: 'red', count: 1, kind: 'modifier', mod: { op: 'times', n: 9 } }] })).rejects.toThrow('×N is −5 to 5, up to 2 decimals');
     await expect(createDeck(a, { name: 'Stuck', cards: kinds(), rules: { ...DEFAULT_RULES, useRules: true } })).rejects.toThrow('Add a way to bust or end the round');
     // Off rules save whatever they hold.
     expect((await createDeck(a, { name: 'Off', cards: kinds(), rules: { ...DEFAULT_RULES } })).rules!.useRules).toBe(false);

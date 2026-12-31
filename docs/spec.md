@@ -402,13 +402,15 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
 - **AC-11 Draw.**
   - The active player taps empty space in their area to draw the top card into their hand. **The turn then passes.**
   - Only the active area responds, and a second tap within 500 ms is ignored.
+  - **Rules games with manual actions off (added 2026-12-31):** a tap **anywhere** in the active area draws, a tap on a card included. The one exception is a kept action card: tapping it still opens **Use** (FR-22 AC-8). With manual actions on, or rules off, tapping a card lifts it (AC-13). The 500 ms debounce applies.
 - **AC-12 Go out.**
   - Press and hold empty space in your own area (on your turn) for 0.6 s.
   - A ring fills under your finger (it appears after 0.15 s, so a quick tap never flashes it). Letting go once the ring shows cancels: no draw and no out. Holding a card does nothing. No hint text.
   - Going out keeps your hand and passes the turn.
 - **AC-13 Card actions.**
-  - On your turn, tap a card in your hand to lift it, then choose **Discard**, **Give** (then tap a player who isn't out) or ✕ to cancel.
+  - On your turn, tap a card in your hand to lift it, then choose **Discard**, **Give** (then hold a player who isn't out) or ✕ to cancel.
   - Neither action ends the turn.
+  - **Picking a player is a hold (changed 2026-12-31):** for Give, and for Deal to… and Put out… (AC-14), press and hold the player's area for about 0.6 s, with the same ring as going out (AC-12). Letting go early cancels, and a tap does nothing. Eligible areas show **"Hold to give"**, **"Hold to deal N"** and **"Hold to put out"**. While a player is being picked, a hold on your own area picks you only where you're a valid target; it never means going out. (The keyboard still picks with Enter or Space, NFR-2.) Picking a **card** in a hand stays a tap.
 - **AC-14 The center deck button** is icon-only and round, where the areas meet. Tapping it opens these in the active area, as buttons **Deal 1**, **Deal 2**, **Deal 3**, **Put out**, **Skip** and ✕. While you pick a player, the deck button becomes ✕ to cancel. Center notes and the End round box come as a pair, one copy facing each long edge:
   - **Deal to…:**
     - Choose 1, 2 or 3, then tap a player who isn't out (yourself included). Eligible areas show "Tap to deal N".
@@ -461,11 +463,16 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
 **Card properties**
 - **AC-2 Card properties sheet.** Tapping a card type opens a sheet with its label, color and count (as before), plus its **Kind**:
   - **Number** (the default): Points, a whole number from −99 to 999. It defaults to the label's number, or 0 if the label has none.
-  - **Modifier:** **+N** (N from −99 to 99) or **×N** (N from 2 to 5).
+  - **Modifier:** **+N** (N from −99 to 99) or **×N**.
+    - **×N range (changed 2026-12-31):** any value from **−5 to 5**, with up to 2 decimal places (×0.5, ×0, ×−1, ×1.5, ×0.25). The − and + buttons move it in 0.25 steps, and the field takes typed values. A new ×N card's label follows its value ("×0.5", "×−1") while it's still at its default; the owner can change it. The 4-character label limit still applies, so a longer value needs a shorter label, such as "½".
     - **Goes to (added 2026-12-31):** **Drawer** (the default: into the drawer's hand, as before), **Choose any player**, **Choose another player** or **Next player**. A modifier is always placed at once: there's no Keep option. See AC-7.
   - **Can target players who are out (added 2026-12-31):** a toggle, off by default, shown only when the Rules tab's Cards can target out players is **Per card** (AC-3), and only on eligible cards: Swap, Steal, Give this card, Make a player draw N, Discard a card from a player, Discard all, and modifiers whose Goes to isn't Drawer.
-  - **Action:** set three things.
-    - **Effect:**
+  - **Action:** a **Steps** list, a **When drawn** setting for the whole card, and Also counts as a number.
+    - **Steps (added 2026-12-31):** every action has at least 1 step; **Add step** adds up to 3. Each step is a row ("Step 2 · Put out · Same as step 1"); tap it to open its Effect, its settings (N and so on) and its Target, with **Move up**, **Move down** and **Delete** buttons. A card with several steps opens with them all collapsed. The card's row in the editor shows "2 steps" or "3 steps".
+      - Steps 2 and 3 also offer the target **Same as step 1**, and step 3 offers **Same as step 2**. Otherwise the targets each step offers depend on its effect, as in the table below.
+      - **Shield** can't be a step in a card with more than one step, and **Give this card** is allowed only as the last step.
+      - **Migration:** existing action cards are 1-step cards with no change in behavior. Step 1 is stored in the card's own effect fields, and steps 2 and 3 in `then`.
+    - **Effect** (for each step):
       - Give this card.
       - Skip a player's next turn.
       - Make a player draw N (1–5).
@@ -477,6 +484,7 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
       - Steal a card from a player (added 2026-12-31).
       - All or nothing (added 2026-12-31).
       - Discard all (added 2026-12-31), with a card-level setting **Discard: Everything** (the default) or **Number cards only**.
+      - **Bonus points (added 2026-12-31):** adds or subtracts N points (−99 to 99) to a player's round total, with no card left in their hand. It uses the usual targets (All four in the table below) and the out-player setting (AC-3). See AC-5 and AC-7.
     - **When drawn:**
       - **Resolve now**, or
       - **Keep:** the card goes to your hand and is used later on your turn (AC-7).
@@ -490,7 +498,7 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
       | Effect | Targets offered |
       |---|---|
       | Swap, Steal, Give this card | Choose another player, Next player |
-      | Make a player draw N, Put a player out, Skip a player's next turn, Discard a card from a player, Discard all | All four |
+      | Make a player draw N, Put a player out, Skip a player's next turn, Discard a card from a player, Discard all, Bonus points | All four |
       | Shield, Draw again, All or nothing | Always the drawer: no Target choice is shown |
 
       **Migration:** an existing card whose target its effect no longer allows switches to "Choose another player" (the fixed effects switch to the drawer), on read and when an older backup is restored.
@@ -544,17 +552,19 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
 **Scoring and interactions**
 - **AC-5 Round scoring.**
   - **Numbers** = the sum of Number points, plus the Number values of action cards that count as numbers (AC-7).
-  - **Plus** = the sum of +N modifiers. **Times** = the product of ×N modifiers (1 if none).
+  - **Plus** = the sum of +N modifiers. **Times** = the product of ×N modifiers (1 if none). Several × cards multiply together (×0.5 and ×0.5 make ×0.25).
   - **Scope "Number cards only":** round = Numbers × Times + Plus.
   - **Scope "whole total":** round = (Numbers + Plus) × Times. That is, add the +N first, then apply ×N.
   - **Bonus:** the unique numbers bonus is added after both.
+  - **Bonus points (added 2026-12-31)** are added after multipliers too, alongside the unique numbers bonus, so they're never multiplied. They don't count toward "Round total over N", since no card arrives. They're **lost on a bust**: the bust rule scores the rest of the hand.
+  - **Rounding (added 2026-12-31):** with decimal ×N values, the round total, and the projected total on the table, is rounded **once, at the end**, to the nearest whole number, with halves rounded away from zero (3.5 → 4, −3.5 → −4). So 9 × 0.5 × 0.5 = 2.25 scores 2.
   - **Bust** scores by the bust rule. **Put out** and **stay** keep the round score.
   - **Modifiers placed on another player (added 2026-12-31)** count in the **recipient's** round, by these same rules and the deck's ×N scope.
   - **Out players (added 2026-12-31):** a stayed or put-out player's round score follows their hand to the round's end, so a card that reaches them (AC-6 rule 14) changes the total they bank.
   - **All or nothing (added 2026-12-31):** a player it resolved on scores the round plus the bonus only if they reach the unique numbers bonus themselves. Every other ending scores 0, whatever the bust score: a bust, being put out (by an action or by hand), another player's bonus, or the deck running out.
 - **AC-6 Interaction rules.**
   1. **Actions resolve when drawn,** even during a forced "draw N", unless they're Keep cards. The remaining forced draws continue afterwards (2026-12-31: including after an action that waits on a choice, once it's made).
-     - A chain is capped at 10 actions. Any more are discarded with a "Chain limit: card discarded" note.
+     - A chain is capped at 10 actions. Any more are discarded with a "Chain limit: card discarded" note. A combo card counts as **one action**, whatever its number of steps.
   2. **A bust during forced draws** stops the rest of those draws.
   3. **Shields:**
      - A player can hold several. Each one cancels one bust.
@@ -574,7 +584,7 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
   9. **Only Number cards count** toward duplicates, unique numbers and "N Number cards", plus action cards that also count as numbers (AC-7). Those always compare by their Number value, in either duplicate mode: a 5 badge busts a player holding a 5.
   10. **Put out** keeps the round score. **Bust** scores by the bust rule.
   11. **Kept actions** can be used only on the holder's turn. Shields trigger by themselves.
-  12. **Undo** reverses a whole chain as one step, including any targets picked during it. It's still one step deep, as in FR-21 AC-15.
+  12. **Undo** reverses a whole chain as one step (a combo card included, every step of it), including any targets picked during it. It's still one step deep, as in FR-21 AC-15.
   13. **Empty deck mid-chain** (with deck-runs-out off): the discard pile is reshuffled. If it's empty too, the chain stops.
   14. **Cards reaching out players (added 2026-12-31),** where AC-3 allows it:
      - They change that player's hand as normal, and their round score follows it (AC-5).
@@ -599,7 +609,14 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
   - **Discard all (added 2026-12-31):** the target's matching cards (everything, or Number cards only) go to the discard pile, and the player stays in. Shields don't block it; with Everything, Shields are discarded too.
   - **Also counts as a number (added 2026-12-31):** after its action resolves, the card stays in the hand as a number instead of going to the discard pile. It counts toward the total, duplicates, unique numbers and "N cards" (rule 9). A kept card counts as a number from when it lands, until it's used and after. Used, it can't be used again. A Discard all that counts as a number is never discarded by its own effect, so it can be the only card left.
   - **Modifiers with Goes to (added 2026-12-31):** a choice ("Choose any player", "Choose another player") waits for a pick; the card goes into the chosen player's hand. "Next player" places it at once. Bust players are never recipients; with no valid recipient it goes to the drawer. Undo reverses the placement.
-  - **Where the action card goes:** after resolving, it goes to the discard pile, except Give this card (it goes to the target), Shield (kept), and cards that also count as numbers (they stay in the hand).
+  - **Bonus points (added 2026-12-31):** adds N to the target's round, shown as a note in their area ("+10 bonus"). Busted players can't receive it; out players only where AC-3 allows it.
+  - **Combo cards (added 2026-12-31):**
+    - **When drawn** applies to the whole card. **Resolve now** runs every step in order when it's drawn; **Keep** holds the card, and **Use** runs every step in order.
+    - Each step waits for its own target pick or card pick, if it needs one. Actions drawn during a step (in a Draw N, say) resolve at once, then the remaining steps continue.
+    - If a step busts its target, the remaining steps that target **that same player** are skipped. Steps on other players still run.
+    - A step with no valid target uses the usual no-target handling (rule 4) for that step only, then the next step runs. A "Same as step N" step whose player can't be targeted any more has no target.
+    - Undo reverses the whole card, every step, as one step (rule 12).
+  - **Where the action card goes:** after resolving (every step of a combo), it goes to the discard pile, except Give this card as the last step (it goes to the target), Shield (kept), and cards that also count as numbers (they stay in the hand).
 
 **At the table**
 - **AC-8 Table with rules on.** Everything from FR-21 applies, with these additions.
@@ -608,22 +625,25 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
     - The status tag: **Your turn / Waiting / Out / Bust**, plus "Pick a player" while targeting.
     - The bust reason: "Bust · duplicate 5", "Bust · over 30" or "Bust · [label]".
     - A shield icon, with a count when there's more than one.
-    - A modifier note when one applies: "7 ×2 = 14" (the Number cards, the modifiers, then the round score; shortened from "Round 7 ×2 = 14" so it fits 3-player strips at 375 pt, NFR-6).
-  - **Targeting** reuses the tap-a-player flow, with "Tap to [effect]" labels: give, skip, make draw N, put out, swap, discard, steal and "Tap to discard all". All or nothing has no target to pick (AC-2).
+    - A modifier note when one applies: "7 ×2 = 14" (the Number cards, the modifiers, then the round score; shortened from "Round 7 ×2 = 14" so it fits 3-player strips at 375 pt, NFR-6). Decimal values show as "7 ×0.5 = 4", already rounded (AC-5).
+    - Bonus points (added 2026-12-31): "+10 bonus", until a bust takes it away.
+  - **Targeting** reuses the pick-a-player flow, which is a **hold since 2026-12-31** (FR-21 AC-13: about 0.6 s, with the ring; letting go early cancels; a tap does nothing). Labels read "Hold to [effect]": give, skip, make draw N, put out, swap, discard, steal, "Hold to discard all" and, for Bonus points, "Hold to give +10". All or nothing has no target to pick (AC-2). What's needed reads "Hold a player".
     - For swap, discard and steal, the target's cards become tappable next, in order. Cards that can't be taken (Shields, when they can't be stolen) are dimmed.
-    - **Out players (added 2026-12-31):** where AC-3 allows it, an Out area is a target like any other, with the same "Tap to [effect]" label. Bust areas never are.
-    - **Modifiers (added 2026-12-31):** with a choice, the modifier shows in the Resolving slot ("+8 · Tap a player"), and eligible areas show "Tap to give +8". Next player places it after about 1 s in the slot ("+8 · On Bo").
+    - **Out players (added 2026-12-31):** where AC-3 allows it, an Out area is a target like any other, with the same "Hold to [effect]" label. Bust areas never are.
+    - **Modifiers (added 2026-12-31):** with a choice, the modifier shows in the Resolving slot ("+8 · Hold a player"), and eligible areas show "Hold to give +8". Next player places it after about 1 s in the slot ("+8 · On Bo").
   - **Resolving slot (added 2026-12-31):** an action card that's drawn, or arrives in a chain, shows in a **Resolving** slot in the drawer's area, beside the hand (above it in a narrow area), a little larger than the hand's cards. Under it are the effect and what's needed: "Swap · Tap a player", "Swap · Tap their card", "Swap · Tap one of yours".
     - **Choice actions** (any target choice, and picking cards for Steal, Swap or Discard) stay in the slot until every step is done. Then the card slides to the discard pile, or into a hand for Keep, Give this card and number-valued actions.
     - **No-choice actions** (Draw again, forced Yourself or Next player targets, a Shield triggering) show for about 1 s ("Draw again · On you", "Skip · On Bo", "Shield · Bust cancelled"), then slide away.
     - **Chains:** each action shows in the slot in order, one at a time; an action waiting on a choice shows after the ones before it.
+    - **Combo cards (added 2026-12-31):** the card stays in the slot until every step is done, with "Step 2 of 3" above the step's effect and what's needed ("Step 2 of 3 · Put out · Hold a player").
     - **Reduce Motion:** no slide; the card just appears and disappears.
     - The slot follows the area's rotation and is sized to the room it has, so the hand always keeps its space (NFR-6), in every layout.
   - **All or nothing badge (added 2026-12-31):** in the info line under the header. The round result card says "All or nothing" instead of the round number.
   - **Kept actions:** tap the card in your hand. **Use** appears, alongside Discard and Give only when manual actions are allowed.
+  - **Tap anywhere to draw (added 2026-12-31):** with manual actions off, a tap on any card in the active hand draws, like a tap on empty space (FR-21 AC-11); only a kept action opens Use.
   - **Manual tools (AC-3):**
     - **Allowed:** as in FR-21: the lift panel's Discard and Give, and the deck menu's Deal to…, Put out… and Skip.
-    - **Not allowed:** the lift panel shows only Use (on a kept action); tapping any other card does nothing. The deck button shows no menu. Undo, hold to stay and drawing work as usual.
+    - **Not allowed:** the lift panel shows only Use (on a kept action); tapping any other card draws (changed 2026-12-31). The deck button shows no menu. Undo, hold to stay and drawing work as usual.
   - **Stay:** a hold (0.6 s) means you **stay**. In rules mode, the area then shows Out with its banked score.
   - **Draw button:** while a chain is waiting on a target, Draw and the deck button do nothing.
   - **End of round:**
@@ -672,8 +692,8 @@ Export and merge include `decks` (schema v2 adds the table; a v1 file restores w
 - **CardType** gains:
   - `kind: 'number' | 'modifier' | 'action'` (default `'number'`).
   - `points?: number`.
-  - `mod?: { op: 'plus' | 'times'; n: number }`.
-  - `action?: { effect, n?, when: 'now' | 'keep', target }`.
+  - `mod?: { op: 'plus' | 'times'; n: number }` (×N may have 2 decimals, 2026-12-31).
+  - `action?: { effect, n?, when: 'now' | 'keep', target, then? }`, where `then` holds combo steps 2 and 3 as `{ effect, n?, target, discardWhat?, targetOut? }`, and a step's `target` may also be `'same1'` or `'same2'` (2026-12-31). Missing `then` means a 1-step card.
 - **CardType `color`** becomes `DeckColor` (§6). The 8 existing keys keep their meaning.
 - **Deck** gains `handOrder` and `rules: DeckRules | null`. `useRules` and `allowManual` (default `false`) live inside `rules`.
 - **Match:**

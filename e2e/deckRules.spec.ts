@@ -29,12 +29,14 @@ test('card kinds: Number points, a ×N and a +N modifier, Draw N and a Shield ac
   await editCard(page, '×2');
   await sheet(page).getByRole('radio', { name: 'Modifier' }).click();
   await expect(sheet(page).getByRole('radio', { name: '×N' })).toHaveAttribute('aria-checked', 'true');
-  await sheet(page).getByRole('textbox', { name: 'N (2 to 5)', exact: true }).fill('7');
-  await expect(sheet(page).getByRole('alert')).toHaveText('×N is 2 to 5');
+  await sheet(page).getByRole('textbox', { name: 'N (−5 to 5)', exact: true }).fill('7');
+  await expect(sheet(page).getByRole('alert')).toHaveText('×N is −5 to 5, up to 2 decimals');
   await expect(sheet(page).getByRole('button', { name: 'Done' })).toBeDisabled();
-  await sheet(page).getByRole('textbox', { name: 'N (2 to 5)', exact: true }).fill('3');
+  await sheet(page).getByRole('textbox', { name: 'N (−5 to 5)', exact: true }).fill('3');
+  // A label still at its default follows the value.
+  await expect(sheet(page).getByRole('textbox', { name: /^Label/ })).toHaveValue('×3');
   await done(page);
-  await expect(page.locator('[data-type-row="×2"] [data-kind-tag]')).toHaveText('×3');
+  await expect(page.locator('[data-type-row="×3"] [data-kind-tag]')).toHaveText('×3');
   await editCard(page, '+12');
   await sheet(page).getByRole('radio', { name: 'Modifier' }).click();
   await expect(sheet(page).getByRole('radio', { name: '+N' })).toHaveAttribute('aria-checked', 'true');

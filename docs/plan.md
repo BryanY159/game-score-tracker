@@ -782,3 +782,13 @@ One PR after M28, merged once CI passes. The spec changes are FR-22 AC-2, AC-3, 
 | FR-21 AC-7 to AC-9 (layouts, 2026-12-31), FR-22 AC-2, AC-3, AC-5 to AC-7 (more effects) | M27 |
 | FR-21 AC-20 (grouping by kind), FR-22 AC-2 (targets per effect), AC-6 rule 6, AC-7 (Swap), AC-8 (Resolving slot) | M28 |
 | FR-22 AC-2, AC-3, AC-5 to AC-8 (modifiers on other players, out players as targets), FR-21 AC-10, AC-16 (next starter), FR-22 AC-6, AC-7 (Draw N) | M29 |
+| FR-21 AC-11, AC-13 (hold to pick, tap to draw), FR-22 AC-2, AC-5 to AC-8 (×N range, combos, Bonus points) | M30 |
+
+### M30 · ×N range, combo cards, Bonus points, hold to pick, tap anywhere to draw (2026-12-31)
+- **Model** (`rules/model.ts`): `Step`, `StepTarget` ('same1', 'same2'), `ActionSpec.then` (steps 2 and 3; step 1 stays in the card's own fields, so older cards are 1-step cards unchanged), `stepsOf`/`withSteps`, `stepTargetsOffered`, `stepEffects` (no Shield in a combo, Give this card only last), `normalizeStep`. The `bonus` effect (n −99 to 99). ×N is −5 to 5 with 2 decimals (`timesLabel`, `timesOfLabel`).
+- **Scoring:** `roundAway` rounds the round total once at the end, halves away from zero. Bonus points are a `points` record on the table, added after multipliers, dropped on a bust.
+- **Engine:** a `step` task runs each step; what follows a step is queued before it runs, so Draw N's draws and anything drawn during them come first, then the next step, then `spend`. `picks` records each step's player for the Same as step targets. A bust skips the later steps on that player. A combo counts once toward the chain cap.
+- **Editor:** a Steps list (`StepEditor`: a row per step, opening to its Effect, settings, Target and Move up/down/Delete), Add step up to 3, `TimesField` for ×N (0.25 steps, typed decimals), the default ×N label following the value.
+- **Table:** `HoldTarget` in `TableArea`: picking a player is a 0.6 s hold with the ring, on both boards; "Hold to …" labels. The Resolving slot shows "Step 2 of 3". The "+10 bonus" note. With manual actions off, a tap on a hand card draws (a kept action opens Use).
+- **Tests:** combos.test.ts (×N boundaries, decimals, rounding, scopes; 1 to 3 steps, every target option, skip after a bust, no target, an action mid-step, Keep then Use, the chain cap, where the card goes, Undo; Bonus points; migration). combos.spec.ts (building a 3-step card, the two combos, ×0.5, hold vs tap vs early release, tap to draw on and off). Existing flows now hold to pick (`helpers/hold.ts`).
+- **Screenshots:** card-props-steps, card-props-step-target, table-combo-step, table-bonus-note, table-hold-pick.

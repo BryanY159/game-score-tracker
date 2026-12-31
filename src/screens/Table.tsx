@@ -134,7 +134,7 @@ type Mode =
   | { kind: 'lift'; card: string }
   /** The center deck menu, shown in the active area (AC-14). */
   | { kind: 'menu' }
-  /** Picking a player: other areas show "Tap to …". */
+  /** Picking a player: other areas show "Hold to …". */
   | { kind: 'give'; card: string }
   | { kind: 'deal'; n: 1 | 2 | 3 }
   | { kind: 'putOut' };
@@ -203,9 +203,9 @@ function Board({
   const picking = mode?.kind === 'give' || mode?.kind === 'deal' || mode?.kind === 'putOut';
   const target = (id: string): string | undefined => {
     if (!picking || !canTarget(state, id)) return undefined;
-    if (mode.kind === 'give') return id === state.active ? undefined : 'Tap to give';
-    if (mode.kind === 'deal') return `Tap to deal ${mode.n}`;
-    return 'Tap to put out';
+    if (mode.kind === 'give') return id === state.active ? undefined : 'Hold to give';
+    if (mode.kind === 'deal') return `Hold to deal ${mode.n}`;
+    return 'Hold to put out';
   };
   const onTarget = (id: string) => {
     const by = state.active!;

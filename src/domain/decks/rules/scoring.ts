@@ -43,7 +43,15 @@ export function handScore(ix: TypeIndex, hand: readonly Card[], rules: DeckRules
     }
   }
   const base = rules.scope === 'numbers' ? numbers * times + plus : (numbers + plus) * times;
-  return { numbers, plus, times, score: base + bonus };
+  return { numbers, plus, times: clean(times), score: roundAway(base) + bonus };
+}
+
+/** Float noise off (×0.1 × 3 and the like), to 6 places. */
+const clean = (x: number): number => Math.round(x * 1e6) / 1e6 + 0;
+/** AC-5 (2026-12-31): the round total is rounded once, at the end; halves go away from zero (3.5 → 4, −3.5 → −4). */
+export function roundAway(x: number): number {
+  const v = clean(x);
+  return (v < 0 ? -Math.round(-v) : Math.round(v)) + 0;
 }
 
 /** A bust keeps P% of the round score, rounded down (0 by default). */

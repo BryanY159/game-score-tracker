@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { holdOn } from './helpers/hold';
 import { openApp } from './helpers/app';
 import { expectLayoutClean } from './helpers/noWrap';
 import { SESSION_KEY } from '../src/domain/decks/tableSession';
@@ -36,12 +37,12 @@ test('manual actions off: a chain with two picks, a bust with its reason, the tu
   // Ann draws "Draw 2": she picks Bo.
   await tap(page, 'Ann');
   await expect(status(page, 'Ann')).toHaveText('Pick a player');
-  await expect(target(page, 'Christopher', 'Tap to make draw 2')).toBeVisible();
+  await expect(target(page, 'Christopher', 'Hold to make draw 2')).toBeVisible();
   await expectLayoutClean(page);
-  await target(page, 'Bo', 'Tap to make draw 2').click();
+  await holdOn(target(page, 'Bo', 'Hold to make draw 2'));
   // Bo's first forced card is Skip: Bo picks Christopher, then draws a 5.
   await expect(status(page, 'Bo')).toHaveText('Pick a player');
-  await target(page, 'Christopher', 'Tap to skip').click();
+  await holdOn(target(page, 'Christopher', 'Hold to skip'));
   await expect(cards(page, 'Bo')).toHaveText(['5']);
   await expect(status(page, 'Bo')).toHaveText('Your turn');
   // Undo takes back the draw, both picks and both forced cards.
@@ -51,8 +52,8 @@ test('manual actions off: a chain with two picks, a bust with its reason, the tu
   expect((await state(page)).deck.slice(0, 2).map((c) => c.label)).toEqual(['D2', 'Skip']);
   // Again, then Bo draws a second 5: bust, with the reason; Christopher's turn is skipped.
   await tap(page, 'Ann');
-  await target(page, 'Bo', 'Tap to make draw 2').click();
-  await target(page, 'Christopher', 'Tap to skip').click();
+  await holdOn(target(page, 'Bo', 'Hold to make draw 2'));
+  await holdOn(target(page, 'Christopher', 'Hold to skip'));
   await tap(page, 'Bo');
   await expect(status(page, 'Bo')).toHaveText('Bust');
   await expect(area(page, 'Bo').locator('[data-bust]')).toHaveText('Bust · duplicate 5');
@@ -80,7 +81,7 @@ test('manual actions off: a Shield saves a bust, a kept action is used on a late
   await expect(panel.getByRole('button', { name: 'Give' })).toHaveCount(0);
   await expectLayoutClean(page);
   await panel.getByRole('button', { name: 'Use' }).click();
-  await target(page, 'Bo', 'Tap to put out').click();
+  await holdOn(target(page, 'Bo', 'Hold to put out'));
   await expect(status(page, 'Bo')).toHaveText('Out');
   await expect(status(page, 'Christopher')).toHaveText('Your turn'); // using a card doesn't end the turn
   await hold(page, 'Christopher');
@@ -130,19 +131,19 @@ test('manual actions on: Give that makes a duplicate busts the receiver; Deal to
   const panel = page.getByRole('group', { name: 'Card 2' });
   await expect(panel.getByRole('button', { name: 'Discard' })).toBeVisible();
   await panel.getByRole('button', { name: 'Give' }).click();
-  await target(page, 'Bo', 'Tap to give').click();
+  await holdOn(target(page, 'Bo', 'Hold to give'));
   await expect(status(page, 'Bo')).toHaveText('Bust');
   await expect(status(page, 'Ann')).toHaveText('Your turn');
   // Deal 1 to Christopher: a Skip, resolved as if drawn (Christopher picks Ann).
   await page.getByRole('button', { name: 'Deck' }).click();
   await page.getByRole('group', { name: 'Deck' }).getByRole('button', { name: 'Deal 1' }).click();
-  await target(page, 'Christopher', 'Tap to deal 1').click();
+  await holdOn(target(page, 'Christopher', 'Hold to deal 1'));
   await expect(status(page, 'Christopher')).toHaveText('Pick a player');
-  await target(page, 'Ann', 'Tap to skip').click();
+  await holdOn(target(page, 'Ann', 'Hold to skip'));
   // Deal 3: Kick is kept, then a second 7 busts Christopher and the deal stops (the 4 stays on the deck).
   await page.getByRole('button', { name: 'Deck' }).click();
   await page.getByRole('group', { name: 'Deck' }).getByRole('button', { name: 'Deal 3' }).click();
-  await target(page, 'Christopher', 'Tap to deal 3').click();
+  await holdOn(target(page, 'Christopher', 'Hold to deal 3'));
   await expect(cards(page, 'Christopher')).toHaveText(['7', 'Kick', '7']);
   await expect(area(page, 'Christopher').locator('[data-bust]')).toHaveText('Bust · duplicate 7');
   expect((await state(page)).deck[0]!.label).toBe('4');
@@ -152,14 +153,14 @@ test('manual actions on: Give that makes a duplicate busts the receiver; Deal to
   expect((await state(page)).deck.slice(0, 3).map((c) => c.label)).toEqual(['Kick', '7', '4']);
   await page.getByRole('button', { name: 'Deck' }).click();
   await page.getByRole('group', { name: 'Deck' }).getByRole('button', { name: 'Deal 3' }).click();
-  await target(page, 'Christopher', 'Tap to deal 3').click();
+  await holdOn(target(page, 'Christopher', 'Hold to deal 3'));
   await expect(area(page, 'Christopher').locator('[data-bust]')).toHaveText('Bust · duplicate 7');
   // Skip, then Put out (Ann is the only one in, so both come back to her).
   await page.getByRole('button', { name: 'Deck' }).click();
   await page.getByRole('group', { name: 'Deck' }).getByRole('button', { name: 'Skip' }).click();
   await page.getByRole('button', { name: 'Deck' }).click();
   await page.getByRole('group', { name: 'Deck' }).getByRole('button', { name: 'Put out' }).click();
-  await target(page, 'Ann', 'Tap to put out').click();
+  await holdOn(target(page, 'Ann', 'Hold to put out'));
   await page.getByRole('button', { name: 'End round' }).first().click();
   const s = await state(page);
   expect(s.rounds[0]!.players['p-ann']!.manual.map((m) => m.kind)).toEqual(['give', 'deal', 'deal', 'skip', 'putOut']);
