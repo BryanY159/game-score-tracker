@@ -6,18 +6,21 @@ export function Segmented<T extends string>({
   options,
   onChange,
   label,
+  columns,
 }: {
   value: T;
   options: { value: T; label: string }[];
   onChange: (v: T) => void;
   label: string;
+  /** Wrap the options into this many columns (e.g. 2 for a 2×2 grid), so long labels fit (NFR-6). */
+  columns?: number;
 }) {
   return (
     <div
       role="radiogroup"
       aria-label={label}
       className="grid gap-1 rounded-[14px] bg-surface p-[3px]"
-      style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
+      style={{ gridTemplateColumns: `repeat(${columns ?? options.length}, minmax(0, 1fr))` }}
     >
       {options.map((o) => (
         <button
