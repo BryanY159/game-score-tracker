@@ -29,6 +29,8 @@ export async function seatTable(page: Page, s: TableSession) {
   await page.goto(`./#/decks/${s.deckId}/table`);
   await page.reload();
   await page.getByRole('heading', { name: s.phase === 'seats' ? 'Seats' : 'Table' }).waitFor();
+  // Two frames: the areas size themselves, then their hands fit to that size.
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 }
 
 /** Each player draws `rounds` times, starting with the first. */

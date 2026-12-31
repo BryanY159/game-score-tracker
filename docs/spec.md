@@ -387,7 +387,7 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
 - **AC-13 Card actions.**
   - On your turn, tap a card in your hand to lift it, then choose **Discard**, **Give** (then tap a player who isn't out) or ✕ to cancel.
   - Neither action ends the turn.
-- **AC-14 The center deck button** is icon-only and round, where the areas meet. Tapping it opens these in the active area:
+- **AC-14 The center deck button** is icon-only and round, where the areas meet. Tapping it opens these in the active area, as buttons **Deal 1**, **Deal 2**, **Deal 3**, **Put out**, **Skip** and ✕. While you pick a player, the deck button becomes ✕ to cancel. Center notes and the End round box come as a pair, one copy facing each long edge:
   - **Deal to…:**
     - Choose 1, 2 or 3, then tap a player who isn't out (yourself included). Eligible areas show "Tap to deal N".
     - Cards go one at a time, about 150 ms apart (instant with Reduce Motion). The receiver's area shows "Dealt N by [Name]" for about 2 s.
@@ -406,7 +406,7 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
 - **AC-17 Deck empty.**
   - A draw or deal from an empty deck first shuffles the discard pile back in, with a short "Reshuffled" note in the center.
   - If the discard pile is empty too, the deck button and draw do nothing, and the center shows "No cards left".
-- **AC-18 Leaving.** Back asks to confirm ("Leave the table? Nothing is saved."). The table state is kept only for this session, in `sessionStorage`, so an iOS reload brings it back. It's cleared when you leave. It's never written to the database, backups or history.
+- **AC-18 Leaving.** The table has no header: a round Home button beside the deck button is Back. It asks to confirm ("Leave the table? Nothing is saved."). The table state is kept only for this session, in `sessionStorage`, so an iOS reload brings it back. It's cleared when you leave. It's never written to the database, backups or history.
 - **AC-19 Comfort.**
   - The screen stays awake during table play (Screen Wake Lock, re-requested when the app returns to the foreground).
   - Reduce Motion turns deal and flip animations into instant changes.

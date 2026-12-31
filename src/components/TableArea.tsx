@@ -13,6 +13,10 @@ export const RING_AFTER_MS = 150;
 const MOVE_SLOP = 10;
 /** Areas shorter than this (in their own frame) put Undo in the header. */
 const SHORT_AREA = 260;
+/** A press on a card longer than this is a hold, not a tap. */
+const CARD_TAP_MS = 500;
+/** Room inside the scrolling hand for the lifted card and the outlines (3 pt + 2 pt offset). */
+const HAND_PAD = 6;
 /** Table cards: 64 × 88 pt, shrinking to 44 pt wide as the hand grows (AC-9). */
 const CARD = { w: 64, h: 88, gap: 6, min: 44 / 64 };
 
@@ -87,14 +91,14 @@ export function TableArea({
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [handSize, setHandSize] = useState({ w: 0, h: 0 });
   useLayoutEffect(() => {
-    const ro = new ResizeObserver(() => {
+    const measure = () => {
       if (cell.current) setSize({ w: cell.current.clientWidth, h: cell.current.clientHeight });
-      if (handBox.current)
-        setHandSize({
-          w: handBox.current.clientWidth,
-          h: handBox.current.clientHeight,
-        });
-    });
+      if (handBox.current) setHandSize({ w: handBox.current.clientWidth, h: handBox.current.clientHeight });
+    };
+    // Measure before the first paint too: until the observer's first callback the rotated frame
+    // has no size, and its cards would sit off-screen for a frame.
+    measure();
+    const ro = new ResizeObserver(measure);
     if (cell.current) ro.observe(cell.current);
     if (handBox.current) ro.observe(handBox.current);
     return () => ro.disconnect();
@@ -105,7 +109,7 @@ export function TableArea({
   // A short area (4 players on a phone) can't spare a row for Undo: it takes the status tag's place,
   // which its label already explains ("Undo out"). Tall areas keep both.
   const inHeader = !!footer && h < SHORT_AREA;
-  const scale = handScale(hand.length, handSize.w, handSize.h);
+  const scale = handScale(hand.length, handSize.w - 2 * HAND_PAD, handSize.h - 2 * HAND_PAD);
 
   // Tap to draw; hold 0.6 s to go out, with a ring filling under the finger.
   const press = useRef<{
@@ -124,6 +128,7 @@ export function TableArea({
   };
   useEffect(() => cancel, []);
   const inner = useRef<HTMLDivElement>(null);
+  const cardDown = useRef<number | null>(null);
   const live = !!(onTap || onHold);
 
   return (
@@ -203,7 +208,7 @@ export function TableArea({
           )}
         </div>
         <div ref={handBox} className="relative min-h-0 flex-1 overflow-y-auto" aria-label={`${player.name}'s hand`} role="group">
-          <div className="flex flex-wrap content-start" style={{ gap: CARD.gap * scale }}>
+          <div className="flex flex-wrap content-start" style={{ gap: CARD.gap * scale, padding: HAND_PAD }}>
             {hand.map((c) => {
               const lifted = c.id === liftedId;
               return (
@@ -216,9 +221,17 @@ export function TableArea({
                   role={onCard ? 'button' : undefined}
                   aria-label={`Card ${c.label}`}
                   aria-pressed={onCard ? lifted : undefined}
-                  onClick={onCard ? () => onCard(c.id) : undefined}
+                  onPointerDown={(e) => (cardDown.current = e.timeStamp)}
+                  onClick={
+                    onCard
+                      ? (e) => {
+                          // Holding a card does nothing (AC-12): a long press isn't a tap.
+                          if (cardDown.current !== null && e.timeStamp - cardDown.current > CARD_TAP_MS) return;
+                          onCard(c.id);
+                        }
+                      : undefined
+                  }
                   style={{
-                    transform: lifted ? 'translateY(-8px)' : undefined,
                     outline: lifted ? '3px solid var(--text)' : undefined,
                     outlineOffset: 2,
                     transition: 'transform 120ms',
@@ -231,7 +244,7 @@ export function TableArea({
         {footer && !inHeader && <div className="flex shrink-0 justify-end gap-2">{footer}</div>}
         {ring && <HoldRing x={ring.x} y={ring.y} />}
         {/* Below the header, so the name and status stay readable. */}
-        {overlay && <div className="absolute inset-x-3 top-[60px] bottom-3">{overlay}</div>}
+        {overlay && <div className="pointer-events-none absolute inset-x-3 top-[60px] bottom-3">{overlay}</div>}
       </div>
       {targetLabel && onTarget && (
         <button
