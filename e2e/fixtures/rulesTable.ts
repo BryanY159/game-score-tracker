@@ -152,3 +152,13 @@ export const COMBO_TYPES: CardType[] = [
 export function comboDeck(r: Partial<DeckRules> = {}, id = '00000000-0000-4000-9000-000000000024'): Deck {
   return { ...deck(id, 'Combo test', COMBO_TYPES), rules: rulesOn(r) };
 }
+
+/** M31 (2026-12-31): Steal, a −5 modifier, the bonus choice and negatives on a bust. Generic synthetic cards. */
+export const M31_TYPES: CardType[] = [
+  ...RULES_TYPES,
+  { id: 'gr', label: 'Grab', color: 'purple', count: 1, kind: 'action', action: { effect: 'steal', when: 'now', target: 'other' } },
+  { id: 'm5', label: '−5', color: 'gold', count: 1, kind: 'modifier', mod: { op: 'plus', n: -5 } },
+];
+export function m31Deck(r: Partial<DeckRules> = {}, id = '00000000-0000-4000-9000-000000000025'): Deck {
+  return { ...deck(id, 'Choice test', M31_TYPES), rules: rulesOn(r) };
+}

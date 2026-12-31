@@ -115,6 +115,9 @@ export function DeckRulesTab({ rules, onChange, types }: { rules: DeckRules; onC
             />
             {rules.bustKeepPct !== 0 && <NumField label="Keep %" value={rules.bustKeepPct} onChange={(n) => set({ bustKeepPct: n })} />}
           </div>
+          <Option label="Negative modifiers count on a bust" on={rules.negOnBust} onChange={(v) => set({ negOnBust: v })}>
+            <Note>A bust scores its bust score plus every negative +N card and negative Bonus points in the hand.</Note>
+          </Option>
         </Section>
 
         <Section title="Round ends">
@@ -137,6 +140,17 @@ export function DeckRulesTab({ rules, onChange, types }: { rules: DeckRules; onC
               <NumField label="Bonus +X" value={rules.bonus?.x ?? NaN} onChange={(x) => set({ bonus: { n: rules.bonus?.n ?? 7, x } })} />
             </div>
             <Note>Holding N Number cards with different values ends the round at once.</Note>
+            <NoWrap className="text-[13px] font-bold text-text-2">Bonus goes to</NoWrap>
+            <Segmented
+              label="Bonus goes to"
+              value={rules.bonusTo}
+              onChange={(v) => set({ bonusTo: v })}
+              options={[
+                { value: 'self', label: 'Yourself' },
+                { value: 'choice', label: 'Your choice' },
+              ]}
+            />
+            {rules.bonusTo === 'choice' && <Note>Take +X, or give −X to any other player, after the round is scored.</Note>}
           </Option>
           <div className="flex flex-col gap-2">
             <NoWrap className="text-[13px] font-bold text-text-2">×N multiplies</NoWrap>

@@ -156,6 +156,10 @@ export interface DeckRules {
   stealShields: boolean;
   /** Cards can target out players: off (the default), all eligible cards, or per card. */
   outTargets: OutTargets;
+  /** The unique numbers bonus goes to: the player who reaches it (the default), or their choice of +X or −X to another player. */
+  bonusTo: 'self' | 'choice';
+  /** On a bust, negative +N modifiers and negative Bonus points still count (2026-12-31). */
+  negOnBust: boolean;
 }
 
 export const DEFAULT_RULES: DeckRules = {
@@ -174,6 +178,8 @@ export const DEFAULT_RULES: DeckRules = {
   allowManual: false,
   stealShields: true,
   outTargets: 'off',
+  bonusTo: 'self',
+  negOnBust: false,
 };
 
 /** The rules in effect: `null` (presets, older decks) is the defaults, with rules off. */
