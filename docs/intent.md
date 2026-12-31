@@ -33,13 +33,13 @@ We play a regular rotation of board and card games: Parcheesi, Ticket to Ride, F
 - No App Store, no paid hosting, and no external database or server in Phase 1. Free static hosting (GitHub Pages) is acceptable.
 - iPhone is the primary device, with layouts that make use of the iPad's larger screen.
 - Built by the owner with AI help (Claude and GitHub), following the AI-native SDLC.
-- New games are added in code, not through an in-app game builder.
+- New games are added in code, not through an in-app game builder. Amended 2026-12-31: custom decks (FR-21) may carry optional, owner-configured rules (FR-22), a generic toolkit with no presets. Built-in games are still added in code.
 
 ## Out of scope (Phase 1)
 
 - Accounts and automatic cloud sync (planned for Phase 2)
 - Live multiplayer sessions where players join from their own phones (planned for Phase 3)
-- An in-app game builder
+- An in-app game builder (except the optional deck rules toolkit, FR-22, added 2026-12-31)
 - Tracking house rules (a free-text notes field covers them)
 - Keeping the Ticket to Ride turn-by-turn log after a game is finished
 - Team play in Dutch Blitz

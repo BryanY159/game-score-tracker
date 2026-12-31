@@ -546,6 +546,99 @@ Each milestone is one PR. CLAUDE.md's definition of done applies: tsc, lint, Vit
 4. **Wake lock:** where the API is missing, the screen just sleeps as usual, with no error.
 5. **Standard 52** uses four palette colors.
 
+### M21–M26 · Deck editor fixes, hand order and Deck rules (FR-21, FR-22, 2026-12-31)
+
+One PR per milestone, M21 first. Every milestone meets the definition of done at 375×667, 390×844 and iPad landscape (1180×820), in light and dark mode. Decisions (2026-12-31): leaving a rules game mid-way asks Save as ended early / Discard / Keep playing; Stats has one entry per deck; Swap lets you pick both cards. Everything is named generically, with no rule presets and no fixture configuring an existing game.
+
+#### M21 · Editor fixes (first)
+- **Palette:**
+  - `src/domain/decks/palette.ts`: `DeckColor`, `DECK_HEX`, `DECK_ORDER` (the 20 hues, then the neutrals), `labelColor(c)` (computed from WCAG contrast; ≥3:1 means white) and `contrast()`.
+  - `CardType.color: DeckColor`. `PaletteColor` values remain valid, so no migration is needed.
+- **Components:**
+  - `DeckCard` uses `labelColor` and the light-card outline.
+  - A new `DeckColorGrid` (6 columns, 44 pt or larger, check mark) replaces the deck color picker in `DeckEditor.tsx`'s LabelSheet. The player `Pickers.tsx` is untouched.
+  - `build.ts`: `newType` gets `label: ''`, `nextColor` follows `DECK_ORDER`, and the range "Cycle colors" uses the hue list.
+- **Editor behavior** (`DeckEditor.tsx`):
+  - Add card opens the label sheet with an autofocused empty input with "?" as its placeholder.
+  - An existing label selects all of its text on focus.
+  - The row shows "Add a label".
+  - `validateDeck` in `db/repos/decks.ts` returns 'Add a label'.
+- **Tests:**
+  - **Vitest:** `labelColor` for all 24 colors (the table above), contrast at least 3:1 for the chosen label color, the empty-label refusal, and old decks keeping their colors.
+  - **Playwright:** Add card focuses an empty label, typing "7" gives "7", tapping an existing label selects all of it, the swatch grid has 24 swatches with a check, and saving with an empty label shows the message.
+- **Screenshots:** deck-editor (new palette), deck-label-sheet (grid).
+
+#### M22 · Hand order
+- **Code:**
+  - `src/domain/decks/handOrder.ts`: `cardValue(card, type)` and `sortHand(cards, types, order)`, a stable sort. The type id is derived from the card id (`typeId#k`).
+  - `Deck.handOrder` (default 'draw') is set from a Segmented control on the Cards tab.
+  - It's applied in `TableArea` hands (Table.tsx `shown()`) and in DeckSolo's recent strip. The `newest` highlight is keyed by card id, so it follows the card.
+- **Tests:**
+  - **Vitest:** each order, negative and "+4"/"×2" labels, non-numeric labels last and alphabetical, Grouped kinds, and stability.
+  - **Playwright:** a high-to-low table hand sorts on a draw, and the highlighted card is the new one.
+- **Screenshots:** table-sorted-3.
+
+#### M23 · Card properties and Rules tab (model and editor; no play yet)
+- **Model:**
+  - Types in `types.ts`: `CardKind`, `Modifier`, `ActionSpec`, `DeckRules`.
+  - `DEFAULT_RULES`, `normalizeType` and `normalizeDeck` fill defaults for older records and backups.
+  - Backups: SCHEMA_VERSION 3, with a migration test from v1 and v2 files.
+- **Editor:**
+  - Cards | Rules tabs.
+  - The **card properties sheet** extends LabelSheet with Kind as a Segmented control and per-kind fields (points stepper, modifier op/N, and the effect, When drawn and Target pickers).
+  - The **Rules tab** is a form with the Use rules toggle and the AC-3 sections. Options are disabled until Use rules is on.
+  - Validation follows AC-4.
+- **Presets:** Kind is Number, points come from the label, and rules are null.
+- **Tests:**
+  - **Vitest:** defaults, normalization, validation, and the backup round trip.
+  - **Playwright:** editing each kind's properties, then the rules, then saving and reopening.
+- **Screenshots:** deck-rules-tab (off and on), card-props-number, card-props-modifier, card-props-action.
+
+#### M24 · Rules engine (pure, seeded; no UI)
+- **Code:** `src/domain/decks/rules/`.
+  - `engine.ts`: a reducer over `RulesTable`, which is the FR-21 `TableCore` plus:
+    - `banked` and `rounds[]`.
+    - Per round, per player: `shields`, `skipNext`, `bust: reason | null` and `stayed`.
+    - `chain: { queue, forced, count } | null` and `pending` (a target or card choice).
+    - The round-end reason, and `gameOver`.
+  - **Actions:** draw, stay, use (a kept card), choose (a player or a card), discard, give, deal, putOut, skip, endRound, nextRound and undo.
+  - **Undo** snapshots at the start of each user action, so a chain with its choices undoes as one step.
+  - `scoring.ts` holds the round score (AC-5), bust checks and game end with tie rounds.
+  - It reuses `takeTop`, `nextIn` and `seeded` from `table.ts` and `shuffle.ts`. They're exported as needed, and the FR-21 reducer is unchanged.
+- **Unit tests:**
+  - Every option: turns, each bust type, bust score, each round end, the bonus, the scope, game end, winner direction and ties.
+  - All 13 interaction rules, each with its own test, including the chain cap of 10.
+  - Every effect × target type, including the fallbacks.
+  - Modifier order.
+  - Undoing a whole chain.
+  - Hand order combined with the engine.
+
+#### M25 · Table with rules on
+- **Code:** `Table.tsx` and `TableArea.tsx` switch on `rules?.useRules`.
+  - The header shows totals, the status (including Bust), the reason, shields and the modifier note.
+  - Targeting labels.
+  - Use for kept cards.
+  - Card picking for swap and discard.
+  - Stay on hold.
+  - The round-end reason box.
+  - The round result overlay, facing each player, with Next round.
+  - The session copy carries the rules state.
+- **Playwright:** a scripted, seeded 3-player game on a synthetic deck. It covers a bust, a Shield save, a forced draw chain that includes an action, the fallback target, a kept action used on a later turn, the unique numbers bonus, a round end and a game end.
+- **Screenshots:** table-rules-{2,3,4}, table-rules-bust, table-rules-target, table-round-result-{2,3,4}.
+
+#### M26 · History, Stats and Results for deck games
+- **Code:**
+  - `GameKey 'deck'`, and a synthesized `GameDefinition` from `match.settings` (the name is the deck name). It's a `deckGame(match)` helper used where `requireGame` is called today: History rows, MatchDetail, Results and Stats.
+  - Write the match, players and rounds at game end, or on Save as ended early. This uses the existing repos (`db/repos/matches`, rounds).
+  - The leave confirm gets three choices.
+  - **Stats:** a dynamic `StatKey` `deck:<deckId>` listed after the built-in games, named from the latest snapshot. It reuses the rounds-game stat functions in `domain/stats.ts`.
+  - **History:** a deck-game filter. MatchDetail is read-only (notes and Delete).
+- **Tests:**
+  - **Vitest:** outcome and stats for deck games, and that the snapshot doesn't change when the deck is edited.
+  - **Playwright:** finishing a rules game, which appears in History and Stats; ending early with save and with discard; and rules-off play still saving nothing.
+- **Screenshots:** results-deck-game, history-deck-game, stats-deck.
+- **Wrap-up:** the NFR-6 and 44 pt audit of all new screens, traceability rows, and the version code and phone checklist once it's live.
+
 ## 6. Changes made during batch 1 (M0–M4)
 
 *Batch 2 review (after M7), owner request:* a small PR before M8 adds Parcheesi triple doublets (spec FR-6 AC-6) and hold-to-repeat on every stepper (FR-18 AC-1). M10 adds the matching Parcheesi stat to FR-14 AC-5.
@@ -611,3 +704,9 @@ Each milestone is one PR. CLAUDE.md's definition of done applies: tsc, lint, Vit
 | FR-21 AC-7 to AC-12, AC-18, AC-19 | M19 |
 | FR-21 AC-13 to AC-17 | M18 (engine), M20 (UI) |
 | FR-15 AC-3, FR-16 (decks) | M15 |
+| FR-21 AC-5a | M21 |
+| FR-21 AC-20 | M22 |
+| FR-22 AC-1 to AC-4 | M23 |
+| FR-22 AC-5 to AC-7 | M24 |
+| FR-22 AC-8 | M25 |
+| FR-22 AC-9 | M26 |
