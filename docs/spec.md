@@ -493,6 +493,16 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
     - **Target score N** (the default is 200; checked at each round's end), or **a fixed number of rounds R**.
     - **Winner:** the highest score (the default) or the lowest.
     - **Ties for the win:** the tied players' scores stay as they are, and everyone plays one more round. This repeats until there's no tie.
+  - **Manual actions (added 2026-12-31):**
+    - **Allow manual actions**, off by default. It's disabled, like every option here, until Use rules is on.
+    - **Off:** only rules and action cards move cards or change turns. The FR-21 manual tools (Discard, Give, Deal to…, Put out… and Skip) are hidden at the table (AC-8). Undo and hold to stay always work.
+    - **On:** the manual tools stay available as in FR-21, with rules still applied to their results:
+      - **Discard** (from your own hand): the card goes to the discard pile, and your projected score drops with it.
+      - **Give:** the card counts toward the receiver's bust at once (rule 6), and a Shield they hold applies.
+      - **Deal to…:** the dealt cards go straight into the target's hand. Action cards among them don't resolve (they're placed, not drawn), but Number cards count toward bust as in rule 6.
+      - **Put out…:** the target is out and keeps their round score (rule 10).
+      - **Skip:** the turn passes to the next player who isn't out.
+      - Each manual action is marked `manual` in that round's stored details (AC-9), and its Undo works as in FR-21.
 - **AC-4 Validation.** Saving is blocked, with an inline message, when:
   - Rules are on and no round end beyond "everyone is out" can be reached, with no deck-runs-out and no bust: "Add a way to bust or end the round".
   - N is missing on a turned-on option.
@@ -548,7 +558,10 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
     - A modifier note when one applies: "Round 7 ×2 = 14".
   - **Targeting** reuses the tap-a-player flow, with "Tap to [effect]" labels: give, skip, make draw N, put out, swap, discard.
     - For swap and discard, the target's cards become tappable next, in order.
-  - **Kept actions:** tap the card in your hand. **Use** appears alongside Discard and Give.
+  - **Kept actions:** tap the card in your hand. **Use** appears, alongside Discard and Give only when manual actions are allowed.
+  - **Manual tools (AC-3):**
+    - **Allowed:** as in FR-21: the lift panel's Discard and Give, and the deck menu's Deal to…, Put out… and Skip.
+    - **Not allowed:** the lift panel shows only Use (on a kept action); tapping any other card does nothing. The deck button shows no menu. Undo, hold to stay and drawing work as usual.
   - **Stay:** a hold (0.6 s) means you **stay**. In rules mode, the area then shows Out with its banked score.
   - **Draw button:** while a chain is waiting on a target, Draw and the deck button do nothing.
   - **End of round:**
@@ -563,6 +576,7 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
   - **Editing:** finished rules games can't be edited (their rounds come from play). History allows notes and Delete only.
   - **Snapshot:** each match stores a copy of the deck's name and rules, so later edits to the deck don't change past games.
   - **Stats:** one entry per deck with finished games.
+  - **Manual actions:** when allowed, each use is stored with the round, in the acting player's entry: `raw.manual: { kind: 'discard' | 'give' | 'deal' | 'putOut' | 'skip', to?, label? }[]`. MatchDetail lists them under the round as "Manual: Gave 7 to Bo".
   - **Data model:** see §5 below.
 
 ## 4. Non-functional requirements
@@ -599,7 +613,7 @@ Export and merge include `decks` (schema v2 adds the table; a v1 file restores w
   - `mod?: { op: 'plus' | 'times'; n: number }`.
   - `action?: { effect, n?, when: 'now' | 'keep', target }`.
 - **CardType `color`** becomes `DeckColor` (§6). The 8 existing keys keep their meaning.
-- **Deck** gains `handOrder` and `rules: DeckRules | null`. `useRules` lives inside `rules`.
+- **Deck** gains `handOrder` and `rules: DeckRules | null`. `useRules` and `allowManual` (default `false`) live inside `rules`.
 - **Match:**
   - `gameKey` gains `'deck'`.
   - `settings` holds `{ deckId, deckName, rules }`.

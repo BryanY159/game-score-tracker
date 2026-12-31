@@ -548,7 +548,7 @@ Each milestone is one PR. CLAUDE.md's definition of done applies: tsc, lint, Vit
 
 ### M21–M26 · Deck editor fixes, hand order and Deck rules (FR-21, FR-22, 2026-12-31)
 
-One PR per milestone, M21 first. Every milestone meets the definition of done at 375×667, 390×844 and iPad landscape (1180×820), in light and dark mode. Decisions (2026-12-31): leaving a rules game mid-way asks Save as ended early / Discard / Keep playing; Stats has one entry per deck; Swap lets you pick both cards. Everything is named generically, with no rule presets and no fixture configuring an existing game.
+One PR per milestone, M21 first. Every milestone meets the definition of done at 375×667, 390×844 and iPad landscape (1180×820), in light and dark mode. Decisions (2026-12-31): leaving a rules game mid-way asks Save as ended early / Discard / Keep playing; Stats has one entry per deck; Swap lets you pick both cards. Revision (2026-12-31): **Allow manual actions**, a Rules tab setting off by default. Off: the manual tools (Discard, Give, Deal to…, Put out…, Skip) are hidden in rules games, and only rules and action cards move cards or change turns; Undo and hold to stay always work. On: the tools work as in FR-21, and each use is marked "manual" in the round's stored details. Cards from Deal to… are placed, not drawn, so their actions don't resolve. Everything is named generically, with no rule presets and no fixture configuring an existing game.
 
 #### M21 · Editor fixes (first)
 - **Palette:**
@@ -586,12 +586,13 @@ One PR per milestone, M21 first. Every milestone meets the definition of done at
 - **Editor:**
   - Cards | Rules tabs.
   - The **card properties sheet** extends LabelSheet with Kind as a Segmented control and per-kind fields (points stepper, modifier op/N, and the effect, When drawn and Target pickers).
-  - The **Rules tab** is a form with the Use rules toggle and the AC-3 sections. Options are disabled until Use rules is on.
+  - The **Rules tab** is a form with the Use rules toggle and the AC-3 sections, including the **Allow manual actions** toggle (off by default). Options are disabled until Use rules is on.
   - Validation follows AC-4.
 - **Presets:** Kind is Number, points come from the label, and rules are null.
 - **Tests:**
   - **Vitest:** defaults, normalization, validation, and the backup round trip.
-  - **Playwright:** editing each kind's properties, then the rules, then saving and reopening.
+  - **Vitest (manual setting):** `allowManual` defaults to false in `DEFAULT_RULES` and for older records, and survives the backup round trip.
+  - **Playwright:** editing each kind's properties, then the rules (including turning Allow manual actions on), then saving and reopening.
 - **Screenshots:** deck-rules-tab (off and on), card-props-number, card-props-modifier, card-props-action.
 
 #### M24 · Rules engine (pure, seeded; no UI)
@@ -611,6 +612,8 @@ One PR per milestone, M21 first. Every milestone meets the definition of done at
   - Every effect × target type, including the fallbacks.
   - Modifier order.
   - Undoing a whole chain.
+  - **Allow manual actions, off:** the reducer refuses discard, give, deal, putOut and skip (state unchanged), while draw, stay, use, choose and undo still work.
+  - **Allow manual actions, on:** each manual action applies with rules (a give that causes a duplicate busts the receiver, or is saved by their Shield; dealt actions don't resolve; put out keeps the round score; skip passes to the next player in) and is logged as manual in that round's details. Undo reverses it.
   - Hand order combined with the engine.
 
 #### M25 · Table with rules on
@@ -623,8 +626,13 @@ One PR per milestone, M21 first. Every milestone meets the definition of done at
   - The round-end reason box.
   - The round result overlay, facing each player, with Next round.
   - The session copy carries the rules state.
+- **Manual tools:** shown or hidden by `rules.allowManual` (AC-8): the lift panel, the deck menu and their targeting.
+- **Playwright (manual setting):**
+  - **Off:** the lift panel has no Discard or Give, the deck button opens no menu, and Undo and hold to stay still work.
+  - **On:** Discard, Give, Deal to…, Put out… and Skip all work, and a give that makes a duplicate busts the receiver.
+  - **Rules off:** the FR-21 table tests still pass unchanged.
 - **Playwright:** a scripted, seeded 3-player game on a synthetic deck. It covers a bust, a Shield save, a forced draw chain that includes an action, the fallback target, a kept action used on a later turn, the unique numbers bonus, a round end and a game end.
-- **Screenshots:** table-rules-{2,3,4}, table-rules-bust, table-rules-target, table-round-result-{2,3,4}.
+- **Screenshots:** table-rules-{2,3,4}, table-rules-bust, table-rules-target, table-round-result-{2,3,4}, table-rules-lifted (manual off) and table-rules-lifted-manual (manual on).
 
 #### M26 · History, Stats and Results for deck games
 - **Code:**
@@ -634,8 +642,8 @@ One PR per milestone, M21 first. Every milestone meets the definition of done at
   - **Stats:** a dynamic `StatKey` `deck:<deckId>` listed after the built-in games, named from the latest snapshot. It reuses the rounds-game stat functions in `domain/stats.ts`.
   - **History:** a deck-game filter. MatchDetail is read-only (notes and Delete).
 - **Tests:**
-  - **Vitest:** outcome and stats for deck games, and that the snapshot doesn't change when the deck is edited.
-  - **Playwright:** finishing a rules game, which appears in History and Stats; ending early with save and with discard; and rules-off play still saving nothing.
+  - **Vitest:** outcome and stats for deck games, that the snapshot doesn't change when the deck is edited, and that manual actions are saved in the round details only for decks that allow them.
+  - **Playwright:** finishing a rules game, which appears in History and Stats, with a manual give listed under its round when manual actions are on; ending early with save and with discard; and rules-off play still saving nothing.
 - **Screenshots:** results-deck-game, history-deck-game, stats-deck.
 - **Wrap-up:** the NFR-6 and 44 pt audit of all new screens, traceability rows, and the version code and phone checklist once it's live.
 
