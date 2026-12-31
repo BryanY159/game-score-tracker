@@ -548,7 +548,7 @@ Each milestone is one PR. CLAUDE.md's definition of done applies: tsc, lint, Vit
 
 ### M21–M26 · Deck editor fixes, hand order and Deck rules (FR-21, FR-22, 2026-12-31)
 
-One PR per milestone, M21 first. Every milestone meets the definition of done at 375×667, 390×844 and iPad landscape (1180×820), in light and dark mode. Decisions (2026-12-31): leaving a rules game mid-way asks Save as ended early / Discard / Keep playing; Stats has one entry per deck; Swap lets you pick both cards. Revision (2026-12-31): **Allow manual actions**, a Rules tab setting off by default. Off: the manual tools (Discard, Give, Deal to…, Put out…, Skip) are hidden in rules games, and only rules and action cards move cards or change turns; Undo and hold to stay always work. On: the tools work as in FR-21, and each use is marked "manual" in the round's stored details. Cards from Deal to… are placed, not drawn, so their actions don't resolve. Everything is named generically, with no rule presets and no fixture configuring an existing game.
+One PR per milestone, M21 first. Every milestone meets the definition of done at 375×667, 390×844 and iPad landscape (1180×820), in light and dark mode. Decisions (2026-12-31): leaving a rules game mid-way asks Save as ended early / Discard / Keep playing; Stats has one entry per deck; Swap lets you pick both cards. Revision (2026-12-31): **Allow manual actions**, a Rules tab setting off by default. Off: the manual tools (Discard, Give, Deal to…, Put out…, Skip) are hidden in rules games, and only rules and action cards move cards or change turns; Undo and hold to stay always work. On: the tools work as in FR-21, and each use is marked "manual" in the round's stored details. Cards from Deal to… resolve as if drawn, following the interaction rules (chain cap, a bust stops the forced draws, Keep cards go to the hand). Everything is named generically, with no rule presets and no fixture configuring an existing game.
 
 #### M21 · Editor fixes (first)
 - **Palette:**
@@ -613,7 +613,7 @@ One PR per milestone, M21 first. Every milestone meets the definition of done at
   - Modifier order.
   - Undoing a whole chain.
   - **Allow manual actions, off:** the reducer refuses discard, give, deal, putOut and skip (state unchanged), while draw, stay, use, choose and undo still work.
-  - **Allow manual actions, on:** each manual action applies with rules (a give that causes a duplicate busts the receiver, or is saved by their Shield; dealt actions don't resolve; put out keeps the round score; skip passes to the next player in) and is logged as manual in that round's details. Undo reverses it.
+  - **Allow manual actions, on:** each manual action applies with rules (a give that causes a duplicate busts the receiver, or is saved by their Shield; a deal resolves each dealt action card as if drawn (chain cap of 10, a bust stops the rest of the deal unless a Shield cancels it, Keep cards and Shields go to the hand); put out keeps the round score; skip passes to the next player in) and is logged as manual in that round's details. Undo reverses it.
   - Hand order combined with the engine.
 
 #### M25 · Table with rules on
@@ -630,6 +630,7 @@ One PR per milestone, M21 first. Every milestone meets the definition of done at
 - **Playwright (manual setting):**
   - **Off:** the lift panel has no Discard or Give, the deck button opens no menu, and Undo and hold to stay still work.
   - **On:** Discard, Give, Deal to…, Put out… and Skip all work, and a give that makes a duplicate busts the receiver.
+  - **On, Deal to…:** dealing 3 on a seeded synthetic deck resolves an action among them (its target prompt appears, the card goes to the discard pile), a Keep card lands in the hand, and a bust partway stops the deal with the rest left in the deck. Undo puts all of it back.
   - **Rules off:** the FR-21 table tests still pass unchanged.
 - **Playwright:** a scripted, seeded 3-player game on a synthetic deck. It covers a bust, a Shield save, a forced draw chain that includes an action, the fallback target, a kept action used on a later turn, the unique numbers bonus, a round end and a game end.
 - **Screenshots:** table-rules-{2,3,4}, table-rules-bust, table-rules-target, table-round-result-{2,3,4}, table-rules-lifted (manual off) and table-rules-lifted-manual (manual on).

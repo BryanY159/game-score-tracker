@@ -499,7 +499,7 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
     - **On:** the manual tools stay available as in FR-21, with rules still applied to their results:
       - **Discard** (from your own hand): the card goes to the discard pile, and your projected score drops with it.
       - **Give:** the card counts toward the receiver's bust at once (rule 6), and a Shield they hold applies.
-      - **Deal to…:** the dealt cards go straight into the target's hand. Action cards among them don't resolve (they're placed, not drawn), but Number cards count toward bust as in rule 6.
+      - **Deal to…:** the target draws the dealt cards one at a time, as a forced draw (AC-6 rule 1). Each card is resolved as if drawn: action cards resolve, with the chain cap of 10; a bust stops the rest of the deal (rule 2) unless a Shield cancels it (rule 3); Keep cards and Shields go to the target's hand; and Number cards count toward bust. Undo reverses the whole deal, with its chain, as one step (rule 12).
       - **Put out…:** the target is out and keeps their round score (rule 10).
       - **Skip:** the turn passes to the next player who isn't out.
       - Each manual action is marked `manual` in that round's stored details (AC-9), and its Undo works as in FR-21.
