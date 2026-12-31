@@ -453,6 +453,99 @@ Also adds the Settings "Merge a file" button (moved from M4).
 - Playwright: `ipad-1180` joins the screenshot matrix (light and dark, both browsers), plus a `shortcuts-overlay` screen. `keyboard.spec.ts` runs in a `<browser>-keyboard` project at 1180×820. Vitest covers the registry.
 - Decisions are in spec FR-20 AC-7.
 
+### M15–M20 · Custom decks and table mode (FR-21, 2026-12-31)
+
+Each milestone is one PR. CLAUDE.md's definition of done applies: tsc, lint, Vitest, the full Playwright run, reviewed screenshots, no wrapped labels, 44 pt targets and the ring check.
+
+**Screenshot matrix for every milestone:** 375×667, 390×844 and 1180×820, in light and dark. The table screens also run with 2, 3 and 4 players.
+
+#### M15 · Deck model, builder, shuffle, storage, backup and merge (no UI)
+- **Code:**
+  - `src/domain/decks/` with `types.ts`, `build.ts` (`expandRange`, `addRange`, `totalCards`, the 500 cap, `duplicateDeck`, `toCards` expanding types into a card list), `presets.ts` (Standard 52) and `shuffle.ts` (seeded PRNG plus Fisher–Yates; the runtime seed comes from `crypto.getRandomValues`).
+  - Dexie **v3** adds `decks: 'id, updatedAt'`.
+  - `src/db/repos/decks.ts` through `record.ts`.
+  - `domain/backup/format.ts`: SCHEMA_VERSION 2 and `decks`, still accepting version 1.
+  - `MERGED_TABLES` gets `decks`, and the preview counts new decks.
+- **Unit tests:**
+  - Ranges: ascending, descending, steps of 2 and 3, negatives (−5 to 5), ranges through 0, prefixes and suffixes ("+2"…"+10", "×2"), the 4-character refusal, the "−" sign.
+  - Counts: a count of 0 is kept in the list but out of the cards; the 500 cap applies to + and to Add range.
+  - Duplicating a deck or a type gives new ids.
+  - The Standard 52 preset has 52 cards.
+  - Shuffle: the same seed gives the same order, and the result is a permutation.
+  - Backup and merge: export and restore round trip, a version 1 file restoring with no decks, merges adding, keeping and taking decks by `updatedAt`, soft deletes carrying over, and a second merge changing nothing.
+
+#### M16 · Decks list and deck editor
+- **Screens:** `src/screens/Decks.tsx` and `src/screens/DeckEditor.tsx`, at routes `/decks` and `/decks/:deckId/edit`.
+- **Components:** `src/components/DeckCard.tsx`.
+- **Reused:** the Decks button on Home, `SortableList`, `CountStepper`/`Stepper`, the palette color picker in `Pickers.tsx`, `Sheet` (Add range), `ConfirmDialog`, `NoWrap`.
+- **Playwright** (`decks.spec.ts`):
+  - Create a deck with Add card and two ranges (one with cycling colors), then reorder, duplicate a type, set a count to 0, and save.
+  - The list shows the right total.
+  - Duplicate a preset, edit the copy, delete it with confirm.
+  - The preset has no Edit.
+  - Hitting the 500 cap.
+  - The unsaved-changes confirm.
+- **Screenshots:** decks-list, deck-editor (with 4-character labels), add-range, cap-reached.
+
+#### M17 · Solo play
+- **Code:** `src/screens/DeckSolo.tsx` (`/decks/:deckId/play`, presets by key). The state is a small pure reducer in `src/domain/decks/solo.ts`.
+- **Unit tests:** flip, Undo returning the card to the top, Shuffle in, Reset, flipping from an empty deck.
+- **Playwright:** flip several cards, check the strip order, Undo, Shuffle in, Reset (with its confirm), the empty-deck state.
+- **Screenshots:** solo-fresh, solo-mid, solo-empty.
+
+#### M18 · Table engine (pure, no UI)
+- **Code:** `src/domain/decks/table.ts`, a reducer over `{ deck, discard, hands, status, active, starter, round, last }`.
+  - **Actions:** draw, goOut, discard, give, deal(n, to), putOut(to), skip, endRound, undo.
+  - Undo keeps a snapshot of the state before the last action.
+  - Also exports `acceptTap(lastAt, now)` for the 500 ms debounce.
+- **Unit tests:** one or more per rule.
+  - Turn order clockwise from the starter, skipping players who are out (including several in a row).
+  - Draw passes the turn; going out passes the turn; Discard, Give and Deal don't.
+  - A deal of 1, 2 or 3 cards to yourself or another player, in order.
+  - Put out on yourself (passes the turn) and on another player (keeps it). Players who are out can't receive a Give, Deal or Put out.
+  - Skip.
+  - Everyone out enables End round but doesn't end the round. End round moves every hand to the discard pile, brings everyone back, and makes the next starter the player after the last one. Undo end round restores everything.
+  - Undo for every action restores the exact previous state, deck order included. Undo works one step only. An undone draw puts the same card back on top.
+  - An empty deck reshuffles the discard pile (seeded, so testable), during a draw and in the middle of a deal. With no cards anywhere, nothing happens.
+  - The debounce accepts a tap at 500 ms and rejects one at 499 ms.
+
+#### M19 · Table setup, Seats, layouts, draw and go out
+- **Code:**
+  - `src/screens/TableSetup.tsx` reuses the setup player picker and first-player choice.
+  - `src/screens/Table.tsx` (`/decks/:deckId/table`) with `TableArea.tsx` (rotation, ring, lighter active background, status tag, hand, newest-card highlight).
+  - The Seats step.
+  - The center deck button (opens nothing yet).
+  - Draw on tap with the debounce.
+  - Hold to go out, with a pointer-position ring built from the existing `HoldButton` timing.
+  - Wake lock (`src/hooks/useWakeLock.ts`).
+  - The leave confirm.
+- **Playwright** (`table.spec.ts`):
+  - Setup with seats: rotating each area changes its transform.
+  - Only the active area draws.
+  - A double tap within 500 ms draws once.
+  - A hold of 0.6 s goes out; releasing at 0.3 s doesn't; holding a card does nothing.
+  - The turn order skips players who are out.
+  - Back asks to confirm.
+- **Screenshots:** table-seats, table-play and table-hold-ring, for 2, 3 and 4 players. Every area is checked by `expectLayoutClean`, including rotated areas.
+
+#### M20 · Card actions, center menu, undo, end of round, reshuffle
+- **Code:**
+  - Lift, then Discard, Give or ✕.
+  - The center menu: Deal to… (count picker, "Tap to deal N" targets, the paced animation, "Dealt N by [Name]"), Put out… and Skip.
+  - The labeled Undo button on the acting player's area.
+  - The "Everyone's out · End round" box facing each side, and "Undo end round".
+  - The "Reshuffled" and "No cards left" notes.
+- **Playwright:** a full round with 3 players. Draw, lift and discard, give, deal 2 to another player and check the turn stays, put out, skip, undo each kind once, everyone out, end round, undo end round, end round again, and check the next round's starter. A small deck forces a reshuffle.
+- **Screenshots:** table-lifted, table-deal-targets, table-dealt-note, table-undo, table-end-round and table-reshuffled, for 2, 3 and 4 players.
+- **Wrap-up:** add the new screens to the full NFR-6 and 44 pt audit, update the traceability rows, and send the version code and the phone checklist once it's live.
+
+**Decisions** (approved 2026-12-31)
+1. **iPad landscape:** the layouts turn to the top and bottom edges (AC-8).
+2. **Undo is one step** (AC-15).
+3. **Session copy:** the table state is mirrored to `sessionStorage` on every action, so it survives an iOS reload. It's cleared on leaving (the Back confirm) and when the table closes. This replaces AC-18's "memory only": "Nothing is saved" still holds, since nothing goes to IndexedDB, backups or history. It's built in M19.
+4. **Wake lock:** where the API is missing, the screen just sleeps as usual, with no error.
+5. **Standard 52** uses four palette colors.
+
 ## 6. Changes made during batch 1 (M0–M4)
 
 *Batch 2 review (after M7), owner request:* a small PR before M8 adds Parcheesi triple doublets (spec FR-6 AC-6) and hold-to-repeat on every stepper (FR-18 AC-1). M10 adds the matching Parcheesi stat to FR-14 AC-5.
@@ -470,7 +563,7 @@ Also adds the Settings "Merge a file" button (moved from M4).
 ## 6b. Final fixes before 1.0.0 (2026-11-18)
 
 - Notes removed from every screen (spec FR-5 AC-6, FR-13 AC-2). Stored notes are kept and the schema is unchanged. The More menu and the Game options sheet are gone: the toolbar's Cancel (×) goes straight to the confirmation (FR-5 AC-3).
-- A temporary **Clear all data** in Settings (spec FR-21) let the owner clear test data; it was removed in the 1.0.0 PR, and FR-21 with it.
+- A temporary **Clear all data** in Settings (spec FR-21) let the owner clear test data; it was removed in the 1.0.0 PR, and FR-21 with it. (FR-21 is now Custom decks, 2026-12-31.)
 - Flip 7 has no dealer (FR-5 AC-5, FR-8 AC-3, FR-11 AC-4). New rounds save `dealerPlayerId: null`, and old rounds keep theirs, unused.
 - Dutch Blitz keeps the true minus sign in "Blitz −2" (FR-9 AC-1).
 - Ticket to Ride: the ticket list sits above the keypad in a fixed-height scrolling box (FR-7 AC-6).
@@ -514,3 +607,7 @@ Also adds the Settings "Merge a file" button (moved from M4).
 | NFR-5 | M0 (`record.ts`), M11 (relies on it) |
 | NFR-6, NFR-7 | M0 harness, enforced in every milestone, full audit in M12, landscape added in M14 |
 | NFR-3 (iPad landscape) | M14 |
+| FR-21 AC-1 to AC-6 | M15 (model, backup, merge), M16 (list, editor), M17 (solo) |
+| FR-21 AC-7 to AC-12, AC-18, AC-19 | M19 |
+| FR-21 AC-13 to AC-17 | M18 (engine), M20 (UI) |
+| FR-15 AC-3, FR-16 (decks) | M15 |
