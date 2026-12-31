@@ -112,8 +112,8 @@ function core(s: TableState): TableCore {
   return rest;
 }
 
-/** Takes the top card, first shuffling the discard pile back in if the deck is empty. */
-function takeTop(c: TableCore): { c: TableCore; card: Card | null; reshuffled: boolean } {
+/** Takes the top card, first shuffling the discard pile back in if the deck is empty. Shared with FR-22 rules. */
+export function takeTop<C extends Pick<TableCore, 'deck' | 'discard' | 'seed'>>(c: C): { c: C; card: Card | null; reshuffled: boolean } {
   let next = c;
   let reshuffled = false;
   if (!next.deck.length && next.discard.length) {
