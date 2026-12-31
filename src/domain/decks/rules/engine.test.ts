@@ -247,21 +247,21 @@ describe('interaction rules (AC-6)', () => {
     // The given card is the Give card itself: an action, no bust. Swap brings a Number instead:
     expect(go(s, draw('a'), { type: 'choose', by: 'a', player: 'b' }).hands.b).toHaveLength(2);
     const sw = table(['swap'], {}, { a: ['n7', 'n1'], b: ['n7', 'n9'] });
+    // Swap between any two players (2026-12-31): b's 9 for a's 7.
     let t = sw.go(sw.s, draw('a'), { type: 'choose', by: 'a', player: 'b' });
     expect(t.pending).toMatchObject({ kind: 'take', from: 'b' });
-    t = sw.go(t, { type: 'choose', by: 'a', card: card(t, 'b', '9') });
-    expect(t.pending).toMatchObject({ kind: 'giveBack', to: 'b' });
+    t = sw.go(t, { type: 'choose', by: 'a', card: card(t, 'b', '9') }, { type: 'choose', by: 'a', player: 'a' });
     t = sw.go(t, { type: 'choose', by: 'a', card: card(t, 'a', '7') });
     expect(t.status.b).toBe('bust'); // b now holds two 7s
     expect(labels(t, 'a')).toEqual(['1', '9']);
     const sh = table(['swap'], {}, { a: ['n7', 'n1'], b: ['n7', 'shield'] });
     t = sh.go(sh.s, draw('a'), { type: 'choose', by: 'a', player: 'b' });
-    t = sh.go(t, { type: 'choose', by: 'a', card: card(t, 'b', 'SHIE') });
+    t = sh.go(t, { type: 'choose', by: 'a', card: card(t, 'b', 'SHIE') }, { type: 'choose', by: 'a', player: 'a' });
     t = sh.go(t, { type: 'choose', by: 'a', card: card(t, 'a', '7') });
     expect(t.status.b).toBe('bust'); // the Shield was taken, so nothing saved b
     const sh2 = table(['swap'], {}, { a: ['n7', 'n1'], b: ['n7', 'shield', 'n3'] });
     t = sh2.go(sh2.s, draw('a'), { type: 'choose', by: 'a', player: 'b' });
-    t = sh2.go(t, { type: 'choose', by: 'a', card: card(t, 'b', '3') });
+    t = sh2.go(t, { type: 'choose', by: 'a', card: card(t, 'b', '3') }, { type: 'choose', by: 'a', player: 'a' });
     t = sh2.go(t, { type: 'choose', by: 'a', card: card(t, 'a', '7') });
     expect(t.status.b).toBe('in'); // b's Shield cancelled it
     expect(t.notes).toContain(NOTE.shield);
@@ -354,18 +354,18 @@ describe('effects × targets (AC-7)', () => {
     expect(labels(t, 'a')).toEqual(['5']);
     expect(t.active).toBe('b');
   });
-  it('Swap: you only take when you have no other cards', () => {
+  it('Swap: one-way when only one player has cards', () => {
     const { s, go } = table(['swap'], {}, { b: ['n4'] });
     let t = go(s, draw('a'), { type: 'choose', by: 'a', player: 'b' });
-    t = go(t, { type: 'choose', by: 'a', card: card(t, 'b', '4') });
+    t = go(t, { type: 'choose', by: 'a', card: card(t, 'b', '4') }, { type: 'choose', by: 'a', player: 'a' });
     expect(t.pending).toBeNull();
     expect(labels(t, 'a')).toEqual(['4']);
     expect(t.hands.b).toEqual([]);
   });
-  it('Swap or discard with an empty hand: nothing to take', () => {
+  it('Swap with every hand empty: no one to target', () => {
     const { s, go } = table(['swap', 'n1'], {});
-    const t = go(s, draw('a'), { type: 'choose', by: 'a', player: 'b' });
-    expect(t.notes).toContain(NOTE.noCards);
+    const t = go(s, draw('a'));
+    expect(t.notes).toContain(NOTE.noTarget);
     expect(t.active).toBe('b');
   });
   it('Discard a card from a player (any, yourself included)', () => {

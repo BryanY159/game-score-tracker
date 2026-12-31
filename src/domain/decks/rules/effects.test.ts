@@ -96,10 +96,10 @@ describe('Steal a card from a player', () => {
     expect(targetsFor(only.s, 'a', { effect: 'steal', when: 'now', target: 'any' }, only.ctx.rules, IX)).toBeNull();
   });
   it('Shields can be stolen applies to Swap too', () => {
-    const off = table(['swap'], { stealShields: false }, { b: ['shield'] });
-    const t = off.go(off.s, draw('a'), pick('a', 'b'));
-    expect(t.notes).toContain(NOTE.noCards);
-    expect(t.pending).toBeNull();
+    // Off: b's Shield isn't swappable, so only a has a card; a one-way move from a.
+    const off = table(['swap'], { stealShields: false }, { a: ['n1'], b: ['shield'] });
+    const t = off.go(off.s, draw('a'));
+    expect(t.pending).toMatchObject({ kind: 'target', allowed: ['a'], swap: { oneWay: true } });
   });
   it('Undo takes back the whole steal', () => {
     const { s, go } = table(['steal'], {}, { b: ['n4'] });
@@ -253,82 +253,20 @@ describe('Action cards that also count as numbers', () => {
   });
 });
 
-describe('Swap in three steps (2026-12-31 fix)', () => {
-  it('tap the player, tap the card to take, tap one of yours to give; the turn moves on only after', () => {
-    const { s, go } = table(['swap'], {}, { a: ['n1', 'n2'], b: ['n8'] });
-    let t = go(s, draw('a'), pick('a', 'b'));
-    t = go(t, take(t, 'a', 'b', '8'));
-    expect(t.pending).toMatchObject({ kind: 'giveBack', to: 'b' });
-    expect(t.active).toBe('a');
-    t = go(t, take(t, 'a', 'a', '2'));
-    expect(t.pending).toBeNull();
-    expect(labels(t, 'a')).toEqual(['1', '8']);
-    expect(labels(t, 'b')).toEqual(['2']);
-    expect(t.discard.map((x) => x.label)).toEqual(['SWAP']);
-    expect(t.active).toBe('b');
-    // Undo reverses the whole swap.
-    const u = go(t, { type: 'undo' });
-    expect(labels(u, 'a')).toEqual(['1', '2']);
-    expect(labels(u, 'b')).toEqual(['8']);
-    expect(u.deck.map((x) => x.label)).toEqual(['SWAP']);
-  });
-  it('the card just taken can not be given back', () => {
-    const { s, go } = table(['swap'], {}, { a: ['n1'], b: ['n8'] });
-    let t = go(s, draw('a'), pick('a', 'b'));
-    t = go(t, take(t, 'a', 'b', '8'));
-    expect(go(t, take(t, 'a', 'a', '8'))).toBe(t);
-  });
-  it('taking a duplicate does not bust before you give one back', () => {
-    const { s, go } = table(['swap'], {}, { a: ['n7', 'n1'], b: ['n7'] });
-    let t = go(s, draw('a'), pick('a', 'b'));
-    t = go(t, take(t, 'a', 'b', '7'));
-    expect(t.status.a).toBe('in');
-    expect(t.pending).toMatchObject({ kind: 'giveBack' });
-    t = go(t, { type: 'choose', by: 'a', card: t.hands.a!.find((x) => x.label === '7' && x.id !== (t.pending as { taken: string }).taken)!.id });
-    expect(t.status.a).toBe('in');
-    expect(t.status.b).toBe('in');
-  });
-  it('with no other cards you only take', () => {
-    const { s, go } = table(['swap'], {}, { b: ['n8'] });
-    let t = go(s, draw('a'), pick('a', 'b'));
-    t = go(t, take(t, 'a', 'b', '8'));
-    expect(t.pending).toBeNull();
-    expect(labels(t, 'a')).toEqual(['8']);
-  });
-  it('a Shield counts as a card to give when Shields can be stolen; not when they can not', () => {
-    const on = table(['swap'], {}, { a: ['shield'], b: ['n8'] });
-    let t = on.go(on.s, draw('a'), pick('a', 'b'));
-    t = on.go(t, take(t, 'a', 'b', '8'));
-    expect(t.pending).toMatchObject({ kind: 'giveBack' });
-    t = on.go(t, take(t, 'a', 'a', 'SHIE'));
-    expect(labels(t, 'b')).toEqual(['SHIE']);
-    const off = table(['swap'], { stealShields: false }, { a: ['shield'], b: ['n8'] });
-    t = off.go(off.s, draw('a'), pick('a', 'b'));
-    t = off.go(t, take(t, 'a', 'b', '8'));
-    expect(t.pending).toBeNull();
-    expect(labels(t, 'a')).toEqual(['SHIE', '8']);
-    const mixed = table(['swap'], { stealShields: false }, { a: ['shield', 'n2'], b: ['n8'] });
-    t = mixed.go(mixed.s, draw('a'), pick('a', 'b'));
-    t = mixed.go(t, take(t, 'a', 'b', '8'));
-    expect(go2(mixed, t, 'SHIE')).toBe(t); // a Shield can't be given when Shields can't change hands
-    t = mixed.go(t, take(t, 'a', 'a', '2'));
-    expect(labels(t, 'b')).toEqual(['2']);
-  });
-});
-const go2 = (m: ReturnType<typeof table>, t: RulesState, label: string) => m.go(t, take(t, 'a', 'a', label));
 
 describe('targets per effect (FR-22 AC-2, 2026-12-31)', () => {
   it('moving a card needs another player; fixed effects target the drawer; the rest offer all four', () => {
-    expect(targetsOffered('swap')).toEqual(['other', 'next']);
+    // Swap picks both players at the table (2026-12-31): no Target choice.
+    expect(targetsOffered('swap')).toEqual(['any']);
     expect(targetsOffered('steal')).toEqual(['other', 'next']);
     expect(targetsOffered('give')).toEqual(['other', 'next']);
     for (const e of ['drawN', 'putOut', 'skip', 'discard', 'discardAll'] as const) expect(targetsOffered(e)).toEqual(['any', 'other', 'self', 'next']);
     for (const e of ['shield', 'drawAgain', 'allOrNothing'] as const) expect(fixedTarget(e)).toBe(true);
   });
   it('migration: a target no longer allowed becomes Another player; fixed effects become Yourself', () => {
-    expect(normalizeAction({ effect: 'swap', when: 'now', target: 'any' }).target).toBe('other');
     expect(normalizeAction({ effect: 'give', when: 'now', target: 'self' }).target).toBe('other');
-    expect(normalizeAction({ effect: 'swap', when: 'now', target: 'next' }).target).toBe('next');
+    // Swap drops its saved Target (2026-12-31).
+    for (const target of ['other', 'next', 'self', 'any'] as const) expect(normalizeAction({ effect: 'swap', when: 'now', target })).toEqual({ effect: 'swap', when: 'now', target: 'any' });
     expect(normalizeAction({ effect: 'allOrNothing', when: 'now', target: 'other' }).target).toBe('self');
     expect(normalizeAction({ effect: 'discard', when: 'now', target: 'self' }).target).toBe('self');
   });

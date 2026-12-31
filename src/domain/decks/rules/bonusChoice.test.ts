@@ -153,7 +153,7 @@ describe('moving number-valued and kept action cards (AC-6 rule 6)', () => {
     const sw = table(['swap'], {}, { a: ['n1', 'n2'], b: ['hop5'] });
     const hop = sw.s.hands.b![0]!;
     let t = sw.go({ ...sw.s, spent: [hop.id] }, draw('a'), { type: 'choose', by: 'a', player: 'b' }, { type: 'choose', by: 'a', card: hop.id });
-    t = sw.go(t, { type: 'choose', by: 'a', card: t.hands.a![0]!.id });
+    t = sw.go(t, { type: 'choose', by: 'a', player: 'a' }, { type: 'choose', by: 'a', card: t.hands.a![0]!.id });
     expect(labels(t.hands.a!)).toEqual(['2', 'hop5']);
     expect(t.skipNext).toEqual({ a: false, b: false, c: false });
     const gv = table([], { allowManual: true }, { a: ['hop5'], b: ['n5'] });

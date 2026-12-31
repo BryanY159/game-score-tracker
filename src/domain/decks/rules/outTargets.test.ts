@@ -155,7 +155,7 @@ describe('Cards can target out players (FR-22 AC-3)', () => {
   it('a swap into a stayed player that makes a duplicate busts them; they score by the bust rule', () => {
     const { s, go, ctx } = table(['swap', 'n1'], { outTargets: 'all' }, { a: ['n5', 'n2'], b: ['n5', 'n9'] }, { b: 'stayed' });
     let t = go(s, draw('a'), pick('a', 'b'));
-    t = go(t, take(t, 'a', 'b', '9'));
+    t = go(t, take(t, 'a', 'b', '9'), pick('a', 'a'));
     t = go(t, take(t, 'a', 'a', '5'));
     expect(t.status.b).toBe('bust');
     expect(t.bust.b).toMatchObject({ kind: 'duplicate' });
@@ -168,7 +168,7 @@ describe('Cards can target out players (FR-22 AC-3)', () => {
   it('a Shield saves an out player as usual', () => {
     const { s, go } = table(['swap'], { outTargets: 'all' }, { a: ['n5', 'n2'], b: ['n5', 'shield', 'n9'] }, { b: 'stayed' });
     let t = go(s, draw('a'), pick('a', 'b'));
-    t = go(t, take(t, 'a', 'b', '9'));
+    t = go(t, take(t, 'a', 'b', '9'), pick('a', 'a'));
     t = go(t, take(t, 'a', 'a', '5'));
     expect(t.status.b).toBe('stayed');
     expect(labels(t, 'b')).toEqual(['5']);

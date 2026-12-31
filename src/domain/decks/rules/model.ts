@@ -107,12 +107,17 @@ export function targetsOut(rules: Pick<DeckRules, 'outTargets'>, a: Pick<ActionS
 export const fixedTarget = (e: Effect): boolean => e === 'shield' || e === 'drawAgain' || e === 'allOrNothing';
 export const alwaysKept = (e: Effect): boolean => e === 'shield';
 /** FR-22 AC-2: the targets an effect offers. Moving a card between hands needs another player. */
-export const targetsOffered = (e: Effect): Target[] => (fixedTarget(e) ? ['self'] : e === 'swap' || e === 'steal' || e === 'give' ? ['other', 'next'] : TARGETS);
+export const targetsOffered = (e: Effect): Target[] => (fixedTarget(e) ? ['self'] : pickTwo(e) ? ['any'] : e === 'steal' || e === 'give' ? ['other', 'next'] : TARGETS);
+/**
+ * Swap picks both its players at the table (2026-12-31), so it has no Target setting; its stored
+ * target is always 'any' (older cards' saved Target is dropped on load).
+ */
+export const pickTwo = (e: Effect): boolean => e === 'swap';
 /** Moving a card between hands needs a player other than the drawer. */
 export const needsOther = (e: Effect): boolean => e === 'swap' || e === 'steal' || e === 'give';
 /** A step's targets: step 2 adds Same as step 1; step 3 adds Same as step 2 too (index from 0). */
 export const stepTargetsOffered = (e: Effect, i: number): StepTarget[] =>
-  fixedTarget(e) ? ['self'] : [...targetsOffered(e), ...(i >= 1 ? (['same1'] as const) : []), ...(i >= 2 ? (['same2'] as const) : [])];
+  fixedTarget(e) || pickTwo(e) ? targetsOffered(e) : [...targetsOffered(e), ...(i >= 1 ? (['same1'] as const) : []), ...(i >= 2 ? (['same2'] as const) : [])];
 /** The effects a step may have: never a Shield in a combo; Give this card only last. */
 export const stepEffects = (i: number, of: number): Effect[] => (of === 1 ? EFFECTS : EFFECTS.filter((e) => e !== 'shield' && (e !== 'give' || i === of - 1)));
 

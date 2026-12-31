@@ -170,7 +170,8 @@ describe('card kinds, hand order and rules in storage (FR-22, M23)', () => {
     await restoreAll(c, parseBackup(JSON.stringify(old)));
     const g = (await getDeck(c, 'g'))!;
     expect(g.handOrder).toBe('low');
-    expect(g.cards.map((t) => t.action!.target)).toEqual(['other', 'other', 'next', 'self', 'self']);
+    // Swap drops its saved Target (2026-12-31): always 'any'.
+    expect(g.cards.map((t) => t.action!.target)).toEqual(['any', 'other', 'next', 'self', 'self']);
     expect((await listDecks(c)).find((d) => d.id === 'g')!.handOrder).toBe('low');
     await c.delete();
   });

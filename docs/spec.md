@@ -471,7 +471,7 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
   - **Can target players who are out (added 2026-12-31):** a toggle, off by default, shown only when the Rules tab's Cards can target out players is **Per card** (AC-3), and only on eligible cards: Swap, Steal, Give this card, Make a player draw N, Discard a card from a player, Discard all, and modifiers whose Goes to isn't Drawer.
   - **Action:** a **Steps** list, a **When drawn** setting for the whole card, and Also counts as a number.
     - **Steps (added 2026-12-31):** every action has at least 1 step; **Add step** adds up to 3. Each step is a row ("Step 2 · Put out · Same as step 1"); tap it to open its Effect, its settings (N and so on) and its Target, with **Move up**, **Move down** and **Delete** buttons. A card with several steps opens with them all collapsed. The card's row in the editor shows "2 steps" or "3 steps".
-      - Steps 2 and 3 also offer the target **Same as step 1**, and step 3 offers **Same as step 2**. Otherwise the targets each step offers depend on its effect, as in the table below.
+      - Steps 2 and 3 also offer the target **Same as step 1**, and step 3 offers **Same as step 2**. A Swap step picks both its players at the table and never offers Same as step N; a later step's Same as step N that points at a Swap step means the **first** player picked in that Swap (2026-12-31). Otherwise the targets each step offers depend on its effect, as in the table below.
       - **Shield** can't be a step in a card with more than one step, and **Give this card** is allowed only as the last step.
       - **Migration:** existing action cards are 1-step cards with no change in behavior. Step 1 is stored in the card's own effect fields, and steps 2 and 3 in `then`.
     - **Effect** (for each step):
@@ -481,7 +481,7 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
       - Put a player out.
       - Shield (cancels your next bust).
       - Draw again.
-      - Swap a card with a player.
+      - Swap a card with a player (changed 2026-12-31: between any two players, AC-7).
       - Discard a card from a player.
       - Steal a card from a player (added 2026-12-31).
       - All or nothing (added 2026-12-31).
@@ -499,11 +499,12 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
 
       | Effect | Targets offered |
       |---|---|
-      | Swap, Steal, Give this card | Choose another player, Next player |
+      | Swap (changed 2026-12-31) | No Target choice: both players are picked at the table. The sheet shows **Pick any two players** |
+      | Steal, Give this card | Choose another player, Next player |
       | Make a player draw N, Put a player out, Skip a player's next turn, Discard a card from a player, Discard all, Bonus points | All four |
       | Shield, Draw again, All or nothing | Always the drawer: no Target choice is shown |
 
-      **Migration:** an existing card whose target its effect no longer allows switches to "Choose another player" (the fixed effects switch to the drawer), on read and when an older backup is restored.
+      **Migration:** an existing card whose target its effect no longer allows switches to "Choose another player" (the fixed effects switch to the drawer), on read and when an older backup is restored. **Swap (2026-12-31):** existing Swap cards drop their saved Target, with no other change, on read and on restore.
     - **Also counts as a number (added 2026-12-31):** a toggle with a **Number value** (−99 to 999). The card shows the value as a small corner badge, in the editor and at the table. See AC-7.
     - **Warning (added 2026-12-31):** an All or nothing card on a deck whose unique numbers bonus is off shows "All or nothing needs the unique numbers bonus" on the card sheet. Saving is still allowed.
 
@@ -585,7 +586,7 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
      - **Out players (added 2026-12-31):** these rules are unchanged, but count stayed and put-out players as valid targets when Cards can target out players applies to the card (AC-3). "Next player" still means the next player in turn order who isn't out.
      - **Modifiers** (added 2026-12-31) with no valid recipient go to the drawer.
   5. **Skip next turn** is used up when that player's turn would start. If it isn't used, it expires at the end of the round.
-  6. **Given, swapped or stolen cards** count toward a bust immediately, for the player who receives them; for a swap, once both cards have changed hands (AC-7). A Shield they hold applies.
+  6. **Given, swapped or stolen cards** count toward a bust immediately, for the player who receives them; for a swap, once both cards have changed hands (AC-7), so either player can bust from a duplicate. A Shield they hold applies.
      - **Moving action cards (added 2026-12-31):** an action card that counts as a number moves **as a number**: it counts for its new owner at once, and can bust them; its action doesn't trigger again. An **unused kept action** moves with its action unused, so its new owner can Use it on their turn; if it also counts as a number, it counts as one for them both before and after it's used. A **Shield** keeps working for its new owner. Every move of a Shield (Steal, Swap and a manual Give) follows "Shields can be stolen".
   15. **Negative cards on busted players (added 2026-12-31),** only with Negative modifiers count on a bust on (AC-3):
      - A negative +N modifier with any Goes to other than Drawer, and a negative **Bonus points** step, can also target **busted** players (counted with the other valid targets in rules 4 and 14). "Next player" still means the next player who's in.
@@ -616,7 +617,12 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
   - **Put out:** the target is out and keeps their round score.
   - **Shield:** kept (rule 3).
   - **Draw again:** the drawer draws one more card now. With one draw per turn, the turn passes only after that draw.
-  - **Swap (changed 2026-12-31):** three steps: pick the player, tap the card to take from their hand, then tap one of your own cards to give back (not the one just taken). The give step is skipped only when you have no other cards; Shields count as cards unless Shields can be stolen is off (AC-3). Both players' busts (rule 6) are checked once the swap is complete, and only then does the turn move on. Undo reverses the whole swap.
+  - **Swap (changed 2026-12-31, again: between any two players):** Swap always picks **two different players**; the drawer may be one of them, but doesn't have to be. Four steps: hold a player, tap one of their cards, hold a second, different player, tap one of their cards; the two cards then trade places.
+    - **No swapping within one hand:** after the first pick, that player isn't eligible for the second pick.
+    - **Who can be picked:** players who are in; out players only where Cards can target out players allows it for this card (AC-3); busted players never (the negative-cards rule, AC-6 rule 15, doesn't apply to Swap). Shields count as cards to swap unless Shields can be stolen is off.
+    - **Empty hands:** a player with no swappable cards can't be picked, **unless no two-card swap is possible** at all (fewer than two eligible players with swappable cards). Then Swap is a **one-way move**: hold the player with cards, tap the card, then hold any other eligible player (an empty hand included) to receive it.
+    - **No possible move** (no one with swappable cards, or no one to receive): the usual no-target handling (rule 4).
+    - Both players' busts (rule 6) are checked once both cards have moved, and only then does the turn move on. Number-valued and kept action cards follow rule 6's moving rules. Undo reverses the whole swap as one step.
   - **Discard:** pick the player, then tap one of their cards.
   - **Steal (added 2026-12-31):** pick the player ("Tap to steal"), then tap one of their cards to take it into your hand. It counts toward your bust at once (rule 6). Shields follow the Shields can be stolen setting (AC-3).
   - **All or nothing (added 2026-12-31):** it always resolves on the drawer (AC-2). Once it resolves on a player, they can't stay for the rest of the round: a hold does nothing, and their area shows an "All or nothing" badge. They take turns as normal. Scoring follows AC-5. Shields work normally; more than one All or nothing card has no extra effect.
@@ -645,7 +651,7 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
     - A modifier note when one applies: "7 ×2 = 14" (the Number cards, the modifiers, then the round score; shortened from "Round 7 ×2 = 14" so it fits 3-player strips at 375 pt, NFR-6). Decimal values show as "7 ×0.5 = 4", already rounded (AC-5).
     - Bonus points (added 2026-12-31): "+10 bonus", until a bust takes it away.
   - **Targeting** reuses the pick-a-player flow, which is a **hold since 2026-12-31** (FR-21 AC-13: about 0.6 s, with the ring; letting go early cancels; a tap does nothing). Labels read "Hold to [effect]": give, skip, make draw N, put out, swap, discard, steal, "Hold to discard all" and, for Bonus points, "Hold to give +10". All or nothing has no target to pick (AC-2). What's needed reads "Hold a player".
-    - For swap, discard and steal, the target's cards become tappable next, in order. Cards that can't be taken (Shields, when they can't be stolen) are dimmed.
+    - For swap, discard and steal, the target's cards become tappable next, in order. Swap (2026-12-31): the Resolving slot reads **Swap** with "Hold a player", "Tap their card", "Hold another player", "Tap their card" in turn, or **Swap · one-way** for the one-way move. A target's "Hold to …" label in the drawer's own area sits over the hand, so the slot stays readable. Cards that can't be taken (Shields, when they can't be stolen) are dimmed.
     - **Out players (added 2026-12-31):** where AC-3 allows it, an Out area is a target like any other, with the same "Hold to [effect]" label. Bust areas never are.
     - **Modifiers (added 2026-12-31):** with a choice, the modifier shows in the Resolving slot ("+8 · Hold a player"), and eligible areas show "Hold to give +8". Next player places it after about 1 s in the slot ("+8 · On Bo").
   - **Resolving slot (added 2026-12-31):** an action card that's drawn, or arrives in a chain, shows in a **Resolving** slot in the drawer's area, beside the hand (above it in a narrow area), a little larger than the hand's cards. Under it are the effect and what's needed: "Swap · Tap a player", "Swap · Tap their card", "Swap · Tap one of yours".
