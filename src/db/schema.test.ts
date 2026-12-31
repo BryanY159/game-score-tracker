@@ -12,7 +12,7 @@ describe('Dexie schema', () => {
     db = new ScoreDb('schema-test');
     await db.open();
     expect(db.tables.map((t) => t.name).sort()).toEqual([...TABLES, 'backups'].sort());
-    expect(db.verno).toBe(2);
+    expect(db.verno).toBe(3);
   });
 
   it('creates the Settings singleton with defaults once', async () => {

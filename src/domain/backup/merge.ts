@@ -12,7 +12,7 @@ import type { BackupTables } from './format';
  * Settings are left alone: they're this device's preferences, not game data.
  * Running the same merge twice changes nothing the second time.
  */
-export const MERGED_TABLES = ['players', 'matches', 'matchPlayers', 'rounds', 'turnLogs'] as const;
+export const MERGED_TABLES = ['players', 'matches', 'matchPlayers', 'rounds', 'turnLogs', 'decks'] as const;
 export type MergedTable = (typeof MERGED_TABLES)[number];
 
 export interface MergePlan {
@@ -21,6 +21,8 @@ export interface MergePlan {
   counts: {
     newGames: number;
     newPlayers: number;
+    /** FR-21: custom decks not on this device. */
+    newDecks: number;
     /** Same record on both devices, edited on both; the incoming copy is newer and replaces this one. */
     conflictsTakingIncoming: number;
     /** Same record on both, edited on both; this device's copy is newer (or equal) and is kept. */
@@ -48,7 +50,7 @@ function stable(v: unknown): string {
 export function planMerge(local: Pick<BackupTables, MergedTable>, incoming: Pick<BackupTables, MergedTable>): MergePlan {
   const add = {} as MergePlan['add'];
   const update = {} as MergePlan['update'];
-  const counts = { newGames: 0, newPlayers: 0, conflictsTakingIncoming: 0, conflictsKeepingLocal: 0, added: 0, unchanged: 0 };
+  const counts = { newGames: 0, newPlayers: 0, newDecks: 0, conflictsTakingIncoming: 0, conflictsKeepingLocal: 0, added: 0, unchanged: 0 };
   for (const t of MERGED_TABLES) {
     const here = new Map<string, BaseRecord>((local[t] as BaseRecord[]).map((r) => [r.id, r]));
     add[t] = [];
@@ -60,6 +62,7 @@ export function planMerge(local: Pick<BackupTables, MergedTable>, incoming: Pick
         counts.added++;
         if (t === 'matches' && (r as unknown as { status: string }).status === 'finished' && r.deletedAt === null) counts.newGames++;
         if (t === 'players' && !(r as unknown as Player).isGuest && r.deletedAt === null) counts.newPlayers++;
+        if (t === 'decks' && r.deletedAt === null) counts.newDecks++;
       } else if (sameRecord(mine, r)) {
         counts.unchanged++;
       } else if (r.updatedAt > mine.updatedAt) {

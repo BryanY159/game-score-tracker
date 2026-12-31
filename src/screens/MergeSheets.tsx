@@ -30,7 +30,8 @@ export function MergePreview({
   const rows: [string, number][] = [
     ['New games', counts.newGames],
     ['New players', counts.newPlayers],
-    ['Other new records', counts.added - counts.newGames - counts.newPlayers],
+    ['New decks', counts.newDecks],
+    ['Other new records', counts.added - counts.newGames - counts.newPlayers - counts.newDecks],
     ['Edited on both: newer there, taken', counts.conflictsTakingIncoming],
     ['Edited on both: newer here, kept', counts.conflictsKeepingLocal],
     ['Already the same', counts.unchanged],

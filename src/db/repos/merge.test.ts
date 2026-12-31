@@ -116,8 +116,8 @@ describe('merge import (FR-16)', () => {
   });
 });
 
-describe('schema migration v1 → v2', () => {
-  it('keeps all data and adds the backups store', async () => {
+describe('schema migration v1 → current', () => {
+  it('keeps all data and adds the backups and decks stores', async () => {
     const name = `migrate-${crypto.randomUUID()}`;
     const v1 = new Dexie(name);
     v1.version(1).stores({
@@ -132,9 +132,10 @@ describe('schema migration v1 → v2', () => {
     v1.close();
     const v2 = new ScoreDb(name);
     await v2.open();
-    expect(v2.verno).toBe(2);
+    expect(v2.verno).toBe(3);
     expect((await v2.players.get('p1'))!.name).toBe('Alex');
     expect(await v2.backups.count()).toBe(0);
+    expect(await v2.decks.count()).toBe(0);
     await v2.delete();
   });
 });

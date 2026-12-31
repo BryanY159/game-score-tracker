@@ -20,7 +20,8 @@ function done(endedAt: number) {
 }
 const games = [done(NOW - 3 * 86400_000), done(NOW - 2 * 86400_000)];
 
-export const IPAD_FILE: BackupFile = {
+/** A schema v1 file (from before decks, FR-21): it has no `decks` table, and merges as having none. */
+export const IPAD_FILE = {
   app: 'game-score-tracker',
   schemaVersion: 1,
   exportedAt: NOW - 3600_000,
@@ -32,4 +33,4 @@ export const IPAD_FILE: BackupFile = {
     turnLogs: [],
     settings: [],
   },
-};
+} as unknown as BackupFile;

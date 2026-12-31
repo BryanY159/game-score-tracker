@@ -1,7 +1,11 @@
 import type { Match, MatchPlayer, Player, Round, Settings, TurnLog } from '../types';
+import type { Deck } from '../decks/types';
 
-/** Bump when the export layout changes; restore refuses files from a newer app. */
-export const SCHEMA_VERSION = 1;
+/**
+ * Bump when the export layout changes; restore refuses files from a newer app.
+ * v2 (2026-12-31): adds `decks` (FR-21). A v1 file reads as having no decks.
+ */
+export const SCHEMA_VERSION = 2;
 export const APP_ID = 'game-score-tracker';
 
 export interface BackupTables {
@@ -11,6 +15,7 @@ export interface BackupTables {
   rounds: Round[];
   turnLogs: TurnLog[];
   settings: Settings[];
+  decks: Deck[];
 }
 
 export interface BackupFile {
@@ -20,7 +25,9 @@ export interface BackupFile {
   tables: BackupTables;
 }
 
-export const TABLE_NAMES = ['players', 'matches', 'matchPlayers', 'rounds', 'turnLogs', 'settings'] as const;
+export const TABLE_NAMES = ['players', 'matches', 'matchPlayers', 'rounds', 'turnLogs', 'settings', 'decks'] as const;
+/** Tables added after v1, with the version that added them: older files get them empty. */
+const ADDED_IN: Partial<Record<(typeof TABLE_NAMES)[number], number>> = { decks: 2 };
 
 export class BackupFormatError extends Error {}
 
@@ -40,7 +47,9 @@ export function parseBackup(text: string): BackupFile {
     throw new BackupFormatError('This backup is from a newer version of the app. Update the app, then try again.');
   }
   for (const name of TABLE_NAMES) {
-    const rows = (d.tables as unknown as Record<string, unknown>)[name];
+    const tables = d.tables as unknown as Record<string, unknown>;
+    if (tables[name] === undefined && d.schemaVersion < (ADDED_IN[name] ?? 1)) tables[name] = [];
+    const rows = tables[name];
     if (!Array.isArray(rows)) throw new BackupFormatError(`The backup is missing ${name}.`);
     for (const r of rows as Record<string, unknown>[]) {
       if (!r || typeof r.id !== 'string' || typeof r.createdAt !== 'number' || typeof r.updatedAt !== 'number') {
