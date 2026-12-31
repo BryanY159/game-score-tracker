@@ -15,6 +15,7 @@ import { randomSeed } from '../domain/decks/shuffle';
 import { acceptTap, canTarget, everyoneOut, noCardsLeft, startTable, table, UNDO_LABEL, type TableAction } from '../domain/decks/table';
 import { clearSession, loadSession, saveSession, type TableSession } from '../domain/decks/tableSession';
 import type { CardType } from '../domain/decks/types';
+import { sortHand, type HandOrder } from '../domain/decks/handOrder';
 import { TableSetup } from './TableSetup';
 
 /** FR-21 AC-7 to AC-19: `/decks/:deckId/table`. */
@@ -28,10 +29,10 @@ export function TableRoute() {
         <GameHeader title="Deck not found" backTo="/decks" />
       </div>
     );
-  return <TableScreen key={deckId} deckId={deckId!} name={deck.name} types={deck.cards} />;
+  return <TableScreen key={deckId} deckId={deckId!} name={deck.name} types={deck.cards} handOrder={deck.handOrder} />;
 }
 
-function TableScreen({ deckId, name, types }: { deckId: string; name: string; types: CardType[] }) {
+function TableScreen({ deckId, name, types, handOrder }: { deckId: string; name: string; types: CardType[]; handOrder: HandOrder }) {
   const navigate = useNavigate();
   const landscape = useLandscape();
   // AC-18: an iOS reload brings the table back from this session's copy.
@@ -73,7 +74,7 @@ function TableScreen({ deckId, name, types }: { deckId: string; name: string; ty
   };
   return (
     <>
-      <Board session={session} setSession={setSession} landscape={landscape} onLeave={() => setLeaving(true)} />
+      <Board session={session} setSession={setSession} landscape={landscape} onLeave={() => setLeaving(true)} types={types} handOrder={handOrder} />
       {leaving && <ConfirmDialog title="Leave the table?" body="Nothing is saved." confirmLabel="Leave" onCancel={() => setLeaving(false)} onConfirm={leave} />}
     </>
   );
@@ -94,7 +95,21 @@ type Mode =
 export const DEAL_GAP_MS = 150;
 const NOTE_MS = 2000;
 
-function Board({ session, setSession, landscape, onLeave }: { session: TableSession; setSession: (s: TableSession) => void; landscape: boolean; onLeave: () => void }) {
+function Board({
+  session,
+  setSession,
+  landscape,
+  onLeave,
+  types,
+  handOrder,
+}: {
+  session: TableSession;
+  setSession: (s: TableSession) => void;
+  landscape: boolean;
+  onLeave: () => void;
+  types: CardType[];
+  handOrder: HandOrder;
+}) {
   const { players, rotations, phase, state } = session;
   const layout = tableLayout(players.length, landscape);
   const seats = phase === 'seats';
@@ -254,7 +269,7 @@ function Board({ session, setSession, landscape, onLeave }: { session: TableSess
                 rotation={rotations[p.id] ?? slot.facing}
                 active={active}
                 status={seats ? undefined : status}
-                hand={shown(p.id)}
+                hand={sortHand(shown(p.id), types, handOrder)}
                 newest={newest(p.id)}
                 footer={footer}
                 liftedId={active && mode?.kind === 'lift' ? mode.card : null}

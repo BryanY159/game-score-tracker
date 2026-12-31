@@ -15,6 +15,7 @@ import { db } from '../db/schema';
 import { createDeck, DeckValidationError, getDeck, updateDeck } from '../db/repos/decks';
 import { addRange, copyName, duplicateCards, duplicateType, nextColor, newType, rangePreview, roomLeft, setCount, totalCards, validLabel } from '../domain/decks/build';
 import { MAX_CARDS, MAX_COUNT, MAX_LABEL, MAX_NAME, type CardType } from '../domain/decks/types';
+import { handOrderOf, type HandOrder } from '../domain/decks/handOrder';
 import { DECK_HUES, type DeckColor } from '../domain/decks/palette';
 import { plural } from './Decks';
 
@@ -36,9 +37,10 @@ function DeckEditor() {
   const { deckId } = useParams();
   const navigate = useNavigate();
   const isNew = !deckId;
-  const [loaded, setLoaded] = useState<{ name: string; cards: CardType[] } | null>(isNew ? { name: 'New deck', cards: [] } : null);
+  const [loaded, setLoaded] = useState<{ name: string; cards: CardType[]; handOrder: HandOrder } | null>(isNew ? { name: 'New deck', cards: [], handOrder: 'draw' } : null);
   const [name, setName] = useState('New deck');
   const [rows, setRows] = useState<CardType[]>([]);
+  const [handOrder, setHandOrder] = useState<HandOrder>('draw');
   const [error, setError] = useState('');
   const [editing, setEditing] = useState<string | null>(null);
   const [rowMenu, setRowMenu] = useState<CardType | null>(null);
@@ -51,13 +53,14 @@ function DeckEditor() {
     if (isNew) return;
     void getDeck(db, deckId!).then((d) => {
       if (!d) return setMissing(true);
-      setLoaded({ name: d.name, cards: d.cards });
+      setLoaded({ name: d.name, cards: d.cards, handOrder: handOrderOf(d) });
       setName(d.name);
+      setHandOrder(handOrderOf(d));
       setRows(d.cards);
     });
   }, [deckId, isNew]);
 
-  const dirty = useMemo(() => !!loaded && (name !== loaded.name || JSON.stringify(rows) !== JSON.stringify(loaded.cards)), [loaded, name, rows]);
+  const dirty = useMemo(() => !!loaded && (name !== loaded.name || handOrder !== loaded.handOrder || JSON.stringify(rows) !== JSON.stringify(loaded.cards)), [loaded, name, rows, handOrder]);
   const total = totalCards(rows);
   const full = roomLeft(rows) === 0;
   const change = (next: CardType[]) => {
@@ -76,8 +79,8 @@ function DeckEditor() {
 
   async function save() {
     try {
-      if (isNew) await createDeck(db, { name, cards: rows });
-      else await updateDeck(db, deckId!, { name, cards: rows });
+      if (isNew) await createDeck(db, { name, cards: rows, handOrder });
+      else await updateDeck(db, deckId!, { name, cards: rows, handOrder });
       navigate('/decks');
     } catch (e) {
       if (e instanceof DeckValidationError) setError(e.message);
@@ -87,7 +90,7 @@ function DeckEditor() {
   async function duplicateDeck() {
     setDupConfirm(false);
     try {
-      const copy = await createDeck(db, { name: copyName(name), cards: duplicateCards(rows) });
+      const copy = await createDeck(db, { name: copyName(name), cards: duplicateCards(rows), handOrder });
       navigate(`/decks/${copy.id}/edit`, { replace: true });
     } catch (e) {
       if (e instanceof DeckValidationError) setError(e.message);
@@ -114,6 +117,21 @@ function DeckEditor() {
             className={field}
           />
         </label>
+        <div className="flex flex-col gap-1">
+          <NoWrap className="text-[13px] font-bold text-text-2">Hand order</NoWrap>
+          <Segmented
+            label="Hand order"
+            value={handOrder}
+            onChange={setHandOrder}
+            columns={2}
+            options={[
+              { value: 'draw', label: 'Draw order' },
+              { value: 'high', label: 'Value high to low' },
+              { value: 'low', label: 'Value low to high' },
+              { value: 'grouped', label: 'Grouped' },
+            ]}
+          />
+        </div>
         <div className="flex items-baseline justify-between gap-2" aria-live="polite">
           <NoWrap className="tabular text-[17px] font-extrabold" data-testid="deck-total">
             {plural(total, 'card')}

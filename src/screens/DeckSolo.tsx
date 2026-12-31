@@ -11,6 +11,7 @@ import { useDeck } from '../hooks/useDeck';
 import { recent, solo, startSolo, type SoloAction, type SoloState } from '../domain/decks/solo';
 import { randomSeed } from '../domain/decks/shuffle';
 import type { CardType } from '../domain/decks/types';
+import { sortHand, type HandOrder } from '../domain/decks/handOrder';
 
 /** FR-21 AC-6: `/decks/:deckId/play`. One shared pile; nothing is saved. */
 export function DeckSoloRoute() {
@@ -23,14 +24,15 @@ export function DeckSoloRoute() {
         <GameHeader title="Deck not found" backTo="/decks" />
       </div>
     );
-  return <DeckSolo key={deckId} name={deck.name} types={deck.cards} />;
+  return <DeckSolo key={deckId} name={deck.name} types={deck.cards} handOrder={deck.handOrder} />;
 }
 
-function DeckSolo({ name, types }: { name: string; types: CardType[] }) {
+function DeckSolo({ name, types, handOrder }: { name: string; types: CardType[]; handOrder: HandOrder }) {
   const [state, dispatch] = useReducer((s: SoloState, a: SoloAction) => solo(s, a, types), undefined, () => startSolo(types, randomSeed()));
   const [confirmReset, setConfirmReset] = useState(false);
   const top = state.pile[state.pile.length - 1];
-  const strip = recent(state).slice(1); // the top card is shown big
+  // The top card is shown big and is always the newest flip; the strip follows the hand order (AC-20).
+  const strip = sortHand(recent(state).slice(1), types, handOrder);
   const empty = state.deck.length === 0;
 
   return (

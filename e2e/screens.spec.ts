@@ -420,6 +420,14 @@ const SCREENS: Screen[] = [
     { name: `table-seats-${n}`, hash: '#/decks', ready: 'Decks', act: (page: Page) => seatTable(page, tableSession(n, { landscape: isLandscape(page), phase: 'seats' })) },
     { name: `table-play-${n}`, hash: '#/decks', ready: 'Decks', act: (page: Page) => seatTable(page, tableSession(n, { landscape: isLandscape(page), actions: draws(n === 2 ? 6 : 3) })) },
   ]),
+  // FR-21 AC-20 (M22): Value high to low on NUMBERS (numbers, then −10/+12/×2, then Wild last).
+  {
+    name: 'table-sorted-3',
+    hash: '#/decks',
+    ready: 'Decks',
+    seed: { decks: [{ ...NUMBERS, handOrder: 'high' as const }] },
+    act: (page: Page) => seatTable(page, tableSession(3, { landscape: isLandscape(page), deckId: NUMBERS.id, types: NUMBERS.cards, actions: draws(5) })),
+  },
   {
     name: 'table-hold-ring',
     hash: '#/decks',
