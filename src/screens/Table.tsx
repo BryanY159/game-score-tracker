@@ -2,7 +2,9 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { GameHeader } from '../components/GameChrome';
-import { CancelIcon } from '../components/Icons';
+import { CancelIcon, HomeIcon } from '../components/Icons';
+import { DeckCard } from '../components/DeckCard';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import { NoWrap } from '../components/NoWrap';
 import { TableArea } from '../components/TableArea';
 import { useDeck } from '../hooks/useDeck';
@@ -10,7 +12,7 @@ import { useLandscape } from '../hooks/useLandscape';
 import { useWakeLock } from '../hooks/useWakeLock';
 import { tableLayout, turn, type Rotation } from '../domain/decks/seating';
 import { randomSeed } from '../domain/decks/shuffle';
-import { acceptTap, startTable, table, UNDO_LABEL, type TableAction } from '../domain/decks/table';
+import { acceptTap, canTarget, everyoneOut, noCardsLeft, startTable, table, UNDO_LABEL, type TableAction } from '../domain/decks/table';
 import { clearSession, loadSession, saveSession, type TableSession } from '../domain/decks/tableSession';
 import type { CardType } from '../domain/decks/types';
 import { TableSetup } from './TableSetup';
@@ -77,43 +79,173 @@ function TableScreen({ deckId, name, types }: { deckId: string; name: string; ty
   );
 }
 
+type Mode =
+  | null
+  /** A card lifted out of the active hand (AC-13). */
+  | { kind: 'lift'; card: string }
+  /** The center deck menu, shown in the active area (AC-14). */
+  | { kind: 'menu' }
+  /** Picking a player: other areas show "Tap to …". */
+  | { kind: 'give'; card: string }
+  | { kind: 'deal'; n: 1 | 2 | 3 }
+  | { kind: 'putOut' };
+
+/** AC-14: dealt cards land one at a time, this far apart (instant with Reduce Motion). */
+export const DEAL_GAP_MS = 150;
+const NOTE_MS = 2000;
+
 function Board({ session, setSession, landscape, onLeave }: { session: TableSession; setSession: (s: TableSession) => void; landscape: boolean; onLeave: () => void }) {
   const { players, rotations, phase, state } = session;
   const layout = tableLayout(players.length, landscape);
   const seats = phase === 'seats';
+  const reduced = useReducedMotion();
   const lastTap = useRef<number | null>(null);
+  const [mode, setMode] = useState<Mode>(null);
+  // Short-lived notes and the paced deal. Set from the action handlers, never from effects.
+  const [dealt, setDealt] = useState<{ to: string; n: number; by: string; hidden: number } | null>(null);
+  const [reshuffled, setReshuffled] = useState(false);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  const later = (ms: number, f: () => void) => timers.current.push(setTimeout(f, ms));
+  const nameOf = (id: string) => players.find((p) => p.id === id)?.name ?? '';
+
   const act = (a: TableAction) => {
     const next = table(state, a);
-    if (next !== state) setSession({ ...session, state: next });
+    setMode(null);
+    if (next === state) return;
+    setSession({ ...session, state: next });
+    const l = next.last;
+    if (l?.reshuffled) {
+      setReshuffled(true);
+      later(NOTE_MS, () => setReshuffled(false));
+    }
+    if (l?.kind === 'deal' && l.to && l.n) {
+      const n = l.n;
+      const to = l.to;
+      const hidden = reduced ? 0 : n - 1;
+      setDealt({ to, n, by: nameOf(l.by!), hidden });
+      for (let k = 1; k <= hidden; k++) later(k * DEAL_GAP_MS, () => setDealt((d) => (d ? { ...d, hidden: hidden - k } : d)));
+      later(hidden * DEAL_GAP_MS + NOTE_MS, () => setDealt(null));
+    } else setDealt(null);
+  };
+
+  const out = everyoneOut(state);
+  const picking = mode?.kind === 'give' || mode?.kind === 'deal' || mode?.kind === 'putOut';
+  const target = (id: string): string | undefined => {
+    if (!picking || !canTarget(state, id)) return undefined;
+    if (mode.kind === 'give') return id === state.active ? undefined : 'Tap to give';
+    if (mode.kind === 'deal') return `Tap to deal ${mode.n}`;
+    return 'Tap to put out';
+  };
+  const onTarget = (id: string) => {
+    const by = state.active!;
+    if (mode?.kind === 'give') act({ type: 'give', by, card: mode.card, to: id });
+    else if (mode?.kind === 'deal') act({ type: 'deal', by, n: mode.n, to: id });
+    else if (mode?.kind === 'putOut') act({ type: 'putOut', by, to: id });
+  };
+  /** The hand as shown: cards still on their way in a paced deal stay hidden. */
+  const shown = (id: string) => {
+    const h = state.hands[id]!;
+    return dealt && dealt.to === id && dealt.hidden ? h.slice(0, h.length - dealt.hidden) : h;
   };
   const newest = (id: string): string | null => {
     const l = state.last;
     if (!l || (l.kind !== 'draw' && l.kind !== 'deal' && l.kind !== 'give')) return null;
     const who = l.kind === 'draw' ? l.by : l.to;
-    return who === id ? (state.hands[id]!.at(-1)?.id ?? null) : null;
+    return who === id ? (shown(id).at(-1)?.id ?? null) : null;
   };
+
+  // The center pair: one copy facing each long edge (AC-16, AC-17).
+  let side: ((facing: Rotation) => ReactNode) | null = null;
+  if (!seats && out)
+    side = () => (
+      <div className="flex flex-col items-center gap-2 rounded-[20px] bg-bg p-3 shadow-[0_0_0_1.5px_var(--border)]">
+        <NoWrap className="text-[15px] font-extrabold">Everyone's out</NoWrap>
+        <button type="button" onClick={() => act({ type: 'endRound' })} className="pointer-events-auto [block-size:44px] rounded-[22px] bg-btn px-5 text-[17px] font-extrabold text-btn-text">
+          <NoWrap>End round</NoWrap>
+        </button>
+      </div>
+    );
+  else if (!seats && state.last?.kind === 'endRound')
+    side = () => (
+      <button type="button" onClick={() => act({ type: 'undo' })} className="pointer-events-auto [block-size:44px] rounded-[22px] bg-btn px-4 text-[15px] font-extrabold text-btn-text ring-4 ring-bg">
+        <NoWrap>{UNDO_LABEL.endRound}</NoWrap>
+      </button>
+    );
+  else if (!seats && (reshuffled || noCardsLeft(state))) {
+    const text = reshuffled ? 'Reshuffled' : 'No cards left';
+    side = () => (
+      <NoWrap role="status" className="block rounded-full bg-btn px-3 py-1.5 text-[15px] font-extrabold text-btn-text ring-4 ring-bg">
+        {text}
+      </NoWrap>
+    );
+  }
+  const facings: [Rotation, Rotation] = landscape ? [180, 0] : [90, 270];
 
   return (
     <div className="pt-safe pb-safe fixed inset-0 flex flex-col bg-bg">
       <h1 className="sr-only">{seats ? 'Seats' : 'Table'}</h1>
-      <div
-        className="relative grid flex-1 gap-2 p-2"
-        style={{
-          gridTemplateRows: `repeat(${layout.rows}, minmax(0, 1fr))`,
-          gridTemplateColumns: `repeat(${layout.cols}, minmax(0, 1fr))`,
-        }}
-      >
+      <div className="relative grid flex-1 gap-2 p-2" style={{ gridTemplateRows: `repeat(${layout.rows}, minmax(0, 1fr))`, gridTemplateColumns: `repeat(${layout.cols}, minmax(0, 1fr))` }}>
         {layout.slots.map((slot) => {
           const p = players[slot.seat]!;
           const active = !seats && state.active === p.id;
-          const status = state.out[p.id] ? 'Out' : active ? 'Your turn' : 'Waiting';
+          const status = state.out[p.id] ? 'Out' : active ? (picking ? 'Pick a player' : 'Your turn') : 'Waiting';
           let footer: ReactNode = null;
-          if (!seats && state.last && state.last.by === p.id)
+          if (!seats && state.last && state.last.by === p.id && !mode)
             footer = (
               <button type="button" onClick={() => act({ type: 'undo' })} className="h-11 shrink-0 rounded-[22px] bg-btn px-4 text-[15px] font-extrabold text-btn-text">
                 <NoWrap>{UNDO_LABEL[state.last.kind]}</NoWrap>
               </button>
             );
+          let overlay: ReactNode = null;
+          if (seats)
+            overlay = (
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-1">
+                <button
+                  type="button"
+                  aria-label={`Turn ${p.name}'s area`}
+                  onClick={() => setSession({ ...session, rotations: { ...rotations, [p.id]: turn(rotations[p.id] ?? slot.facing) } })}
+                  className="pointer-events-auto flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-btn text-btn-text"
+                >
+                  <RotateIcon />
+                </button>
+                <NoWrap className="text-[15px] font-extrabold">Turn until it faces you</NoWrap>
+              </div>
+            );
+          else if (active && mode?.kind === 'lift') {
+            const card = state.hands[p.id]!.find((c) => c.id === mode.card);
+            overlay = card ? (
+              <Panel label={`Card ${card.label}`}>
+                <DeckCard label={card.label} color={card.color} size="md" aria-hidden="true" />
+                <PanelButton onClick={() => act({ type: 'discard', by: p.id, card: card.id })}>Discard</PanelButton>
+                <PanelButton disabled={!state.seats.some((id) => id !== p.id && canTarget(state, id))} onClick={() => setMode({ kind: 'give', card: card.id })}>
+                  Give
+                </PanelButton>
+                <CloseButton label="Put the card back" onClick={() => setMode(null)} />
+              </Panel>
+            ) : null;
+          } else if (active && mode?.kind === 'menu')
+            overlay = (
+              <Panel label="Deck">
+                {([1, 2, 3] as const).map((n) => (
+                  <PanelButton key={n} disabled={noCardsLeft(state)} onClick={() => setMode({ kind: 'deal', n })}>
+                    {`Deal ${n}`}
+                  </PanelButton>
+                ))}
+                <PanelButton onClick={() => setMode({ kind: 'putOut' })}>Put out</PanelButton>
+                <PanelButton onClick={() => act({ type: 'skip', by: p.id })}>Skip</PanelButton>
+                <CloseButton label="Close the deck menu" onClick={() => setMode(null)} />
+              </Panel>
+            );
+          else if (dealt && dealt.to === p.id)
+            overlay = (
+              <div className="absolute inset-x-0 bottom-0 flex justify-center">
+                <NoWrap role="status" className="rounded-full bg-btn px-3 py-1.5 text-[15px] font-extrabold text-btn-text">
+                  {`Dealt ${dealt.n} by ${dealt.by}`}
+                </NoWrap>
+              </div>
+            );
+          const free = active && !mode;
           return (
             <div key={p.id} style={{ gridRow: slot.row, gridColumn: slot.col }} className="min-h-0 min-w-0">
               <TableArea
@@ -121,73 +253,131 @@ function Board({ session, setSession, landscape, onLeave }: { session: TableSess
                 rotation={rotations[p.id] ?? slot.facing}
                 active={active}
                 status={seats ? undefined : status}
-                hand={state.hands[p.id]!}
+                hand={shown(p.id)}
                 newest={newest(p.id)}
                 footer={footer}
+                liftedId={active && mode?.kind === 'lift' ? mode.card : null}
+                onCard={free || (active && mode?.kind === 'lift') ? (id) => setMode(mode?.kind === 'lift' && mode.card === id ? null : { kind: 'lift', card: id }) : undefined}
                 onTap={
-                  active
+                  free
                     ? (now) => {
                         if (!acceptTap(lastTap.current, now)) return;
                         lastTap.current = now;
                         act({ type: 'draw', by: p.id });
                       }
-                    : undefined
+                    : active && mode?.kind === 'lift'
+                      ? () => setMode(null)
+                      : undefined
                 }
-                onHold={active ? () => act({ type: 'goOut', by: p.id }) : undefined}
-                overlay={
-                  seats ? (
-                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-1">
-                      <button
-                        type="button"
-                        aria-label={`Turn ${p.name}'s area`}
-                        onClick={() =>
-                          setSession({
-                            ...session,
-                            rotations: {
-                              ...rotations,
-                              [p.id]: turn(rotations[p.id] ?? slot.facing),
-                            },
-                          })
-                        }
-                        className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-btn text-btn-text"
-                      >
-                        <RotateIcon />
-                      </button>
-                      <NoWrap className="text-[15px] font-extrabold">Turn until it faces you</NoWrap>
-                    </div>
-                  ) : null
-                }
+                onHold={free ? () => act({ type: 'goOut', by: p.id }) : undefined}
+                overlay={overlay}
+                targetLabel={target(p.id)}
+                onTarget={() => onTarget(p.id)}
               />
             </div>
           );
         })}
         <div
           className="pointer-events-none absolute z-20 flex -translate-x-1/2 -translate-y-1/2 items-center gap-2"
-          style={{
-            left: `${layout.center.x * 100}%`,
-            top: `${layout.center.y * 100}%`,
-          }}
+          style={{ left: `${layout.center.x * 100}%`, top: `${layout.center.y * 100}%`, flexDirection: landscape ? 'column' : 'row' }}
         >
-          <button
-            type="button"
-            aria-label="Leave the table"
-            onClick={onLeave}
-            className="pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full bg-surface text-text ring-4 ring-bg"
-          >
-            <CancelIcon width={20} height={20} />
-          </button>
-          {seats && (
+          {side && <Facing rotation={facings[0]}>{side(facings[0])}</Facing>}
+          <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setSession({ ...session, phase: 'play' })}
-              className="pointer-events-auto h-14 rounded-full bg-btn px-6 text-[17px] font-extrabold text-btn-text ring-4 ring-bg"
+              aria-label="Leave the table"
+              onClick={onLeave}
+              className="pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full bg-surface text-text ring-4 ring-bg"
             >
-              <NoWrap>Start</NoWrap>
+              <HomeIcon width={20} height={20} />
             </button>
-          )}
+            {seats ? (
+              <button
+                type="button"
+                onClick={() => setSession({ ...session, phase: 'play' })}
+                className="pointer-events-auto h-14 rounded-full bg-btn px-6 text-[17px] font-extrabold text-btn-text ring-4 ring-bg"
+              >
+                <NoWrap>Start</NoWrap>
+              </button>
+            ) : picking ? (
+              <button
+                type="button"
+                aria-label="Cancel"
+                onClick={() => setMode(null)}
+                className="pointer-events-auto flex h-14 w-14 items-center justify-center rounded-full bg-btn text-btn-text ring-4 ring-bg"
+              >
+                <CancelIcon width={24} height={24} />
+              </button>
+            ) : (
+              !out && (
+                <button
+                  type="button"
+                  aria-label="Deck"
+                  aria-expanded={mode?.kind === 'menu'}
+                  onClick={() => setMode(mode?.kind === 'menu' ? null : { kind: 'menu' })}
+                  className="pointer-events-auto flex h-14 w-14 items-center justify-center rounded-full bg-btn text-btn-text ring-4 ring-bg"
+                >
+                  <DeckIcon />
+                </button>
+              )
+            )}
+          </div>
+          {side && <Facing rotation={facings[1]}>{side(facings[1])}</Facing>}
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * Center content turned to face an edge. A quarter turn uses writing-mode, so the rotated box
+ * takes its rotated size in the layout; 180° is a plain transform. Sizes inside use logical
+ * properties (block-size, padding-inline) so they turn with it.
+ */
+function Facing({ rotation, children }: { rotation: Rotation; children: ReactNode }) {
+  const sideways = rotation === 90 || rotation === 270;
+  return (
+    <div data-facing={rotation} style={{ writingMode: sideways ? 'vertical-rl' : undefined, transform: rotation === 270 || rotation === 180 ? 'rotate(180deg)' : undefined }}>
+      {children}
+    </div>
+  );
+}
+
+function Panel({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className="pointer-events-auto absolute inset-0 flex flex-wrap content-center items-center justify-center gap-2 rounded-[16px] p-1"
+      style={{ background: 'var(--table-active)' }}
+    >
+      {children}
+    </div>
+  );
+}
+
+function PanelButton({ children, disabled, onClick }: { children: string; disabled?: boolean; onClick: () => void }) {
+  return (
+    <button type="button" disabled={disabled} onClick={onClick} className="h-11 shrink-0 rounded-[22px] bg-btn px-4 text-[17px] font-extrabold text-btn-text disabled:opacity-40">
+      <NoWrap>{children}</NoWrap>
+    </button>
+  );
+}
+
+function CloseButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button type="button" aria-label={label} onClick={onClick} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-surface text-text shadow-[0_0_0_1.5px_var(--border)]">
+      <CancelIcon width={18} height={18} />
+    </button>
+  );
+}
+
+function DeckIcon() {
+  return (
+    <svg width={28} height={28} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinejoin="round" aria-hidden="true">
+      <rect x="7" y="3" width="12" height="16" rx="2.5" />
+      <path d="M5 6.5v11A2.5 2.5 0 0 0 7.5 20H15" />
+    </svg>
   );
 }
 

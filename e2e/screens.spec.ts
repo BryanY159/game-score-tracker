@@ -14,7 +14,8 @@ import { FLIP7_CARDS, FLIP7_FLIPMAS, FLIP7_FLIPMAS_DONE, FLIP7_NEAR, FLIP7_NEAR_
 import { TTR_END, TTR_FINAL_ROUND, TTR_FIVE, TTR_MID, TTR_TIE } from './fixtures/ticketToRide';
 import { STATS_FLIP7, STATS_HISTORY } from './fixtures/stats';
 import { IPAD_FILE } from './fixtures/merge';
-import { DECKS, NEAR_CAP, NUMBERS, TINY } from './fixtures/decks';
+import { ct, DECKS, NEAR_CAP, NUMBERS, TINY } from './fixtures/decks';
+import type { TableAction } from '../src/domain/decks/table';
 import { HISTORY, merge, PARCHEESI_DONE, PARCHEESI_MID, PARCHEESI_PAUSED, RECENT } from './fixtures/parcheesi';
 
 /**
@@ -414,6 +415,57 @@ const SCREENS: Screen[] = [
       await page.mouse.down();
       await page.locator('[data-hold-ring]').waitFor();
       await page.waitForTimeout(150);
+    },
+  },
+  // FR-21 table (M20): lifted card, deck menu, deal targets, the dealt note, end of round, reshuffle.
+  ...[2, 3, 4].flatMap((n): Screen[] => {
+    const seated = (page: Page, actions = draws(2)) => seatTable(page, tableSession(n, { landscape: isLandscape(page), actions }));
+    const deck = (page: Page) => page.getByRole('button', { name: 'Deck', exact: true }).click();
+    return [
+      { name: `table-lifted-${n}`, hash: '#/decks', ready: 'Decks', act: async (page: Page) => (await seated(page), await page.locator('[data-area="Ann"] [data-deck-card]').first().click()) },
+      { name: `table-menu-${n}`, hash: '#/decks', ready: 'Decks', act: async (page: Page) => (await seated(page), await deck(page)) },
+      {
+        name: `table-deal-targets-${n}`,
+        hash: '#/decks',
+        ready: 'Decks',
+        act: async (page: Page) => (await seated(page), await deck(page), await page.getByRole('button', { name: 'Deal 2' }).click()),
+      },
+      {
+        name: `table-dealt-note-${n}`,
+        hash: '#/decks',
+        ready: 'Decks',
+        act: async (page: Page) => {
+          await seated(page);
+          await deck(page);
+          await page.getByRole('button', { name: 'Deal 2' }).click();
+          await page.getByRole('button', { name: 'Bo: Tap to deal 2' }).click();
+          await page.waitForTimeout(400);
+        },
+      },
+      {
+        name: `table-end-round-${n}`,
+        hash: '#/decks',
+        ready: 'Decks',
+        act: (page: Page) => seated(page, (ids) => [...draws(2)(ids), ...ids.map((by): TableAction => ({ type: 'goOut', by }))]),
+      },
+    ];
+  }),
+  {
+    name: 'table-reshuffled',
+    hash: '#/decks',
+    ready: 'Decks',
+    act: async (page: Page) => {
+      const types = [ct('1', 'red'), ct('2', 'blue'), ct('3', 'green')];
+      await seatTable(page, tableSession(3, { landscape: isLandscape(page), types, actions: (ids) => [...draws(1)(ids), { type: 'discard', by: ids[0]!, card: `${types[0]!.id}#0` }] }));
+      // Ann's hand may hold any of the three; discard whatever she has, then draw from the empty deck.
+      const card = page.locator('[data-area="Ann"] [data-deck-card]').first();
+      if (await card.count()) {
+        await card.click();
+        await page.getByRole('button', { name: 'Discard' }).click();
+      }
+      const p = await emptyPoint(page.locator('[data-area="Ann"]'));
+      await page.mouse.click(p.x, p.y);
+      await page.getByText('Reshuffled').first().waitFor();
     },
   },
   // One-column pills (2026-12-27): name and chip on the left, badge and total on the right.
