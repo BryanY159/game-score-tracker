@@ -91,14 +91,14 @@ export function TableArea({
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [handSize, setHandSize] = useState({ w: 0, h: 0 });
   useLayoutEffect(() => {
-    const ro = new ResizeObserver(() => {
+    const measure = () => {
       if (cell.current) setSize({ w: cell.current.clientWidth, h: cell.current.clientHeight });
-      if (handBox.current)
-        setHandSize({
-          w: handBox.current.clientWidth,
-          h: handBox.current.clientHeight,
-        });
-    });
+      if (handBox.current) setHandSize({ w: handBox.current.clientWidth, h: handBox.current.clientHeight });
+    };
+    // Measure before the first paint too: until the observer's first callback the rotated frame
+    // has no size, and its cards would sit off-screen for a frame.
+    measure();
+    const ro = new ResizeObserver(measure);
     if (cell.current) ro.observe(cell.current);
     if (handBox.current) ro.observe(handBox.current);
     return () => ro.disconnect();
