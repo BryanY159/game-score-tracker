@@ -1,0 +1,357 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { Button, IconButton } from '../components/Button';
+import { BottomToolbar } from '../components/BottomToolbar';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { DeckCard } from '../components/DeckCard';
+import { GameHeader } from '../components/GameChrome';
+import { NoWrap } from '../components/NoWrap';
+import { ColorPicker } from '../components/Pickers';
+import { Segmented } from '../components/Segmented';
+import { Sheet } from '../components/Sheet';
+import { SortableList } from '../components/SortableList';
+import { Stepper } from '../components/Stepper';
+import { db } from '../db/schema';
+import { createDeck, DeckValidationError, getDeck, updateDeck } from '../db/repos/decks';
+import { addRange, copyName, duplicateCards, duplicateType, nextColor, newType, rangePreview, roomLeft, setCount, totalCards, validLabel } from '../domain/decks/build';
+import { MAX_CARDS, MAX_COUNT, MAX_LABEL, MAX_NAME, type CardType } from '../domain/decks/types';
+import { PALETTE } from '../domain/colors';
+import type { PaletteColor } from '../domain/types';
+import { plural } from './Decks';
+
+const field = 'h-11 w-full rounded-[14px] border-[1.5px] border-border bg-bg px-3 text-[17px] text-text outline-none focus:border-text';
+
+/** A hyphen typed before a number becomes the real minus sign the app uses ("−5"). */
+export function normalizeLabel(label: string): string {
+  return label.trim().replace(/^-(?=\d)/, '−');
+}
+
+/** The editor starts fresh for each deck (Duplicate opens the copy in place of the original). */
+export function DeckEditorRoute() {
+  const { deckId } = useParams();
+  return <DeckEditor key={deckId ?? 'new'} />;
+}
+
+/** FR-21 AC-5: create (`/decks/new`) or edit (`/decks/:deckId/edit`) a custom deck. */
+function DeckEditor() {
+  const { deckId } = useParams();
+  const navigate = useNavigate();
+  const isNew = !deckId;
+  const [loaded, setLoaded] = useState<{ name: string; cards: CardType[] } | null>(isNew ? { name: 'New deck', cards: [] } : null);
+  const [name, setName] = useState('New deck');
+  const [rows, setRows] = useState<CardType[]>([]);
+  const [error, setError] = useState('');
+  const [editing, setEditing] = useState<string | null>(null);
+  const [rowMenu, setRowMenu] = useState<CardType | null>(null);
+  const [rangeOpen, setRangeOpen] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [dupConfirm, setDupConfirm] = useState(false);
+  const [missing, setMissing] = useState(false);
+
+  useEffect(() => {
+    if (isNew) return;
+    void getDeck(db, deckId!).then((d) => {
+      if (!d) return setMissing(true);
+      setLoaded({ name: d.name, cards: d.cards });
+      setName(d.name);
+      setRows(d.cards);
+    });
+  }, [deckId, isNew]);
+
+  const dirty = useMemo(() => !!loaded && (name !== loaded.name || JSON.stringify(rows) !== JSON.stringify(loaded.cards)), [loaded, name, rows]);
+  const total = totalCards(rows);
+  const full = roomLeft(rows) === 0;
+  const change = (next: CardType[]) => {
+    setRows(next);
+    setError('');
+  };
+
+  if (missing) {
+    return (
+      <div className="mx-auto w-full max-w-3xl">
+        <GameHeader title="Deck not found" backTo="/decks" />
+      </div>
+    );
+  }
+  if (!loaded) return null;
+
+  async function save() {
+    try {
+      if (isNew) await createDeck(db, { name, cards: rows });
+      else await updateDeck(db, deckId!, { name, cards: rows });
+      navigate('/decks');
+    } catch (e) {
+      if (e instanceof DeckValidationError) setError(e.message);
+      else throw e;
+    }
+  }
+  async function duplicateDeck() {
+    setDupConfirm(false);
+    try {
+      const copy = await createDeck(db, { name: copyName(name), cards: duplicateCards(rows) });
+      navigate(`/decks/${copy.id}/edit`, { replace: true });
+    } catch (e) {
+      if (e instanceof DeckValidationError) setError(e.message);
+      else throw e;
+    }
+  }
+
+  const editingRow = rows.find((r) => r.id === editing) ?? null;
+  return (
+    <div className="mx-auto flex min-h-dvh w-full max-w-3xl flex-col">
+      <GameHeader title={isNew ? 'New deck' : 'Edit deck'} onBack={() => (dirty ? setLeaving(true) : navigate('/decks'))} />
+      <div className="flex flex-1 flex-col gap-4 px-4 pb-6">
+        <label className="flex flex-col gap-1">
+          <span className="text-[13px] font-bold text-text-2">Name</span>
+          <input
+            value={name}
+            maxLength={MAX_NAME}
+            autoComplete="off"
+            enterKeyHint="done"
+            onChange={(e) => {
+              setName(e.target.value);
+              setError('');
+            }}
+            className={field}
+          />
+        </label>
+        <div className="flex items-baseline justify-between gap-2" aria-live="polite">
+          <NoWrap className="tabular text-[17px] font-extrabold" data-testid="deck-total">
+            {plural(total, 'card')}
+          </NoWrap>
+          {full && <NoWrap className="text-[14px] font-bold text-text-2">{MAX_CARDS} cards max</NoWrap>}
+        </div>
+        {rows.length > 0 ? (
+          <SortableList
+            items={rows}
+            getId={(r) => r.id}
+            getLabel={(r) => `card ${r.label}`}
+            onReorder={change}
+            render={(r) => (
+              <div className="flex items-center gap-2" data-type-row={r.label}>
+                <button type="button" onClick={() => setEditing(r.id)} aria-label={`Edit card ${r.label}`} className="flex h-[60px] shrink-0 items-center rounded-[10px]">
+                  <DeckCard label={r.label} color={r.color} />
+                </button>
+                <span className="flex-1" />
+                <Stepper value={r.count} min={0} max={Math.min(MAX_COUNT, r.count + roomLeft(rows))} label={`${r.label} cards`} onChange={(v) => change(setCount(rows, r.id, v))} />
+                <IconButton label={`More for card ${r.label}`} onClick={() => setRowMenu(r)}>
+                  <span aria-hidden="true" className="text-xl leading-none font-extrabold">
+                    ⋯
+                  </span>
+                </IconButton>
+              </div>
+            )}
+          />
+        ) : (
+          <p className="m-0 rounded-[20px] bg-surface px-4 py-6 text-center text-[15px] text-text-2">Add cards one at a time, or a range of numbers.</p>
+        )}
+        <div className="grid grid-cols-2 gap-2">
+          <Button variant="outline" onClick={() => change([...rows, newType(rows)])}>
+            Add card
+          </Button>
+          <Button variant="outline" disabled={full} onClick={() => setRangeOpen(true)}>
+            Add range
+          </Button>
+        </div>
+        {error && (
+          <p role="alert" className="m-0 text-[15px] font-bold text-text">
+            {error}
+          </p>
+        )}
+      </div>
+      <BottomToolbar>
+        {!isNew && (
+          <Button variant="secondary" onClick={() => (dirty ? setDupConfirm(true) : duplicateDeck())}>
+            Duplicate
+          </Button>
+        )}
+        <Button className="flex-1" onClick={save}>
+          Save
+        </Button>
+      </BottomToolbar>
+
+      {editingRow && <LabelSheet row={editingRow} onClose={() => setEditing(null)} onSave={(patch) => change(rows.map((r) => (r.id === editingRow.id ? { ...r, ...patch } : r)))} />}
+      {rowMenu && (
+        <Sheet title={`Card ${rowMenu.label}`} onClose={() => setRowMenu(null)} closeLabel="Close">
+          <div className="flex flex-col gap-2 pb-2">
+            <Button
+              variant="secondary"
+              onClick={() => {
+                change(duplicateType(rows, rowMenu.id));
+                setRowMenu(null);
+              }}
+            >
+              Duplicate
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                change(rows.filter((r) => r.id !== rowMenu.id));
+                setRowMenu(null);
+              }}
+            >
+              Delete
+            </Button>
+          </div>
+        </Sheet>
+      )}
+      {rangeOpen && (
+        <RangeSheet
+          rows={rows}
+          onClose={() => setRangeOpen(false)}
+          onAdd={(next) => {
+            change(next);
+            setRangeOpen(false);
+          }}
+        />
+      )}
+      {leaving && (
+        <ConfirmDialog title="Leave without saving?" body="Your changes to this deck will be lost." confirmLabel="Leave" onCancel={() => setLeaving(false)} onConfirm={() => navigate('/decks')} />
+      )}
+      {dupConfirm && (
+        <ConfirmDialog
+          title="Duplicate with your changes?"
+          body={`The copy gets your changes. ${loaded.name} stays as it was last saved.`}
+          confirmLabel="Duplicate"
+          onCancel={() => setDupConfirm(false)}
+          onConfirm={duplicateDeck}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Edit one card type's label and color. */
+function LabelSheet({ row, onClose, onSave }: { row: CardType; onClose: () => void; onSave: (patch: Pick<CardType, 'label' | 'color'>) => void }) {
+  const [label, setLabel] = useState(row.label);
+  const [color, setColor] = useState<PaletteColor>(row.color);
+  const clean = normalizeLabel(label);
+  const ok = validLabel(clean);
+  const done = () => {
+    if (!ok) return;
+    onSave({ label: clean, color });
+    onClose();
+  };
+  return (
+    <Sheet
+      title="Edit card"
+      onClose={onClose}
+      footer={
+        <Button className="flex-1" disabled={!ok} onClick={done}>
+          Done
+        </Button>
+      }
+    >
+      <div className="flex flex-col gap-4 pb-2">
+        <div className="flex items-center gap-3">
+          <DeckCard label={ok ? clean : row.label} color={color} />
+          <label className="flex min-w-0 flex-1 flex-col gap-1">
+            <span className="text-[13px] font-bold text-text-2">Label, up to {MAX_LABEL} characters</span>
+            <input
+              value={label}
+              autoComplete="off"
+              autoCapitalize="off"
+              enterKeyHint="done"
+              onChange={(e) => setLabel(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && done()}
+              className={field}
+            />
+          </label>
+        </div>
+        {!ok && <p className="m-0 text-[14px] font-bold text-text-2">Use 1 to {MAX_LABEL} characters.</p>}
+        <ColorPicker value={color} onChange={setColor} />
+      </div>
+    </Sheet>
+  );
+}
+
+/** A whole number field with a ± button (the iPhone number pad has no minus key). */
+function IntField({ label, value, onChange, signed = false }: { label: string; value: string; onChange: (v: string) => void; signed?: boolean }) {
+  return (
+    <label className="flex min-w-0 flex-col gap-1">
+      <NoWrap className="text-[13px] font-bold text-text-2">{label}</NoWrap>
+      <span className="flex gap-1">
+        {signed && (
+          <button
+            type="button"
+            aria-label={`Change the sign of ${label}`}
+            onClick={() => onChange(value.startsWith('−') || value.startsWith('-') ? value.slice(1) : `−${value}`)}
+            className="h-11 w-11 shrink-0 rounded-[14px] bg-surface text-[17px] font-extrabold text-text"
+          >
+            ±
+          </button>
+        )}
+        <input
+          value={value}
+          inputMode="numeric"
+          autoComplete="off"
+          aria-label={label}
+          onChange={(e) => onChange(e.target.value.replace(/[^0-9−-]/g, ''))}
+          className={`${field} tabular min-w-0`}
+        />
+      </span>
+    </label>
+  );
+}
+const toInt = (v: string): number => (v.trim() === '' || v === '−' || v === '-' ? NaN : Number(v.replace('−', '-')));
+
+/** AC-5 Add range: from, to, step, a count each, a prefix or suffix, one color or a palette cycle. */
+function RangeSheet({ rows, onClose, onAdd }: { rows: CardType[]; onClose: () => void; onAdd: (rows: CardType[]) => void }) {
+  const [from, setFrom] = useState('0');
+  const [to, setTo] = useState('10');
+  const [step, setStep] = useState('1');
+  const [count, setCount] = useState('1');
+  const [prefix, setPrefix] = useState('');
+  const [suffix, setSuffix] = useState('');
+  const [mode, setMode] = useState<'one' | 'cycle'>('one');
+  const [color, setColor] = useState<PaletteColor>(nextColor(rows));
+  const res = addRange(rows, { from: toInt(from), to: toInt(to), step: toInt(step), count: toInt(count), prefix, suffix, color: mode === 'cycle' ? 'cycle' : color, start: color });
+  const added = res.ok ? res.types.slice(rows.length) : [];
+  return (
+    <Sheet
+      title="Add range"
+      onClose={onClose}
+      footer={
+        <Button className="flex-1" disabled={!res.ok} onClick={() => res.ok && onAdd(res.types)}>
+          Add
+        </Button>
+      }
+    >
+      <div className="flex flex-col gap-3 pb-2">
+        <div className="grid grid-cols-2 gap-2">
+          <IntField label="From" value={from} onChange={setFrom} signed />
+          <IntField label="To" value={to} onChange={setTo} signed />
+          <IntField label="Step" value={step} onChange={setStep} />
+          <IntField label="Count each" value={count} onChange={setCount} />
+          <label className="flex min-w-0 flex-col gap-1">
+            <NoWrap className="text-[13px] font-bold text-text-2">Prefix</NoWrap>
+            <input value={prefix} maxLength={3} autoComplete="off" autoCapitalize="off" placeholder="e.g. +" onChange={(e) => setPrefix(e.target.value)} className={field} />
+          </label>
+          <label className="flex min-w-0 flex-col gap-1">
+            <NoWrap className="text-[13px] font-bold text-text-2">Suffix</NoWrap>
+            <input value={suffix} maxLength={3} autoComplete="off" autoCapitalize="off" placeholder="e.g. ×" onChange={(e) => setSuffix(e.target.value)} className={field} />
+          </label>
+        </div>
+        <Segmented
+          label="Range color"
+          value={mode}
+          onChange={setMode}
+          options={[
+            { value: 'one', label: 'One color' },
+            { value: 'cycle', label: 'Cycle colors' },
+          ]}
+        />
+        {mode === 'cycle' && <NoWrap className="text-[13px] font-bold text-text-2">Starting color</NoWrap>}
+        <ColorPicker value={color} onChange={setColor} colors={PALETTE} />
+        <div className="flex min-h-[60px] items-center gap-1.5 overflow-hidden" aria-hidden="true">
+          {added.slice(0, 8).map((t) => (
+            <DeckCard key={t.id} label={t.label} color={t.color} size="sm" />
+          ))}
+        </div>
+        <p className="m-0 text-[15px] font-bold" role="status" data-testid="range-preview">
+          {res.ok ? rangePreview({ ok: true, types: added, labels: res.labels }) : res.error}
+        </p>
+      </div>
+    </Sheet>
+  );
+}

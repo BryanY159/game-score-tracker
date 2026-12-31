@@ -40,6 +40,10 @@ export function Home() {
         <Button size="lg" icon={<PlusIcon />} onClick={() => navigate('/new')}>
           New game
         </Button>
+        {/* FR-21 AC-2: custom decks, separate from the game picker. */}
+        <Button variant="outline" className="h-[52px] text-base" onClick={() => navigate('/decks')}>
+          Decks
+        </Button>
 
         {inProgress && inProgress.length > 0 && (
           <section className="flex flex-col gap-2">

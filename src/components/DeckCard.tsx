@@ -1,0 +1,66 @@
+import { useLayoutEffect, useRef, type HTMLAttributes } from 'react';
+import { COLOR_HEX } from '../domain/colors';
+import type { PaletteColor } from '../domain/types';
+
+/** Width × height of each size, in pt. The label is 22 pt for 1–2 characters and 16 pt for 3–4 at `md` (spec §6). */
+const SIZES = {
+  sm: { w: 32, h: 44, big: 15, small: 11, r: 8 },
+  md: { w: 44, h: 60, big: 22, small: 16, r: 10 },
+  lg: { w: 120, h: 168, big: 56, small: 40, r: 18 },
+} as const;
+export type DeckCardSize = keyof typeof SIZES;
+
+/** "10♥" is three characters; emoji count as one. */
+export function labelLength(label: string): number {
+  return [...label].length;
+}
+
+/**
+ * FR-21: one card. A rounded tile in a palette color with a white bold label and a 1.5 pt white
+ * inner border. Labels never wrap (NFR-6): 3–4 characters use the smaller size.
+ */
+export function DeckCard({
+  label,
+  color,
+  size = 'md',
+  scale = 1,
+  className = '',
+  style,
+  ...rest
+}: { label: string; color: PaletteColor; size?: DeckCardSize; /** Table hands shrink as they grow (FR-21 AC-9). */ scale?: number } & HTMLAttributes<HTMLSpanElement>) {
+  const z = SIZES[size];
+  const font = (labelLength(label) <= 2 ? z.big : z.small) * scale;
+  const text = useRef<HTMLSpanElement>(null);
+  // A label that's still too wide for the card (e.g. "WWWW") shrinks to fit, never clipping or wrapping.
+  useLayoutEffect(() => {
+    const el = text.current;
+    if (!el) return;
+    el.style.fontSize = `${font}px`;
+    const room = z.w * scale - 6 * scale;
+    if (el.scrollWidth > room) el.style.fontSize = `${Math.floor((font * room) / el.scrollWidth)}px`;
+  }, [label, font, z.w, scale]);
+  return (
+    <span
+      data-deck-card=""
+      data-nowrap=""
+      className={`tabular relative inline-flex shrink-0 items-center justify-center overflow-hidden leading-none font-extrabold whitespace-nowrap text-white ${className}`}
+      style={{
+        width: z.w * scale,
+        height: z.h * scale,
+        borderRadius: z.r * scale,
+        background: COLOR_HEX[color],
+        boxShadow: `inset 0 0 0 ${Math.max(1, 1.5 * scale)}px rgba(255,255,255,0.85)`,
+        fontSize: font,
+        letterSpacing: labelLength(label) >= 4 ? '-0.03em' : undefined,
+        // Suits and other symbols as white text, not color emoji (♠ ♥ ♣ ♦).
+        fontVariantEmoji: 'text',
+        ...style,
+      }}
+      {...rest}
+    >
+      <span ref={text} className="whitespace-nowrap" style={{ fontFamily: 'var(--font-deck-card, var(--font-sans))' }}>
+        {label}
+      </span>
+    </span>
+  );
+}

@@ -14,4 +14,6 @@ export const TEST_FONT_CSS = `
 @font-face { font-family: 'Test Rounded Proxy'; font-weight: 100 900;
   src: url(data:font/woff2;base64,${data}) format('woff2'); }
 html:root { --font-sans: 'Test Rounded Proxy', 'Noto Color Emoji', sans-serif; }
+/* Deck cards show suits as text (♠ ♥ ♣ ♦), as SF Pro Rounded does on iOS; Inter has no suit glyphs. */
+html:root { --font-deck-card: 'Test Rounded Proxy', 'DejaVu Sans', sans-serif; }
 `;
