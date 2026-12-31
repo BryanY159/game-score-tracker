@@ -115,8 +115,8 @@ export function DeckRulesTab({ rules, onChange, types }: { rules: DeckRules; onC
             />
             {rules.bustKeepPct !== 0 && <NumField label="Keep %" value={rules.bustKeepPct} onChange={(n) => set({ bustKeepPct: n })} />}
           </div>
-          <Option label="Negative modifiers count on a bust" on={rules.negOnBust} onChange={(v) => set({ negOnBust: v })}>
-            <Note>A bust scores its bust score plus every negative +N card and negative Bonus points in the hand.</Note>
+          <Option label="Negatives count on a bust" on={rules.negOnBust} onChange={(v) => set({ negOnBust: v })}>
+            <Note>Negative modifiers and negative Bonus points still count on a bust, and can be given to busted players.</Note>
           </Option>
         </Section>
 

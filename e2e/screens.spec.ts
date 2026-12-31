@@ -766,6 +766,21 @@ const SCREENS: Screen[] = [
     }),
   ),
   {
+    name: 'table-bust-target',
+    hash: '#/decks',
+    ready: 'Decks',
+    seed: { decks: [m31Deck({ negOnBust: true })] },
+    act: (page: Page) =>
+      seatTable(
+        page,
+        rulesSession(3, m31Deck({ negOnBust: true }), {
+          landscape: isLandscape(page),
+          order: ['n4', 'n1', 'n2', 'n5', 'n1', 'n6', 'g5'],
+          actions: (ids) => [0, 1, 2, 0, 1, 2, 0].map((i): RulesAction => ({ type: 'draw', by: ids[i]! })),
+        }),
+      ),
+  },
+  {
     name: 'table-bust-negative',
     hash: '#/decks',
     ready: 'Decks',

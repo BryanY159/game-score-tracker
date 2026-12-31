@@ -105,3 +105,17 @@ test('negative modifiers count on a bust: a bust holding −5 scores −5', asyn
   await expect(area(page, 'Ann').locator('[data-bust]')).toHaveText('Bust · duplicate 4 · −5');
   await expect(totals(page, 'Ann')).toHaveText('0 → −5');
 });
+
+test('a −3 modifier given to a busted player lowers their score', async ({ page }) => {
+  const d = m31Deck({ negOnBust: true });
+  await openApp(page, '#/decks', { decks: [d] });
+  // Ann 4, Bo 1, Christopher 2, Ann 5, Bo 1 again (bust), Christopher 6; then Ann draws −3 (Goes to: another player).
+  await seatTable(page, rulesSession(3, d, { order: ['n4', 'n1', 'n2', 'n5', 'n1', 'n6', 'g3'], actions: (ids) => draws(ids, [0, 1, 2, 0, 1, 2]) }));
+  await expect(status(page, 'Bo')).toHaveText('Bust');
+  await expect(totals(page, 'Bo')).toHaveText('0 → 0');
+  await tapEmpty(page, 'Ann');
+  await holdOn(target(page, 'Bo', 'Hold to give −3'));
+  await expect(cards(page, 'Bo')).toHaveText(['1', '1', '−3']);
+  await expect(area(page, 'Bo').locator('[data-bust]')).toHaveText('Bust · duplicate 1 · −3');
+  await expect(totals(page, 'Bo')).toHaveText('0 → −3');
+});

@@ -366,13 +366,15 @@ function spend(c0: RulesCore, ctx: RulesCtx, ix: TypeIndex, owner: string, card:
 export function targetsFor(
   c: RulesCore,
   by: string,
-  a: { effect: Effect; target: Target; targetOut?: boolean } & Partial<Omit<ActionSpec, 'effect' | 'target' | 'targetOut'>>,
+  a: { effect: Effect; target: Target; targetOut?: boolean; negative?: boolean } & Partial<Omit<ActionSpec, 'effect' | 'target' | 'targetOut'>>,
   rules?: DeckRules,
   ix?: TypeIndex,
 ): { choose: string[] } | { one: string } | null {
-  // Cards can target out players (AC-3): stayed and put-out players count as valid; bust players never do.
+  // Cards can target out players (AC-3): stayed and put-out players count as valid; bust players only
+  // for a negative card (+N or Bonus points) when negatives count on a bust (2026-12-31).
   const out = !!rules && targetsOut(rules, a);
-  const valid = (id: string) => isIn(c, id) || (out && isOutNotBust(c, id));
+  const bustOk = !!rules?.negOnBust && !!a.negative;
+  const valid = (id: string) => isIn(c, id) || (out && isOutNotBust(c, id)) || (bustOk && c.status[id] === 'bust');
   // Steal: only another player with a card to take; with none, no one to target (rule 4).
   if (a.effect === 'steal') {
     const has = (id: string) => id !== by && valid(id) && (!rules || !ix ? c.hands[id]!.length > 0 : takeable(c, ix, rules, id).length > 0);
@@ -454,15 +456,20 @@ function applyEffect(c0: RulesCore, ctx: RulesCtx, ix: TypeIndex, by: string, ca
 
 /** Who a step goes to: the usual targeting, or the player an earlier step went to (Same as step N). */
 function stepTargets(c: RulesCore, ctx: RulesCtx, ix: TypeIndex, by: string, card: Card, s: Step): { choose: string[] } | { one: string } | 'skip' | null {
-  if (s.target !== 'same1' && s.target !== 'same2') return targetsFor(c, by, { ...s, target: s.target }, ctx.rules, ix);
+  const negative = negativeStep(s);
+  if (s.target !== 'same1' && s.target !== 'same2') return targetsFor(c, by, { ...s, target: s.target, negative }, ctx.rules, ix);
   const p = c.picks?.[card.id]?.[s.target === 'same1' ? 0 : 1] ?? null;
-  // A step that busted its player skips the later steps on that same player.
-  if (p && c.status[p] === 'bust') return 'skip';
+  // A step that busted its player skips the later steps on that same player; a negative Bonus
+  // points step still reaches them when negatives count on a bust.
+  if (p && c.status[p] === 'bust') return negative && ctx.rules.negOnBust ? { one: p } : 'skip';
   const ok = p && (isIn(c, p) || (targetsOut(ctx.rules, s) && isOutNotBust(c, p))) && !(needsOther(s.effect) && p === by);
   if (!ok) return null;
   if (s.effect === 'steal' && !takeable(c, ix, ctx.rules, p).length) return null;
   return { one: p };
 }
+
+/** A negative Bonus points step: may reach a busted player when negatives count on a bust. */
+const negativeStep = (s: Step): boolean => s.effect === 'bonus' && (s.n ?? 0) < 0;
 
 /**
  * Run step `i` of an action card (2026-12-31 combos). What comes after it is queued first: the next
@@ -503,7 +510,9 @@ function resolveAction(c0: RulesCore, ctx: RulesCtx, ix: TypeIndex, by: string, 
  */
 function placeModifier(c0: RulesCore, ctx: RulesCtx, ix: TypeIndex, by: string, card: Card, a: ActionSpec): RulesCore {
   const c = c0;
-  const tg = targetsFor(c, by, a, ctx.rules, ix);
+  const t = typeOf(ix, card);
+  const negative = t?.mod?.op === 'plus' && t.mod.n < 0;
+  const tg = targetsFor(c, by, { ...a, negative }, ctx.rules, ix);
   const give = (to: string) => afterCardIn(setHand(c, to, [...c.hands[to]!, card]), ctx, ix, to, card, false);
   if (!tg) return give(by);
   if ('one' in tg) return shown(give(tg.one), { by, card, effect: 'give', to: tg.one, place: true });

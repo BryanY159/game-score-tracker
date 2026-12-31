@@ -37,6 +37,22 @@ const TYPES: CardType[] = [
   act('b-7', { effect: 'bonus', n: -7, target: 'self' }),
   act('b6', { effect: 'bonus', n: 6, target: 'self' }),
   act('aon', { effect: 'allOrNothing', target: 'self' }),
+  // Placed modifiers (Goes to: Choose another player).
+  { id: 'g3', label: '−3', color: 'gold', count: 1, kind: 'modifier', mod: { op: 'plus', n: -3, goesTo: 'other' } },
+  { id: 'g4', label: '+4', color: 'gold', count: 1, kind: 'modifier', mod: { op: 'plus', n: 4, goesTo: 'other' } },
+  { id: 'gx', label: '×2', color: 'gold', count: 1, kind: 'modifier', mod: { op: 'times', n: 2, goesTo: 'other' } },
+  act('o-6', { effect: 'bonus', n: -6, target: 'other' }),
+  act('o6', { effect: 'bonus', n: 6, target: 'other' }),
+  act('kick1', { effect: 'putOut', target: 'other' }),
+  // A combo: put out, then −4 on the same player.
+  {
+    id: 'cmb',
+    label: 'Combo',
+    color: 'purple',
+    count: 1,
+    kind: 'action',
+    action: { effect: 'drawN', n: 1, when: 'now', target: 'other', then: [{ effect: 'bonus', n: -4, target: 'same1' }] } as ActionSpec,
+  },
 ];
 const IX = indexTypes(TYPES);
 let k = 0;
@@ -231,5 +247,50 @@ describe('Negative modifiers count on a bust (AC-3, AC-5)', () => {
     const { t, ctx } = bust(['m5'], { negOnBust: true });
     const res = roundResult({ ...t, minus: { a: 10 }, minusFrom: { a: 'b' } }, ctx, 'bonus');
     expect(res.players.a!.score).toBe(-15);
+  });
+});
+
+describe('negative cards can target busted players (AC-6, AC-7)', () => {
+  // b is bust (duplicate 5, 0 bust score); a draws the card; c is in.
+  const setup = (deck: string[], rules: Partial<DeckRules> = {}) =>
+    table(deck, { negOnBust: true, ...rules }, { b: ['n5', 'n5'] }, { b: 'bust' }, { bust: { a: null, b: { kind: 'duplicate', label: '5' }, c: null } as RulesState['bust'] });
+  it('a negative modifier and negative Bonus points can go to a busted player', () => {
+    for (const card of ['g3', 'o-6']) {
+      const { s, go, ctx } = setup([card]);
+      let t = go(s, draw('a'));
+      expect(t.pending).toMatchObject({ kind: 'target', allowed: ['b', 'c'] });
+      t = go(t, { type: 'choose', by: 'a', player: 'b' });
+      expect(roundResult(t, ctx, 'allOut').players.b!.score).toBe(card === 'g3' ? -3 : -6);
+      expect(t.status.b).toBe('bust');
+      // Undo puts it all back.
+      const u = go(t, { type: 'undo' });
+      expect(u.hands.b!.length).toBe(2);
+      expect(roundResult(u, ctx, 'allOut').players.b!.score).toBe(0);
+    }
+  });
+  it('positive modifiers, positive Bonus points, ×N and other actions still exclude busted players', () => {
+    for (const card of ['g4', 'gx', 'o6', 'kick1', 'steal']) {
+      const { s, go } = setup([card], { stealShields: true });
+      const t = go(s, draw('a'));
+      // Only c is valid: a one-player list or a forced target, never b.
+      const p = t.pending;
+      if (p?.kind === 'target') expect(p.allowed).not.toContain('b');
+      expect(t.hands.b!.length).toBe(2);
+    }
+  });
+  it('with the setting off, busted players are never targets', () => {
+    const { s, go } = setup(['g3', 'o-6'], { negOnBust: false });
+    const t = go(s, draw('a'));
+    expect(t.pending).toMatchObject({ kind: 'target', allowed: ['c'] });
+  });
+  it('a combo: a negative Bonus points step reaches a player an earlier step busted', () => {
+    const { s, go, ctx } = table(['cmb', 'n5'], { negOnBust: true }, { b: ['n5'] });
+    const t = go(s, draw('a'), { type: 'choose', by: 'a', player: 'b' });
+    expect(t.status.b).toBe('bust');
+    expect(roundResult(t, ctx, 'allOut').players.b!.score).toBe(-4);
+    // Off: the step is skipped, as before.
+    const off = table(['cmb', 'n5'], {}, { b: ['n5'] });
+    const u = off.go(off.s, draw('a'), { type: 'choose', by: 'a', player: 'b' });
+    expect(roundResult(u, off.ctx, 'allOut').players.b!.score).toBe(0);
   });
 });

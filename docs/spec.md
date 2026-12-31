@@ -519,7 +519,7 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
     - **Round total over N.** The total is the projected round score (AC-5).
     - **Drawing a chosen card type** (pick one from the deck's types).
     - **Bust score:** 0 (the default), or keep P% of the round score, rounded down.
-    - **Negative modifiers count on a bust (added 2026-12-31):** off by default. When on, a bust's round score is its bust score plus every negative +N modifier in the hand, plus any negative Bonus points received (AC-5).
+    - **Negative modifiers count on a bust (added 2026-12-31),** labeled **Negatives count on a bust** (the full name doesn't fit at 375 pt, NFR-6): off by default. When on, a bust's round score is its bust score plus every negative +N modifier in the hand, plus any negative Bonus points received (AC-5). With it on, negative cards can also target busted players (AC-6 rule 15).
   - **Round ends** when any one of these happens:
     - **Everyone is out** (always on). Out means stayed, busted or put out.
     - **Someone has N Number cards** (optional).
@@ -587,6 +587,12 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
   5. **Skip next turn** is used up when that player's turn would start. If it isn't used, it expires at the end of the round.
   6. **Given, swapped or stolen cards** count toward a bust immediately, for the player who receives them; for a swap, once both cards have changed hands (AC-7). A Shield they hold applies.
      - **Moving action cards (added 2026-12-31):** an action card that counts as a number moves **as a number**: it counts for its new owner at once, and can bust them; its action doesn't trigger again. An **unused kept action** moves with its action unused, so its new owner can Use it on their turn; if it also counts as a number, it counts as one for them both before and after it's used. A **Shield** keeps working for its new owner. Every move of a Shield (Steal, Swap and a manual Give) follows "Shields can be stolen".
+  15. **Negative cards on busted players (added 2026-12-31),** only with Negative modifiers count on a bust on (AC-3):
+     - A negative +N modifier with any Goes to other than Drawer, and a negative **Bonus points** step, can also target **busted** players (counted with the other valid targets in rules 4 and 14). "Next player" still means the next player who's in.
+     - Nothing else can target a busted player: positive modifiers, positive Bonus points, ×N and every other action. The one exception is Give −X from the unique numbers bonus (AC-7).
+     - The card lowers their round score at once (AC-5), and the player stays bust: it doesn't count toward a bust or the bonus.
+     - In a combo, a negative Bonus points step on **Same as step N** still reaches a player that earlier step busted (it isn't skipped, unlike other steps).
+     - With the setting off, busted players can't be targeted.
   7. **The ×N scope** is the deck setting (AC-3).
   8. **Reaching the unique numbers bonus mid-chain** ends the round at once, and the rest of the chain is dropped. With **Your choice** (AC-3), the round ends once the choice is made; the player who reached it chooses, even in a forced draw another player caused.
   9. **Only Number cards count** toward duplicates, unique numbers and "N Number cards", plus action cards that also count as numbers (AC-7). Those always compare by their Number value, in either duplicate mode: a 5 badge busts a player holding a 5.
@@ -617,7 +623,7 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
   - **Discard all (added 2026-12-31):** the target's matching cards (everything, or Number cards only) go to the discard pile, and the player stays in. Shields don't block it; with Everything, Shields are discarded too.
   - **Also counts as a number (added 2026-12-31):** after its action resolves, the card stays in the hand as a number instead of going to the discard pile. It counts toward the total, duplicates, unique numbers and "N cards" (rule 9). A kept card counts as a number from when it lands, until it's used and after. Used, it can't be used again. A Discard all that counts as a number is never discarded by its own effect, so it can be the only card left.
   - **Modifiers with Goes to (added 2026-12-31):** a choice ("Choose any player", "Choose another player") waits for a pick; the card goes into the chosen player's hand. "Next player" places it at once. Bust players are never recipients; with no valid recipient it goes to the drawer. Undo reverses the placement.
-  - **Bonus points (added 2026-12-31):** adds N to the target's round, shown as a note in their area ("+10 bonus"). Busted players can't receive it; out players only where AC-3 allows it.
+  - **Bonus points (added 2026-12-31):** adds N to the target's round, shown as a note in their area ("+10 bonus"). Busted players can't receive it, except negative Bonus points when Negative modifiers count on a bust is on (AC-6 rule 15); out players only where AC-3 allows it. On a busted player only the negative part counts (AC-5).
   - **Combo cards (added 2026-12-31):**
     - **When drawn** applies to the whole card. **Resolve now** runs every step in order when it's drawn; **Keep** holds the card, and **Use** runs every step in order.
     - Each step waits for its own target pick or card pick, if it needs one. Actions drawn during a step (in a Draw N, say) resolve at once, then the remaining steps continue.
@@ -633,7 +639,8 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
     - "banked → projected" totals, e.g. "64 → 82", in tabular numerals.
     - The status tag: **Your turn / Waiting / Out / Bust**, plus "Pick a player" while targeting.
     - The bust reason: "Bust · duplicate 5", "Bust · over 30" or "Bust · [label]".
-      - With Negative modifiers count on a bust (AC-3), and a negative in the hand, it ends with the round's score: "Bust · duplicate 5 · −5", on its own line under the totals.
+      - With Negative modifiers count on a bust (AC-3), and a negative in the hand, it ends with the round's score: "Bust · duplicate 5 · −5", on its own line under the totals. It updates when a negative card reaches them (AC-6 rule 15): "Bust · duplicate 5 · −8".
+    - **Busted targets (added 2026-12-31):** with that setting on, a busted area eligible for a negative card shows "Hold to give −5" like any other target.
     - A shield icon, with a count when there's more than one.
     - A modifier note when one applies: "7 ×2 = 14" (the Number cards, the modifiers, then the round score; shortened from "Round 7 ×2 = 14" so it fits 3-player strips at 375 pt, NFR-6). Decimal values show as "7 ×0.5 = 4", already rounded (AC-5).
     - Bonus points (added 2026-12-31): "+10 bonus", until a bust takes it away.
