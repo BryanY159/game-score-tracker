@@ -1,0 +1,53 @@
+import type { PaletteColor } from '../types';
+import type { Rotation } from './seating';
+import type { TableState } from './table';
+
+/** One player at the table. Guests live only here: the table writes nothing to the database. */
+export interface TablePlayer {
+  id: string;
+  name: string;
+  emoji: string;
+  color: PaletteColor;
+}
+
+/**
+ * FR-21 AC-18: the table is mirrored to sessionStorage on every action, so an iOS reload brings
+ * it back. It's cleared when you leave. Never written to the database, backups or history.
+ */
+export interface TableSession {
+  v: 1;
+  deckId: string;
+  players: TablePlayer[];
+  rotations: Record<string, Rotation>;
+  phase: 'seats' | 'play';
+  state: TableState;
+}
+
+export const SESSION_KEY = 'game-night:table';
+
+export function loadSession(deckId: string, store: Storage = sessionStorage): TableSession | null {
+  try {
+    const raw = store.getItem(SESSION_KEY);
+    if (!raw) return null;
+    const s = JSON.parse(raw) as TableSession;
+    return s.v === 1 && s.deckId === deckId ? s : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveSession(s: TableSession, store: Storage = sessionStorage) {
+  try {
+    store.setItem(SESSION_KEY, JSON.stringify(s));
+  } catch {
+    // Storage full or disabled: play goes on, only the reload copy is lost.
+  }
+}
+
+export function clearSession(store: Storage = sessionStorage) {
+  try {
+    store.removeItem(SESSION_KEY);
+  } catch {
+    /* nothing to clear */
+  }
+}

@@ -400,7 +400,7 @@ function SortableRow({
   );
 }
 
-function AddChip({ player, disabled, onClick }: { player: Player; disabled: boolean; onClick: () => void }) {
+export function AddChip({ player, disabled, onClick }: { player: Player; disabled: boolean; onClick: () => void }) {
   return (
     <button
       type="button"
@@ -416,7 +416,15 @@ function AddChip({ player, disabled, onClick }: { player: Player; disabled: bool
   );
 }
 
-function GuestSheet({ onClose, onAdd }: { onClose: () => void; onAdd: (name: string) => void }) {
+export function GuestSheet({
+  onClose,
+  onAdd,
+  note = "Guests appear in this game's history but never in stats.",
+}: {
+  onClose: () => void;
+  onAdd: (name: string) => void;
+  note?: string;
+}) {
   const [name, setName] = useState('');
   return (
     <Sheet
@@ -440,7 +448,7 @@ function GuestSheet({ onClose, onAdd }: { onClose: () => void; onAdd: (name: str
           className="h-11 rounded-[14px] border-[1.5px] border-border bg-bg px-3 text-[17px] text-text outline-none focus:border-text"
         />
       </label>
-      <p className="mt-2 mb-0 text-[13px] leading-snug text-text-2">Guests appear in this game's history but never in stats.</p>
+      <p className="mt-2 mb-0 text-[13px] leading-snug text-text-2">{note}</p>
     </Sheet>
   );
 }

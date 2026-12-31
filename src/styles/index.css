@@ -13,6 +13,9 @@
   --btn: #1f2430;
   --btn-text: #ffffff;
   --black-outline: transparent;
+  /* FR-21 table areas: the active one is a step lighter (built from the tokens above). */
+  --table-idle: var(--surface);
+  --table-active: var(--bg);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -26,6 +29,7 @@
     --btn-text: #f2f3f5;
     /* Ticket to Ride black gets a light outline in dark mode (§6). */
     --black-outline: #a1a1aa;
+    --table-active: var(--border);
   }
 }
 
@@ -166,4 +170,28 @@
 }
 .deck-flip {
   animation: deck-flip 0.22s ease-out both;
+}
+
+/* FR-21 AC-9: the newest card in a hand is highlighted for about a second. */
+@keyframes deck-newest {
+  from,
+  70% {
+    outline-color: var(--text);
+  }
+  to {
+    outline-color: transparent;
+  }
+}
+.deck-newest {
+  outline: 3px solid transparent;
+  outline-offset: 2px;
+  animation:
+    deck-flip 0.22s ease-out both,
+    deck-newest 1s ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  /* No fade: the newest card keeps a still outline until the next card lands. */
+  .deck-newest {
+    outline-color: var(--text);
+  }
 }

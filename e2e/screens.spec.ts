@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { expectLayoutClean } from './helpers/noWrap';
+import { draws, emptyPoint, isLandscape, seatTable, tableSession } from './fixtures/table';
 import { clippedRings } from './helpers/rings';
 import { openApp } from './helpers/app';
 import { pickForCards } from './helpers/flip7';
@@ -386,6 +387,33 @@ const SCREENS: Screen[] = [
     seed: DECKS,
     act: async (page: Page) => {
       for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Flip the top card' }).click();
+    },
+  },
+  // FR-21 table (M19): setup, seats, play and the hold ring, with 2, 3 and 4 players.
+  {
+    name: 'table-setup',
+    hash: '#/decks/preset:standard52/table',
+    ready: 'Table',
+    seed: { players: FOUR },
+    act: async (page: Page) => {
+      for (const name of ['Alex', 'Sam', 'Riley']) await page.getByRole('button', { name, exact: true }).click();
+    },
+  },
+  ...[2, 3, 4].flatMap((n): Screen[] => [
+    { name: `table-seats-${n}`, hash: '#/decks', ready: 'Decks', act: (page: Page) => seatTable(page, tableSession(n, { landscape: isLandscape(page), phase: 'seats' })) },
+    { name: `table-play-${n}`, hash: '#/decks', ready: 'Decks', act: (page: Page) => seatTable(page, tableSession(n, { landscape: isLandscape(page), actions: draws(n === 2 ? 6 : 3) })) },
+  ]),
+  {
+    name: 'table-hold-ring',
+    hash: '#/decks',
+    ready: 'Decks',
+    act: async (page: Page) => {
+      await seatTable(page, tableSession(3, { landscape: isLandscape(page), actions: draws(1) }));
+      const p = await emptyPoint(page.locator('[data-area="Ann"]'));
+      await page.mouse.move(p.x, p.y);
+      await page.mouse.down();
+      await page.locator('[data-hold-ring]').waitFor();
+      await page.waitForTimeout(150);
     },
   },
   // One-column pills (2026-12-27): name and chip on the left, badge and total on the right.

@@ -382,7 +382,7 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
   - Only the active area responds, and a second tap within 500 ms is ignored.
 - **AC-12 Go out.**
   - Press and hold empty space in your own area (on your turn) for 0.6 s.
-  - A ring fills under your finger, and letting go early cancels it. Holding a card does nothing. No hint text.
+  - A ring fills under your finger (it appears after 0.15 s, so a quick tap never flashes it). Letting go once the ring shows cancels: no draw and no out. Holding a card does nothing. No hint text.
   - Going out keeps your hand and passes the turn.
 - **AC-13 Card actions.**
   - On your turn, tap a card in your hand to lift it, then choose **Discard**, **Give** (then tap a player who isn't out) or ✕ to cancel.
@@ -397,6 +397,7 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
 - **AC-15 Undo.**
   - The most recent action of any kind (draw, out, discard, give, deal, put out, skip) can be undone, one step only.
   - A labeled button ("Undo draw", "Undo out", "Undo discard", "Undo give", "Undo deal", "Undo put out", "Undo skip") shows on the area of the player who acted, until the next action.
+  - Where it sits: under the hand in a tall area. In a short area (4 players on a phone) it takes the status tag's place in the header, since its label already says what happened.
   - Undo restores the exact state before the action: the deck order, hands, statuses and turn. So an undone draw puts that card back on top.
 - **AC-16 End of round.**
   - When everyone is out, a center box reads "Everyone's out · End round", with a copy facing each side. It never ends automatically.
