@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { NoWrap } from './NoWrap';
 
 export const field = 'h-11 w-full rounded-[14px] border-[1.5px] border-border bg-bg px-3 text-[17px] text-text outline-none focus:border-text';
@@ -37,3 +38,49 @@ export function NumField({ label, value, onChange, signed = false }: { label: st
   const shown = Number.isNaN(value) ? '' : String(value).replace('-', '−');
   return <IntField label={label} value={shown} signed={signed} onChange={(v) => onChange(toInt(v))} />;
 }
+
+/**
+ * A ×N value (2026-12-31): −5 to 5, up to 2 decimal places. The − and + buttons move it by 0.25;
+ * the field takes typed values ("0.5", "−1"). NaN while the typed text isn't a number yet.
+ */
+export function TimesField({ label, value, onChange, min, max, step }: { label: string; value: number; onChange: (v: number) => void; min: number; max: number; step: number }) {
+  const fmt = (n: number) => (Number.isNaN(n) ? '' : String(n).replace('-', '−'));
+  const [text, setText] = useState(fmt(value));
+  const bump = (d: number) => {
+    const base = Number.isNaN(value) ? 1 : value;
+    const n = Math.min(max, Math.max(min, Math.round((base + d) / step) * step));
+    const v = Math.round(n * 100) / 100;
+    setText(fmt(v));
+    onChange(v);
+  };
+  const btn = 'flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] bg-surface text-[20px] font-extrabold text-text disabled:opacity-30';
+  return (
+    <label className="flex min-w-0 flex-col gap-1">
+      <NoWrap className="text-[13px] font-bold text-text-2">{label}</NoWrap>
+      <span className="flex gap-1">
+        <button type="button" aria-label={`Lower ${label}`} disabled={!Number.isNaN(value) && value <= min} onClick={() => bump(-step)} className={btn}>
+          −
+        </button>
+        <input
+          value={text}
+          inputMode="decimal"
+          autoComplete="off"
+          aria-label={label}
+          onChange={(e) => {
+            const t = e.target.value.replace(/[^0-9.,−-]/g, '').replace(',', '.');
+            setText(t);
+            onChange(toDec(t));
+          }}
+          className={`${field} tabular min-w-0`}
+        />
+        <button type="button" aria-label={`Raise ${label}`} disabled={!Number.isNaN(value) && value >= max} onClick={() => bump(step)} className={btn}>
+          +
+        </button>
+      </span>
+    </label>
+  );
+}
+export const toDec = (v: string): number => {
+  const t = v.trim().replace('−', '-');
+  return /^-?(\d+(\.\d*)?|\.\d+)$/.test(t) ? Number(t) : NaN;
+};

@@ -23,15 +23,12 @@ import {
   DEFAULT_RULES,
   defaultMod,
   EFFECT_LABEL,
-  EFFECTS,
   fixedTarget,
   kindOf,
   normalizeAction,
   pointsOf,
   rulesOf,
   numberBadge,
-  TARGET_LABEL,
-  targetsOffered,
   typeProblem,
   type ActionSpec,
   type CardKind,
@@ -43,11 +40,23 @@ import {
   GOES_TO_LABEL,
   normalizeMod,
   outEligibleType,
+  MAX_STEPS,
+  normalizeStep,
+  STEP_TARGET_LABEL,
+  stepEffects,
+  stepsOf,
+  stepTargetsOffered,
+  timesLabel,
+  TIMES_MAX,
+  TIMES_MIN,
+  TIMES_STEP,
+  withSteps,
+  type Step,
 } from '../domain/decks/rules/model';
 import { DeckRulesTab } from './DeckRulesTab';
 import { DECK_HUES, type DeckColor } from '../domain/decks/palette';
 import { plural } from './Decks';
-import { field, IntField, NumField, toInt } from '../components/DeckFields';
+import { field, IntField, NumField, TimesField, toInt } from '../components/DeckFields';
 import { Toggle } from '../components/Pickers';
 import { labelNumber } from '../domain/decks/handOrder';
 
@@ -357,14 +366,20 @@ const SHORT_EFFECT: Record<Effect, string> = {
   steal: 'Steal',
   allOrNothing: 'All in',
   discardAll: 'Clear',
+  bonus: 'Bonus',
 };
+const signedText = (n: number) => `${n < 0 ? '−' : '+'}${Math.abs(n)}`;
+/** A step in short: "Draw 2", "+10 bonus", "Put out". */
+const stepTag = (s: Step) => (s.effect === 'drawN' ? `Draw ${s.n ?? 2}` : s.effect === 'bonus' ? `${signedText(s.n ?? 0)} bonus` : SHORT_EFFECT[s.effect]);
 /** A short tag for a card row: "12 pts", "×2", "+4", "Skip", "Draw 2". Empty for a Number worth its label. */
 export function kindTag(t: CardType): string {
   const k = kindOf(t);
-  if (k === 'modifier') return t.mod ? (t.mod.op === 'times' ? `×${t.mod.n}` : `${t.mod.n < 0 ? '−' : '+'}${Math.abs(t.mod.n)}`) : '';
+  if (k === 'modifier') return t.mod ? (t.mod.op === 'times' ? timesLabel(t.mod.n) : signedText(t.mod.n)) : '';
   if (k === 'action') {
     if (!t.action) return '';
-    const tag = t.action.effect === 'drawN' ? `Draw ${t.action.n ?? 2}` : SHORT_EFFECT[t.action.effect];
+    // A combo: "2 steps" (the sheet lists them); a full list doesn't fit the row (NFR-6).
+    const steps = stepsOf(t.action);
+    const tag = steps.length > 1 ? `${steps.length} steps` : stepTag(steps[0]!);
     return typeof t.action.asNumber === 'number' ? `${tag} · ${t.action.asNumber}` : tag;
   }
   return t.points !== undefined && t.points !== pointsOf({ label: t.label }) ? `${t.points} pts` : '';
@@ -416,15 +431,34 @@ function CardSheet({
     onSave(patch);
     onClose();
   };
-  const setEffect = (effect: Effect) => setAction(normalizeAction({ ...action, effect }));
+  // ×N: a label still at its default ("×2", or empty) follows the value, where it fits (4 characters).
+  const setTimes = (m: Modifier) => {
+    const was = mod.op === 'times' ? timesLabel(mod.n) : null;
+    const next = m.op === 'times' && !Number.isNaN(m.n) ? timesLabel(m.n) : null;
+    if (next && (clean === '' || clean === was) && next.length <= MAX_LABEL) setLabel(next);
+    setMod(m);
+  };
+  // FR-22 AC-2 (2026-12-31): the Steps list. One step is open for editing at a time.
+  const steps = stepsOf(action);
+  // A combo opens with its steps collapsed, so the list reads at a glance.
+  const [open, setOpen] = useState(steps.length > 1 ? -1 : 0);
+  const setSteps = (st: Step[]) => setAction(withSteps(action, st.map(normalizeStep)));
+  const setStep = (i: number, st: Step) => setSteps(steps.map((x, k) => (k === i ? st : x)));
+  const move = (i: number, d: -1 | 1) => {
+    const st = [...steps];
+    [st[i], st[i + d]] = [st[i + d]!, st[i]!];
+    setSteps(st);
+    setOpen(i + d);
+  };
   // Per card: "Can target players who are out", on eligible cards only (hidden under Off and All).
   const outToggle = outMode === 'perCard' && outEligibleType({ kind, mod: normalizeMod(mod), action: normalizeAction(action) }) && (
     <div className="flex min-h-11 items-center justify-between gap-3">
       <NoWrap className="min-w-0 text-[16px] font-bold">Can target players who are out</NoWrap>
       <Toggle
-        checked={kind === 'modifier' ? !!mod.targetOut : !!action.targetOut}
+        checked={kind === 'modifier' ? !!mod.targetOut : steps.some((x) => x.targetOut)}
         label="Can target players who are out"
-        onChange={(v) => (kind === 'modifier' ? setMod({ ...mod, targetOut: v }) : setAction({ ...action, targetOut: v }))}
+        // On a combo it applies to every step that can target out players.
+        onChange={(v) => (kind === 'modifier' ? setMod({ ...mod, targetOut: v }) : setSteps(steps.map((x) => ({ ...x, targetOut: v }))))}
       />
     </div>
   );
@@ -495,13 +529,17 @@ function CardSheet({
             <Segmented
               label="Modifier"
               value={mod.op}
-              onChange={(op) => setMod({ ...mod, op, n: op === 'times' ? 2 : mod.op === 'plus' ? mod.n : 1 })}
+              onChange={(op) => setTimes({ ...mod, op, n: op === 'times' ? 2 : mod.op === 'plus' ? mod.n : 1 })}
               options={[
                 { value: 'plus', label: '+N' },
                 { value: 'times', label: '×N' },
               ]}
             />
-            <NumField label={mod.op === 'plus' ? 'N (−99 to 99)' : 'N (2 to 5)'} signed={mod.op === 'plus'} value={mod.n} onChange={(n) => setMod({ ...mod, n })} />
+            {mod.op === 'plus' ? (
+              <NumField label="N (−99 to 99)" signed value={mod.n} onChange={(n) => setMod({ ...mod, n })} />
+            ) : (
+              <TimesField label="N (−5 to 5)" min={TIMES_MIN} max={TIMES_MAX} step={TIMES_STEP} value={mod.n} onChange={(n) => setTimes({ ...mod, n })} />
+            )}
             <NoWrap className="text-[13px] font-bold text-text-2">Goes to</NoWrap>
             <Segmented
               label="Goes to"
@@ -515,47 +553,43 @@ function CardSheet({
         )}
         {kind === 'action' && (
           <div className="flex flex-col gap-3">
-            <div role="radiogroup" aria-label="Effect" className="flex flex-col gap-1">
-              <NoWrap className="text-[13px] font-bold text-text-2">Effect</NoWrap>
-              {EFFECTS.map((e) => (
-                <button
-                  key={e}
-                  type="button"
-                  role="radio"
-                  aria-checked={action.effect === e}
-                  onClick={() => setEffect(e)}
-                  className={`flex h-11 items-center justify-between gap-2 rounded-[12px] px-3 text-left text-[15px] ${action.effect === e ? 'bg-surface font-extrabold' : 'font-bold'}`}
-                >
-                  <NoWrap className="min-w-0">{EFFECT_LABEL[e]}</NoWrap>
-                  {action.effect === e && (
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true">
-                      <path d="M5 12l5 5L19 7" />
-                    </svg>
-                  )}
-                </button>
-              ))}
-            </div>
-            {action.effect === 'drawN' && <NumField label="N (1 to 5)" value={action.n ?? NaN} onChange={(n) => setAction({ ...action, n })} />}
-            {action.effect === 'discardAll' && (
-              <div className="flex flex-col gap-2">
-                <NoWrap className="text-[13px] font-bold text-text-2">Discard</NoWrap>
-                <Segmented
-                  label="Discard"
-                  value={action.discardWhat ?? 'all'}
-                  onChange={(discardWhat) => setAction({ ...action, discardWhat })}
-                  options={[
-                    { value: 'all', label: 'Everything' },
-                    { value: 'numbers', label: 'Number cards only' },
-                  ]}
+            <div className="flex flex-col gap-2" data-steps="">
+              <NoWrap className="text-[13px] font-bold text-text-2">Steps</NoWrap>
+              {steps.map((st, i) => (
+                <StepEditor
+                  key={i}
+                  i={i}
+                  of={steps.length}
+                  step={st}
+                  open={open === i}
+                  bonusOn={bonusOn}
+                  onOpen={() => setOpen(i)}
+                  onChange={(x) => setStep(i, x)}
+                  onUp={i > 0 ? () => move(i, -1) : undefined}
+                  onDown={i < steps.length - 1 ? () => move(i, 1) : undefined}
+                  onDelete={
+                    steps.length > 1
+                      ? () => {
+                          setSteps(steps.filter((_, k) => k !== i));
+                          setOpen(Math.max(0, Math.min(open, steps.length - 2)));
+                        }
+                      : undefined
+                  }
                 />
-              </div>
-            )}
-            {action.effect === 'allOrNothing' && !bonusOn && (
-              <p role="status" className="m-0 rounded-[12px] bg-surface px-3 py-2 text-[14px] font-bold text-text" data-warning="">
-                {AON_WARNING}
-              </p>
-            )}
-            {alwaysKept(action.effect) ? (
+              ))}
+              {steps.length < MAX_STEPS && steps[0]!.effect !== 'shield' && (
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setSteps([...steps, { effect: 'putOut', target: 'same1' }]);
+                    setOpen(steps.length);
+                  }}
+                >
+                  Add step
+                </Button>
+              )}
+            </div>
+            {alwaysKept(action.effect) && steps.length === 1 ? (
               <p className="m-0 text-[14px] text-text-2">Always kept: it cancels your next bust by itself.</p>
             ) : (
               <div className="flex flex-col gap-2">
@@ -571,18 +605,6 @@ function CardSheet({
                 />
               </div>
             )}
-            {!fixedTarget(action.effect) && (
-              <div className="flex flex-col gap-2">
-                <NoWrap className="text-[13px] font-bold text-text-2">Target</NoWrap>
-                <Segmented
-                  label="Target"
-                  value={action.target}
-                  onChange={(target) => setAction({ ...action, target })}
-                  columns={targetsOffered(action.effect).length === 3 ? 3 : 2}
-                  options={targetsOffered(action.effect).map((t) => ({ value: t, label: TARGET_LABEL[t] }))}
-                />
-              </div>
-            )}
             <div className="flex min-h-11 items-center justify-between gap-3">
               <NoWrap className="min-w-0 text-[16px] font-bold">Also counts as a number</NoWrap>
               <Toggle
@@ -591,9 +613,7 @@ function CardSheet({
                 onChange={(v) => setAction(v ? { ...action, asNumber: labelNumber(clean) ?? 0 } : (({ asNumber: _a, ...rest }) => (void _a, rest))(action))}
               />
             </div>
-            {action.asNumber !== undefined && (
-              <NumField label="Number value (−99 to 999)" signed value={action.asNumber} onChange={(n) => setAction({ ...action, asNumber: n })} />
-            )}
+            {action.asNumber !== undefined && <NumField label="Number value (−99 to 999)" signed value={action.asNumber} onChange={(n) => setAction({ ...action, asNumber: n })} />}
             {outToggle}
           </div>
         )}
@@ -604,6 +624,131 @@ function CardSheet({
         )}
       </div>
     </Sheet>
+  );
+}
+
+/**
+ * One step of an action card (FR-22 AC-2, 2026-12-31): a row with its summary and its Up, Down and
+ * Delete buttons; open, it shows the step's Effect, its settings and its Target.
+ */
+function StepEditor({
+  i,
+  of,
+  step,
+  open,
+  bonusOn,
+  onOpen,
+  onChange,
+  onUp,
+  onDown,
+  onDelete,
+}: {
+  i: number;
+  of: number;
+  step: Step;
+  open: boolean;
+  bonusOn: boolean;
+  onOpen: () => void;
+  onChange: (s: Step) => void;
+  onUp?: () => void;
+  onDown?: () => void;
+  onDelete?: () => void;
+}) {
+  const n = i + 1;
+  const targets = stepTargetsOffered(step.effect, i);
+  const icon = 'flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-bg text-text disabled:opacity-30';
+  const summary = fixedTarget(step.effect) ? stepTag(step) : `${stepTag(step)} · ${STEP_TARGET_LABEL[step.target]}`;
+  return (
+    <div className="flex flex-col gap-2 rounded-[16px] bg-surface p-2" data-step={n}>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-label={`Step ${n}: ${summary}`}
+        onClick={onOpen}
+        className="flex h-11 min-w-0 items-center gap-2 rounded-[12px] px-2 text-left"
+      >
+        <NoWrap className="shrink-0 text-[15px] font-extrabold">{`Step ${n}`}</NoWrap>
+        <NoWrap truncate data-user-text="" className="text-[15px] font-bold text-text-2">
+          {summary}
+        </NoWrap>
+      </button>
+      {open && (
+        <div className="flex flex-col gap-3 px-1 pb-1">
+          <div role="radiogroup" aria-label={`Step ${n} effect`} className="flex flex-col gap-1">
+            <NoWrap className="text-[13px] font-bold text-text-2">Effect</NoWrap>
+            {stepEffects(i, of).map((e) => (
+              <button
+                key={e}
+                type="button"
+                role="radio"
+                aria-checked={step.effect === e}
+                onClick={() => onChange(normalizeStep({ ...step, effect: e }, i))}
+                className={`flex h-11 items-center justify-between gap-2 rounded-[12px] px-3 text-left text-[15px] ${step.effect === e ? 'bg-bg font-extrabold' : 'font-bold'}`}
+              >
+                <NoWrap className="min-w-0">{EFFECT_LABEL[e]}</NoWrap>
+                {step.effect === e && (
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true">
+                    <path d="M5 12l5 5L19 7" />
+                  </svg>
+                )}
+              </button>
+            ))}
+          </div>
+          {step.effect === 'drawN' && <NumField label="N (1 to 5)" value={step.n ?? NaN} onChange={(v) => onChange({ ...step, n: v })} />}
+          {step.effect === 'bonus' && <NumField label="Points (−99 to 99)" signed value={step.n ?? NaN} onChange={(v) => onChange({ ...step, n: v })} />}
+          {step.effect === 'discardAll' && (
+            <div className="flex flex-col gap-2">
+              <NoWrap className="text-[13px] font-bold text-text-2">Discard</NoWrap>
+              <Segmented
+                label="Discard"
+                value={step.discardWhat ?? 'all'}
+                onChange={(discardWhat) => onChange({ ...step, discardWhat })}
+                options={[
+                  { value: 'all', label: 'Everything' },
+                  { value: 'numbers', label: 'Number cards only' },
+                ]}
+              />
+            </div>
+          )}
+          {step.effect === 'allOrNothing' && !bonusOn && (
+            <p role="status" className="m-0 rounded-[12px] bg-bg px-3 py-2 text-[14px] font-bold text-text" data-warning="">
+              {AON_WARNING}
+            </p>
+          )}
+          {!fixedTarget(step.effect) && (
+            <div className="flex flex-col gap-2">
+              <NoWrap className="text-[13px] font-bold text-text-2">Target</NoWrap>
+              <Segmented
+                label={`Step ${n} target`}
+                value={step.target}
+                onChange={(target) => onChange({ ...step, target })}
+                columns={targets.length === 3 ? 3 : 2}
+                options={targets.map((t) => ({ value: t, label: STEP_TARGET_LABEL[t] }))}
+              />
+            </div>
+          )}
+          {of > 1 && (
+            <div className="flex justify-end gap-2">
+              <button type="button" aria-label={`Move step ${n} up`} disabled={!onUp} onClick={onUp} className={icon}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M6 15l6-6 6 6" />
+                </svg>
+              </button>
+              <button type="button" aria-label={`Move step ${n} down`} disabled={!onDown} onClick={onDown} className={icon}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M6 9l6 6 6-6" />
+                </svg>
+              </button>
+              <button type="button" aria-label={`Delete step ${n}`} disabled={!onDelete} onClick={onDelete} className={icon}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true">
+                  <path d="M6 6l12 12M18 6L6 18" />
+                </svg>
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 

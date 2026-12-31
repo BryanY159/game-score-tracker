@@ -5,15 +5,26 @@ import type { CardType, Deck } from '../types';
 export type CardKind = 'number' | 'modifier' | 'action';
 export interface Modifier {
   op: 'plus' | 'times';
-  /** plus: −99 to 99; times: 2 to 5. */
+  /** plus: −99 to 99, whole; times: −5 to 5, up to 2 decimal places (2026-12-31). */
   n: number;
   /** Goes to: the drawer (the default, `self`), or a player chosen or the next player. Always placed at once. */
   goesTo?: Target;
   /** Per card (Cards can target out players): this modifier can go to a player who's out. */
   targetOut?: boolean;
 }
-export type Effect = 'give' | 'skip' | 'drawN' | 'putOut' | 'shield' | 'drawAgain' | 'swap' | 'discard' | 'steal' | 'allOrNothing' | 'discardAll';
+export type Effect = 'give' | 'skip' | 'drawN' | 'putOut' | 'shield' | 'drawAgain' | 'swap' | 'discard' | 'steal' | 'allOrNothing' | 'discardAll' | 'bonus';
 export type Target = 'any' | 'other' | 'self' | 'next';
+/** A combo step's target: the usual ones, or the player an earlier step went to. */
+export type StepTarget = Target | 'same1' | 'same2';
+/** One step of an action card (FR-22 AC-2, 2026-12-31). Step 1 is the card's own effect fields. */
+export interface Step {
+  effect: Effect;
+  /** Draw N: 1 to 5. Bonus points: −99 to 99. */
+  n?: number;
+  target: StepTarget;
+  discardWhat?: 'all' | 'numbers';
+  targetOut?: boolean;
+}
 export interface ActionSpec {
   effect: Effect;
   /** Draw N only: 1 to 5. */
@@ -26,9 +37,32 @@ export interface ActionSpec {
   asNumber?: number;
   /** Per card (Cards can target out players): this card can target a player who's out. */
   targetOut?: boolean;
+  /** Steps 2 and 3 of a combo card; none for a 1-step card. */
+  then?: Step[];
 }
 
-export const EFFECTS: Effect[] = ['give', 'skip', 'drawN', 'putOut', 'shield', 'drawAgain', 'swap', 'discard', 'steal', 'allOrNothing', 'discardAll'];
+export const MAX_STEPS = 3;
+/** Every step of an action, in order: the card's own effect, then its combo steps. */
+export function stepsOf(a: ActionSpec): Step[] {
+  const first: Step = { effect: a.effect, target: a.target };
+  if (a.n !== undefined) first.n = a.n;
+  if (a.discardWhat) first.discardWhat = a.discardWhat;
+  if (a.targetOut) first.targetOut = true;
+  return [first, ...(a.then ?? [])];
+}
+/** Back from a list of steps to an action (step 1 in the card's own fields). */
+export function withSteps(a: ActionSpec, steps: Step[]): ActionSpec {
+  const [first, ...rest] = steps;
+  const out: ActionSpec = { effect: first!.effect, when: a.when, target: first!.target as Target };
+  if (first!.n !== undefined) out.n = first!.n;
+  if (first!.discardWhat) out.discardWhat = first!.discardWhat;
+  if (first!.targetOut) out.targetOut = true;
+  if (typeof a.asNumber === 'number') out.asNumber = a.asNumber;
+  if (rest.length) out.then = rest;
+  return out;
+}
+
+export const EFFECTS: Effect[] = ['give', 'skip', 'drawN', 'putOut', 'shield', 'drawAgain', 'swap', 'discard', 'steal', 'allOrNothing', 'discardAll', 'bonus'];
 export const EFFECT_LABEL: Record<Effect, string> = {
   give: 'Give this card',
   skip: "Skip a player's next turn",
@@ -41,17 +75,19 @@ export const EFFECT_LABEL: Record<Effect, string> = {
   steal: 'Steal a card from a player',
   allOrNothing: 'All or nothing',
   discardAll: 'Discard all',
+  bonus: 'Bonus points',
 };
 export const TARGETS: Target[] = ['any', 'other', 'self', 'next'];
 export const TARGET_LABEL: Record<Target, string> = { any: 'Any player', other: 'Another player', self: 'Yourself', next: 'Next player' };
 /** A modifier's Goes to options: the drawer, or a player (FR-22 AC-2). */
 export const GOES_TO: Target[] = ['self', 'any', 'other', 'next'];
 export const GOES_TO_LABEL: Record<Target, string> = { self: 'Drawer', any: 'Any player', other: 'Another player', next: 'Next player' };
+export const STEP_TARGET_LABEL: Record<StepTarget, string> = { ...TARGET_LABEL, same1: 'Same as step 1', same2: 'Same as step 2' };
 
 /** FR-22 AC-3: which cards may target players who stayed or were put out. */
 export type OutTargets = 'off' | 'all' | 'perCard';
 /** The effects that may target out players (never Put out, Skip, or effects with no target choice). */
-export const OUT_ELIGIBLE: Effect[] = ['swap', 'steal', 'give', 'drawN', 'discard', 'discardAll'];
+export const OUT_ELIGIBLE: Effect[] = ['swap', 'steal', 'give', 'drawN', 'discard', 'discardAll', 'bonus'];
 /** A modifier placed on a player is a Give this card of itself, for targeting. */
 export function modifierSpec(m: Modifier | undefined): ActionSpec | null {
   return m && m.goesTo && m.goesTo !== 'self' ? { effect: 'give', when: 'now', target: m.goesTo, ...(m.targetOut ? { targetOut: true } : {}) } : null;
@@ -60,7 +96,7 @@ export function modifierSpec(m: Modifier | undefined): ActionSpec | null {
 export function outEligibleType(t: Pick<CardType, 'kind' | 'action' | 'mod'>): boolean {
   const k = kindOf(t);
   if (k === 'modifier') return !!modifierSpec(t.mod);
-  return k === 'action' && !!t.action && OUT_ELIGIBLE.includes(t.action.effect) && !fixedTarget(t.action.effect);
+  return k === 'action' && !!t.action && stepsOf(t.action).some((s) => OUT_ELIGIBLE.includes(s.effect) && !fixedTarget(s.effect));
 }
 /** Whether this action (or placed modifier) may target out players under the deck's setting. */
 export function targetsOut(rules: Pick<DeckRules, 'outTargets'>, a: Pick<ActionSpec, 'effect' | 'targetOut'>): boolean {
@@ -71,15 +107,24 @@ export function targetsOut(rules: Pick<DeckRules, 'outTargets'>, a: Pick<ActionS
 export const fixedTarget = (e: Effect): boolean => e === 'shield' || e === 'drawAgain' || e === 'allOrNothing';
 export const alwaysKept = (e: Effect): boolean => e === 'shield';
 /** FR-22 AC-2: the targets an effect offers. Moving a card between hands needs another player. */
-export const targetsOffered = (e: Effect): Target[] =>
-  fixedTarget(e) ? ['self'] : e === 'swap' || e === 'steal' || e === 'give' ? ['other', 'next'] : TARGETS;
+export const targetsOffered = (e: Effect): Target[] => (fixedTarget(e) ? ['self'] : e === 'swap' || e === 'steal' || e === 'give' ? ['other', 'next'] : TARGETS);
+/** Moving a card between hands needs a player other than the drawer. */
+export const needsOther = (e: Effect): boolean => e === 'swap' || e === 'steal' || e === 'give';
+/** A step's targets: step 2 adds Same as step 1; step 3 adds Same as step 2 too (index from 0). */
+export const stepTargetsOffered = (e: Effect, i: number): StepTarget[] =>
+  fixedTarget(e) ? ['self'] : [...targetsOffered(e), ...(i >= 1 ? (['same1'] as const) : []), ...(i >= 2 ? (['same2'] as const) : [])];
+/** The effects a step may have: never a Shield in a combo; Give this card only last. */
+export const stepEffects = (i: number, of: number): Effect[] => (of === 1 ? EFFECTS : EFFECTS.filter((e) => e !== 'shield' && (e !== 'give' || i === of - 1)));
 
 export const POINTS_MIN = -99;
 export const POINTS_MAX = 999;
 export const PLUS_MIN = -99;
 export const PLUS_MAX = 99;
-export const TIMES_MIN = 2;
+export const TIMES_MIN = -5;
 export const TIMES_MAX = 5;
+export const TIMES_STEP = 0.25;
+export const BONUS_MIN = -99;
+export const BONUS_MAX = 99;
 export const DRAW_N_MIN = 1;
 export const DRAW_N_MAX = 5;
 
@@ -142,9 +187,23 @@ export const pointsOf = (t: Pick<CardType, 'points' | 'label'>): number => t.poi
 /** A new Modifier or Action, from the label where it helps ("×2" → ×2, "+4" → +4). */
 export function defaultMod(label: string): Modifier {
   const n = labelNumber(label);
-  if (label.includes('×') && n !== null && n >= TIMES_MIN && n <= TIMES_MAX) return { op: 'times', n };
+  if (label.includes('×')) {
+    const x = timesOfLabel(label);
+    if (x !== null && x >= TIMES_MIN && x <= TIMES_MAX) return { op: 'times', n: x };
+  }
   return { op: 'plus', n: n ?? 1 };
 }
+/** "×0.5" → 0.5, "×−1" → −1, "×2" → 2; null without a number. */
+export function timesOfLabel(label: string): number | null {
+  const m = /([−-]?)(\d+(?:\.\d+)?|\.\d+)/.exec(label);
+  if (!m) return null;
+  const n = Number(m[2]);
+  return m[1] ? -n : n;
+}
+/** A ×N card's default label from its value: "×0.5", "×−1" (the owner can change it). */
+export const timesLabel = (n: number): string => `×${n < 0 ? '−' : ''}${String(Math.abs(n))}`;
+/** Up to 2 decimal places. */
+export const twoDecimals = (n: number): boolean => Number.isFinite(n) && Math.abs(Math.round(n * 100) - n * 100) < 1e-9;
 export const DEFAULT_ACTION: ActionSpec = { effect: 'give', when: 'now', target: 'other' };
 
 /** Fills in what an older record or backup leaves out, and keeps an action's fixed parts fixed. */
@@ -164,13 +223,25 @@ export function normalizeMod(m: Modifier): Modifier {
   if (m.targetOut && out.goesTo) out.targetOut = true;
   return out;
 }
+/** One step, with its fixed parts fixed. `i` is its index, for the Same as step targets. */
+export function normalizeStep(s: Step, i: number): Step {
+  const offered = stepTargetsOffered(s.effect, i);
+  const target: StepTarget = offered.includes(s.target) ? s.target : offered.includes('other') ? 'other' : offered[0]!;
+  const out: Step = { effect: s.effect, target };
+  if (s.effect === 'drawN') out.n = s.n ?? 2;
+  if (s.effect === 'bonus') out.n = s.n ?? 10;
+  if (s.effect === 'discardAll') out.discardWhat = s.discardWhat ?? 'all';
+  if (s.targetOut && OUT_ELIGIBLE.includes(s.effect) && !fixedTarget(s.effect)) out.targetOut = true;
+  return out;
+}
+/**
+ * An action's fixed parts kept fixed. An older card (no steps) is a 1-step card and comes out
+ * unchanged. A Shield card is always kept and never a combo.
+ */
 export function normalizeAction(a: ActionSpec): ActionSpec {
-  const target = fixedTarget(a.effect) ? 'self' : targetsOffered(a.effect).includes(a.target) ? a.target : 'other';
-  const out: ActionSpec = { effect: a.effect, when: alwaysKept(a.effect) ? 'keep' : a.when, target };
-  if (a.effect === 'drawN') out.n = a.n ?? 2;
-  if (a.effect === 'discardAll') out.discardWhat = a.discardWhat ?? 'all';
-  if (typeof a.asNumber === 'number') out.asNumber = a.asNumber;
-  if (a.targetOut && OUT_ELIGIBLE.includes(a.effect) && !fixedTarget(a.effect)) out.targetOut = true;
+  const steps = stepsOf(a).slice(0, MAX_STEPS).map(normalizeStep);
+  const kept = steps.length === 1 ? steps : steps[0]!.effect === 'shield' ? steps.slice(0, 1) : steps;
+  const out = withSteps({ ...a, when: alwaysKept(kept[0]!.effect) && kept.length === 1 ? 'keep' : a.when }, kept);
   return out;
 }
 /** A card type's Number value: a Number's points, or an action that also counts as a number; else null. */
@@ -186,6 +257,7 @@ export function normalizeDeck<D extends Pick<Deck, 'cards'> & { rules?: DeckRule
 }
 
 const int = (v: unknown, min: number, max: number): boolean => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
+const dec = (v: unknown, min: number, max: number): boolean => typeof v === 'number' && twoDecimals(v) && v >= min && v <= max;
 
 /** FR-22 AC-2: a card type's properties. The first problem, or null. */
 export function typeProblem(t: CardType): string | null {
@@ -194,11 +266,19 @@ export function typeProblem(t: CardType): string | null {
   if (k === 'modifier') {
     if (!t.mod) return 'Set the modifier';
     if (t.mod.op === 'plus' && !int(t.mod.n, PLUS_MIN, PLUS_MAX)) return `+N is ${PLUS_MIN} to ${PLUS_MAX}`;
-    if (t.mod.op === 'times' && !int(t.mod.n, TIMES_MIN, TIMES_MAX)) return `×N is ${TIMES_MIN} to ${TIMES_MAX}`;
+    if (t.mod.op === 'times' && !dec(t.mod.n, TIMES_MIN, TIMES_MAX)) return '×N is −5 to 5, up to 2 decimals';
   }
   if (k === 'action') {
-    if (!t.action || !EFFECTS.includes(t.action.effect)) return 'Pick an effect';
-    if (t.action.effect === 'drawN' && !int(t.action.n, DRAW_N_MIN, DRAW_N_MAX)) return `Draw N is ${DRAW_N_MIN} to ${DRAW_N_MAX}`;
+    if (!t.action) return 'Pick an effect';
+    const steps = stepsOf(t.action);
+    if (steps.length > MAX_STEPS) return `Up to ${MAX_STEPS} steps`;
+    for (const [i, s] of steps.entries()) {
+      if (!EFFECTS.includes(s.effect)) return 'Pick an effect';
+      if (steps.length > 1 && s.effect === 'shield') return "A Shield can't be a combo step";
+      if (steps.length > 1 && s.effect === 'give' && i < steps.length - 1) return 'Give this card must be the last step';
+      if (s.effect === 'drawN' && !int(s.n, DRAW_N_MIN, DRAW_N_MAX)) return `Draw N is ${DRAW_N_MIN} to ${DRAW_N_MAX}`;
+      if (s.effect === 'bonus' && !int(s.n, BONUS_MIN, BONUS_MAX)) return 'Bonus points are −99 to 99';
+    }
     if (t.action.asNumber !== undefined && !int(t.action.asNumber, POINTS_MIN, POINTS_MAX)) return `Number value is ${POINTS_MIN} to ${POINTS_MAX}`;
   }
   return null;

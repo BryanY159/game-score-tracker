@@ -11,8 +11,9 @@ import type { TableSession } from '../domain/decks/tableSession';
 import type { Card, CardType } from '../domain/decks/types';
 import { sortHand, type HandOrder } from '../domain/decks/handOrder';
 import {
+  cardSteps,
   isIn,
-  keptAction,
+  pointsOf,
   nextStarterOf,
   rulesTable,
   RULES_UNDO_LABEL,
@@ -27,24 +28,29 @@ import {
 } from '../domain/decks/rules/engine';
 import { bustText } from '../domain/decks/rules/labels';
 import { numberBadge, type DeckRules, type Effect } from '../domain/decks/rules/model';
-import { handScore, indexTypes, placements, typeOf } from '../domain/decks/rules/scoring';
+import { bustScore, handScore, indexTypes, placements, typeOf } from '../domain/decks/rules/scoring';
 import { CloseButton, DEAL_GAP_MS, DeckIcon, Facing, NOTE_MS, Panel, PanelButton } from './Table';
+
+const signed = (n: number) => (n < 0 ? `−${-n}` : `+${n}`);
+/** ×N in a note: "0.5", "−1". */
+const timesText = (n: number) => (n < 0 ? `−${-n}` : String(n));
 
 type Mode = null | { kind: 'lift'; card: string } | { kind: 'menu' } | { kind: 'give'; card: string } | { kind: 'deal'; n: 1 | 2 | 3 } | { kind: 'putOut' };
 
-/** "Tap to …" on a target area (AC-8). */
+/** "Hold to …" on a target area (AC-8; a hold since 2026-12-31). */
 export const TARGET_TEXT: Record<Effect, (n?: number) => string> = {
-  give: () => 'Tap to give',
-  skip: () => 'Tap to skip',
-  drawN: (n) => `Tap to make draw ${n ?? 2}`,
-  putOut: () => 'Tap to put out',
-  swap: () => 'Tap to swap',
-  discard: () => 'Tap to discard',
-  shield: () => 'Tap to shield',
-  drawAgain: () => 'Tap to draw again',
-  steal: () => 'Tap to steal',
-  allOrNothing: () => 'Tap for all or nothing',
-  discardAll: () => 'Tap to discard all',
+  give: () => 'Hold to give',
+  skip: () => 'Hold to skip',
+  drawN: (n) => `Hold to make draw ${n ?? 2}`,
+  putOut: () => 'Hold to put out',
+  swap: () => 'Hold to swap',
+  discard: () => 'Hold to discard',
+  shield: () => 'Hold to shield',
+  drawAgain: () => 'Hold to draw again',
+  steal: () => 'Hold to steal',
+  allOrNothing: () => 'Hold for all or nothing',
+  discardAll: () => 'Hold to discard all',
+  bonus: (n) => `Hold to give ${signed(n ?? 0)}`,
 };
 /** The Resolving slot's title: the effect, short (AC-8). */
 export const RESOLVE_TITLE: Record<Effect, (n?: number) => string> = {
@@ -59,6 +65,7 @@ export const RESOLVE_TITLE: Record<Effect, (n?: number) => string> = {
   steal: () => 'Steal',
   allOrNothing: () => 'All or nothing',
   discardAll: () => 'Discard all',
+  bonus: (n) => `${signed(n ?? 0)} bonus`,
 };
 /** A no-choice action shows for this long, each in turn (AC-8). */
 export const RESOLVE_MS = 1000;
@@ -66,16 +73,17 @@ export const RESOLVE_MS = 1000;
 export const RESOLVE_OUT_MS = 300;
 /** What a waiting action needs next. */
 export function pendingStep(p: Pending): string {
-  if (p.kind === 'target') return 'Tap a player';
+  if (p.kind === 'target') return 'Hold a player';
   if (p.kind === 'giveBack') return 'Tap one of yours';
   return p.from === p.by ? 'Tap your card' : 'Tap their card';
 }
 const pendingEffect = (p: Pending): Effect => (p.kind === 'giveBack' ? 'swap' : p.effect);
+/** "Step 2 of 3" for a combo card's step; none for a 1-step card. */
+const stepOf = (steps: number, i = 0): string | undefined => (steps > 1 ? `Step ${i + 1} of ${steps}` : undefined);
 /** Where an action card went once it resolved: into someone's hand, or the discard pile. */
 const wentTo = (s: Pick<RulesState, 'hands'>, card: Card): 'hand' | 'discard' => (Object.values(s.hands).some((h) => h.some((x) => x.id === card.id)) ? 'hand' : 'discard');
 export const END_REASON: Record<RoundEndReason, string> = { allOut: "Everyone's out", bonus: 'Unique numbers bonus', numbers: 'Number cards reached', deckOut: 'Deck ran out' };
 const ordinal = (n: number) => `${n}${n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th'}`;
-const signed = (n: number) => (n < 0 ? `−${-n}` : `+${n}`);
 
 /** FR-22 AC-8: the table with deck rules on. The Seats step is the FR-21 board's. */
 export function RulesBoard({
@@ -116,11 +124,13 @@ export function RulesBoard({
   // AC-7 Draw N: several cards landing in one hand at once arrive one at a time, about 150 ms apart.
   const [arriving, setArriving] = useState<string[]>([]);
   const nameOf = (id: string) => players.find((p) => p.id === id)?.name ?? '';
-  // A placed modifier (Goes to) is titled by its label: "+8 · Tap a player".
-  const titleOf = (card: Card, effect: Effect, place?: boolean) => (place ? card.label : RESOLVE_TITLE[effect](keptAction(ix, card)?.n));
+  // A placed modifier (Goes to) is titled by its label: "+8 · Hold a player".
+  const titleOf = (card: Card, effect: Effect, place?: boolean, i = 0) => (place ? card.label : RESOLVE_TITLE[effect](cardSteps(ix, card)[i]?.n));
+  const ofOf = (card: Card, place?: boolean, i = 0) => (place ? undefined : stepOf(cardSteps(ix, card).length, i));
   const shownOf = (x: Resolved): ResolvingCard => ({
     card: x.card,
-    title: titleOf(x.card, x.effect, x.place),
+    title: titleOf(x.card, x.effect, x.place, x.i),
+    of: ofOf(x.card, x.place, x.i),
     step: x.effect === 'shield' ? 'Bust cancelled' : !x.to ? 'No one to target' : x.to === x.by ? 'On you' : `On ${nameOf(x.to)}`,
     badge: numberBadge(typeOf(ix, x.card)),
   });
@@ -133,7 +143,10 @@ export function RulesBoard({
     if (!play) return;
     const t = setTimeout(() => {
       const x = play.items[play.i]!;
-      slideAway(x.by, shownOf(x), x.effect === 'shield' ? 'discard' : wentTo(session.rules!, x.card));
+      // A combo card stays in the slot between its steps.
+      const after = play.items[play.i + 1]?.card.id ?? session.rules!.pending?.card.id;
+      if (after !== x.card.id) slideAway(x.by, shownOf(x), x.effect === 'shield' ? 'discard' : wentTo(session.rules!, x.card));
+      else setLeaving(null);
       setPlay(play.i + 1 < play.items.length ? { items: play.items, i: play.i + 1 } : null);
     }, RESOLVE_MS);
     return () => clearTimeout(t);
@@ -159,11 +172,17 @@ export function RulesBoard({
     const items = a.type === 'undo' || a.type === 'endRound' || a.type === 'nextRound' ? [] : (next.resolved ?? []);
     setPlay(items.length ? { items, i: 0 } : null);
     const p = state.pending;
-    // A choice action is done once nothing waits on its card any more: it slides away.
-    if (a.type === 'choose' && p && next.pending?.card.id !== p.card.id)
+    // A choice action is done once nothing waits on its card any more (every step of a combo): it slides away.
+    if (a.type === 'choose' && p && next.pending?.card.id !== p.card.id && !next.queue.some((q) => q.t === 'step' && q.card.id === p.card.id))
       slideAway(
         p.by,
-        { card: p.card, title: titleOf(p.card, pendingEffect(p), p.kind === 'target' && p.place), step: pendingStep(p), badge: numberBadge(typeOf(ix, p.card)) },
+        {
+          card: p.card,
+          title: titleOf(p.card, pendingEffect(p), p.kind === 'target' && p.place, p.i),
+          of: ofOf(p.card, p.kind === 'target' && p.place, p.i),
+          step: pendingStep(p),
+          badge: numberBadge(typeOf(ix, p.card)),
+        },
         wentTo(next, p.card),
       );
     else if (a.type === 'undo') setLeaving(null);
@@ -180,12 +199,12 @@ export function RulesBoard({
   const target = (id: string): string | undefined => {
     if (pending?.kind === 'target') {
       if (!pending.allowed.includes(id)) return undefined;
-      return pending.place ? `Tap to give ${pending.card.label}` : TARGET_TEXT[pending.effect](keptAction(ix, pending.card)?.n);
+      return pending.place ? `Hold to give ${pending.card.label}` : TARGET_TEXT[pending.effect](cardSteps(ix, pending.card)[pending.i ?? 0]?.n);
     }
     if (!picking || !isIn(state, id)) return undefined;
-    if (mode.kind === 'give') return id === state.active ? undefined : 'Tap to give';
-    if (mode.kind === 'deal') return `Tap to deal ${mode.n}`;
-    return 'Tap to put out';
+    if (mode.kind === 'give') return id === state.active ? undefined : 'Hold to give';
+    if (mode.kind === 'deal') return `Hold to deal ${mode.n}`;
+    return 'Hold to put out';
   };
   const onTarget = (id: string) => {
     if (pending?.kind === 'target') return act({ type: 'choose', by: pending.by, player: id });
@@ -209,7 +228,8 @@ export function RulesBoard({
     if (pending && pending.by === id)
       return {
         card: pending.card,
-        title: titleOf(pending.card, pendingEffect(pending), pending.kind === 'target' && pending.place),
+        title: titleOf(pending.card, pendingEffect(pending), pending.kind === 'target' && pending.place, pending.i),
+        of: ofOf(pending.card, pending.kind === 'target' && pending.place, pending.i),
         step: pendingStep(pending),
         badge: numberBadge(typeOf(ix, pending.card)),
       };
@@ -265,13 +285,17 @@ export function RulesBoard({
                       ? 'Pick a player'
                       : 'Your turn'
                     : 'Waiting';
-          const h = handScore(ix, state.hands[id]!, rules, state.bonus[id]);
+          const pts = pointsOf(state, id);
+          const h = handScore(ix, state.hands[id]!, rules, state.bonus[id]! + pts);
           const result = state.scored ? state.rounds.at(-1)!.players[id]! : null;
           const banked = state.scored ? state.banked[id]! - result!.score : state.banked[id]!;
-          const round = result ? result.score : st === 'bust' ? Math.floor((h.score * rules.bustKeepPct) / 100) : h.score;
+          // A bust loses its bonus points (2026-12-31).
+          const round = result ? result.score : st === 'bust' ? bustScore(h.score - pts, rules.bustKeepPct) : h.score;
           const sh = shields(state, ix, id);
           const modNote =
-            h.times !== 1 || h.plus !== 0 ? `${h.numbers}${h.times !== 1 ? ` ×${h.times}` : ''}${h.plus ? ` ${signed(h.plus)}` : ''} = ${h.score - state.bonus[id]!}` : null;
+            h.times !== 1 || h.plus !== 0
+              ? `${h.numbers}${h.times !== 1 ? ` ×${timesText(h.times)}` : ''}${h.plus ? ` ${signed(h.plus)}` : ''} = ${h.score - state.bonus[id]! - pts}`
+              : null;
           const note = state.bust[id] ? bustText(state.bust[id]!) : modNote;
           const info = (
             <>
@@ -279,6 +303,11 @@ export function RulesBoard({
               {state.aon[id] && (
                 <NoWrap className="shrink-0 rounded-full bg-btn px-2 py-0.5 text-[13px] font-extrabold text-btn-text" data-aon="">
                   All or nothing
+                </NoWrap>
+              )}
+              {pts !== 0 && st !== 'bust' && (
+                <NoWrap className="shrink-0 tabular text-[14px] font-extrabold text-text-2" data-points="">
+                  {`${signed(pts)} bonus`}
                 </NoWrap>
               )}
               {sh > 0 && (
@@ -363,11 +392,19 @@ export function RulesBoard({
             return manual || (!!c && usable(state, ix, c));
           };
           let onCard: ((cid: string) => void) | undefined;
+          const drawTap = (now: number) => {
+            if (!acceptTap(lastTap.current, now)) return;
+            lastTap.current = now;
+            act({ type: 'draw', by: id });
+          };
           if (cardPick && cardPick.area === id) onCard = (cid) => act({ type: 'choose', by: cardPick.by, card: cid });
           else if (free || (active && mode?.kind === 'lift'))
             onCard = (cid) => {
               if (mode?.kind === 'lift' && mode.card === cid) return setMode(null);
               if (liftable(cid)) setMode({ kind: 'lift', card: cid });
+              // 2026-12-31: with manual actions off, a tap anywhere draws, a card included (not a kept action).
+              else if (!manual && free) drawTap(performance.now());
+              else if (mode?.kind === 'lift') setMode(null);
             };
           return (
             <div key={id} style={slotStyle(slot)} className="min-h-0 min-w-0">
@@ -388,17 +425,7 @@ export function RulesBoard({
                 }
                 liftedId={active && mode?.kind === 'lift' ? mode.card : null}
                 onCard={onCard}
-                onTap={
-                  free
-                    ? (now) => {
-                        if (!acceptTap(lastTap.current, now)) return;
-                        lastTap.current = now;
-                        act({ type: 'draw', by: id });
-                      }
-                    : active && mode?.kind === 'lift'
-                      ? () => setMode(null)
-                      : undefined
-                }
+                onTap={free ? drawTap : active && mode?.kind === 'lift' ? () => setMode(null) : undefined}
                 // AC-8: hold to stay. All or nothing: holding does nothing.
                 onHold={free && !state.aon[id] ? () => act({ type: 'stay', by: id }) : undefined}
                 overlay={overlay}

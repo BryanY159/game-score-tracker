@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { holdOn } from './helpers/hold';
 import { openApp } from './helpers/app';
 import { expectLayoutClean } from './helpers/noWrap';
 import { SESSION_KEY } from '../src/domain/decks/tableSession';
@@ -37,9 +38,9 @@ test('Steal: pick a player, then one of their cards; a stolen duplicate busts; S
   // Ann 2, Bo Shield, Christopher 4, Ann 6, Bo 4; then Christopher draws Grab (Steal).
   await seatTable(page, rulesSession(3, d, { order: ['n2', 'sh', 'n4', 'n6', 'n4', 'st'], actions: (ids) => draws(ids, [0, 1, 2, 0, 1]) }));
   await tap(page, 'Christopher');
-  await expect(target(page, 'Bo', 'Tap to steal')).toBeVisible();
-  await expect(target(page, 'Christopher', 'Tap to steal')).toHaveCount(0); // never yourself
-  await target(page, 'Bo', 'Tap to steal').click();
+  await expect(target(page, 'Bo', 'Hold to steal')).toBeVisible();
+  await expect(target(page, 'Christopher', 'Hold to steal')).toHaveCount(0); // never yourself
+  await holdOn(target(page, 'Bo', 'Hold to steal'));
   await expect(status(page, 'Christopher')).toHaveText('Pick a card');
   // The Shield can't be taken: only the 4 is tappable.
   await expect(cards(page, 'Bo').filter({ hasText: 'Shld' })).toHaveAttribute('aria-disabled', 'true');
@@ -60,7 +61,7 @@ test('All or nothing: no staying, a badge, and a win only through the unique num
   // Ann draws All or nothing (always the drawer: no player to pick); then 1, 2 and 3 between Bo's 6, Shield and 5.
   await seatTable(page, rulesSession(2, d, { order: ['an', 'n6', 'n1', 'sh', 'n2', 'n5', 'n3'] }));
   await tap(page, 'Ann');
-  await expect(target(page, 'Ann', 'Tap for all or nothing')).toHaveCount(0);
+  await expect(target(page, 'Ann', 'Hold for all or nothing')).toHaveCount(0);
   await expect(area(page, 'Ann').locator('[data-aon]')).toHaveText('All or nothing');
   await tap(page, 'Bo');
   await tap(page, 'Ann');
@@ -101,14 +102,14 @@ test('Discard all with a Number value stays as the only card; a number-badged ac
   // Ann holds 2 and 3, then draws Wipe (Discard all, Everything, counts as 6) and picks herself.
   await seatTable(page, rulesSession(2, d, { order: ['n2', 'n5', 'n3', 'n1', 'da', 's5'], actions: (ids) => draws(ids, [0, 1, 0, 1]) }));
   await tap(page, 'Ann');
-  await target(page, 'Ann', 'Tap to discard all').click();
+  await holdOn(target(page, 'Ann', 'Hold to discard all'));
   await expect(cards(page, 'Ann')).toHaveText(['Wipe6']);
   await expect(cards(page, 'Ann').locator('[data-badge]')).toHaveText('6');
   await expect(totals(page, 'Ann')).toHaveText('0 → 6');
   await expectLayoutClean(page);
   // Bo holds a 5 and draws Hop (Skip, counts as 5): after the skip it stays as a 5, a duplicate.
   await tap(page, 'Bo');
-  await target(page, 'Ann', 'Tap to skip').click();
+  await holdOn(target(page, 'Ann', 'Hold to skip'));
   await expect(status(page, 'Bo')).toHaveText('Bust');
   await expect(area(page, 'Bo').locator('[data-bust]')).toHaveText('Bust · duplicate 5');
 });

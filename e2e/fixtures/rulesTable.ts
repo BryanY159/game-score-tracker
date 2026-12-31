@@ -53,7 +53,16 @@ export function rulesSession(
   const ctx = { types: d.cards, rules: d.rules! };
   let s: RulesState = { ...startRules(d.cards, ids, ids[0]!, 42), deck: stacked(opts.order ?? [], d.cards) };
   for (const a of opts.actions?.(ids, s) ?? []) s = rulesTable(s, a, ctx);
-  return { v: 1, deckId: d.id, players, rotations, ...(opts.layout ? { layout: opts.layout } : {}), phase: opts.phase ?? 'play', state: startTable(d.cards, ids, ids[0]!, 42), rules: s };
+  return {
+    v: 1,
+    deckId: d.id,
+    players,
+    rotations,
+    ...(opts.layout ? { layout: opts.layout } : {}),
+    phase: opts.phase ?? 'play',
+    state: startTable(d.cards, ids, ids[0]!, 42),
+    rules: s,
+  };
 }
 
 /**
@@ -97,4 +106,49 @@ export const OUT_TYPES: CardType[] = [
 ];
 export function outDeck(r: Partial<DeckRules> = {}, id = '00000000-0000-4000-9000-000000000023'): Deck {
   return { ...deck(id, 'Out test', OUT_TYPES), rules: rulesOn(r) };
+}
+
+/**
+ * Combo cards, Bonus points and a ×0.5 (2026-12-31, M30). Generic synthetic cards, based on no
+ * existing game.
+ */
+export const COMBO_TYPES: CardType[] = [
+  ...RULES_TYPES,
+  {
+    id: 'cb',
+    label: 'D2O',
+    color: 'pink',
+    count: 1,
+    kind: 'action',
+    action: { effect: 'drawN', n: 2, when: 'now', target: 'other', then: [{ effect: 'putOut', target: 'same1' }] },
+  },
+  {
+    id: 'bo',
+    label: 'B10',
+    color: 'gold',
+    count: 1,
+    kind: 'action',
+    action: { effect: 'bonus', n: 10, when: 'now', target: 'self', then: [{ effect: 'putOut', target: 'same1' }] },
+  },
+  {
+    id: 'c3',
+    label: 'Trio',
+    color: 'purple',
+    count: 1,
+    kind: 'action',
+    action: {
+      effect: 'bonus',
+      n: 5,
+      when: 'now',
+      target: 'self',
+      then: [
+        { effect: 'putOut', target: 'other' },
+        { effect: 'bonus', n: -3, target: 'same2' },
+      ],
+    },
+  },
+  { id: 'hf', label: '×½', color: 'orange', count: 1, kind: 'modifier', mod: { op: 'times', n: 0.5 } },
+];
+export function comboDeck(r: Partial<DeckRules> = {}, id = '00000000-0000-4000-9000-000000000024'): Deck {
+  return { ...deck(id, 'Combo test', COMBO_TYPES), rules: rulesOn(r) };
 }

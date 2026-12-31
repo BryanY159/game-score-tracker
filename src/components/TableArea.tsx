@@ -31,7 +31,9 @@ export interface ResolvingCard {
   card: Card;
   /** The effect, short: "Swap", "Draw 2". */
   title: string;
-  /** What's needed or what happened: "Tap a player", "On Bo". */
+  /** A combo card's step: "Step 2 of 3" (2026-12-31). */
+  of?: string;
+  /** What's needed or what happened: "Hold a player", "On Bo". */
   step: string;
   badge?: string;
   /** Set while it slides away: to the discard pile, or into a hand. */
@@ -105,7 +107,7 @@ export function TableArea({
   overlay?: ReactNode;
   onCard?: (id: string) => void;
   liftedId?: string | null;
-  /** "Tap to deal 2": the whole area is a target. */
+  /** "Hold to deal 2": the whole area is a target. */
   targetLabel?: string;
   onTarget?: () => void;
   /** FR-22 AC-8: lines under the header (totals, bust reason, shields, the modifier note). */
@@ -140,6 +142,17 @@ export function TableArea({
     if (handWrap.current) ro.observe(handWrap.current);
     return () => ro.disconnect();
   }, []);
+  // Also before every paint: a layout switch resizes the cell in the same render, and the observer
+  // only reports it a frame later, so for a frame the rotated frame kept its old size and its labels
+  // spilled out (2026-12-31). Only a real change sets state, so this settles at once. No deps on
+  // purpose: the cell's size comes from the parent's grid, not from a prop here.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => {
+    const el = cell.current;
+    if (!el) return;
+    const next = { w: el.clientWidth, h: el.clientHeight };
+    setSize((s) => (s.w === next.w && s.h === next.h ? s : next));
+  });
   const sideways = rotation === 90 || rotation === 270;
   const w = sideways ? size.h : size.w;
   const h = sideways ? size.w : size.h;
@@ -329,20 +342,59 @@ export function TableArea({
         {/* Below the header, so the name and status stay readable. */}
         {overlay && <div className="pointer-events-none absolute inset-x-3 top-[60px] bottom-3">{overlay}</div>}
       </div>
-      {targetLabel && onTarget && (
-        <button
-          type="button"
-          onClick={onTarget}
-          aria-label={`${player.name}: ${targetLabel}`}
-          className="absolute inset-0 z-10 flex items-center justify-center rounded-[24px]"
-          style={{ boxShadow: 'inset 0 0 0 4px var(--color-blue)' }}
-        >
-          <span className="rounded-full bg-blue px-4 py-2 text-[17px] font-extrabold text-white" style={{ transform: `rotate(${rotation}deg)` }}>
-            <NoWrap>{targetLabel}</NoWrap>
-          </span>
-        </button>
-      )}
+      {targetLabel && onTarget && <HoldTarget label={`${player.name}: ${targetLabel}`} text={targetLabel} rotation={rotation} onPick={onTarget} />}
     </div>
+  );
+}
+
+/**
+ * Picking a player (2026-12-31): hold the area for 0.6 s, with the same ring as staying; letting go
+ * early cancels, and a tap does nothing. The keyboard (Enter or Space) still picks at once.
+ */
+function HoldTarget({ label, text, rotation, onPick }: { label: string; text: string; rotation: Rotation; onPick: () => void }) {
+  const press = useRef<{ x: number; y: number; id: number; timers: ReturnType<typeof setTimeout>[] } | null>(null);
+  const [ring, setRing] = useState<{ x: number; y: number } | null>(null);
+  const cancel = () => {
+    press.current?.timers.forEach(clearTimeout);
+    press.current = null;
+    setRing(null);
+  };
+  useEffect(() => cancel, []);
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      data-hold-target=""
+      onClick={(e) => {
+        if (e.detail === 0) onPick();
+      }}
+      onPointerDown={(e) => {
+        cancel();
+        const box = e.currentTarget.getBoundingClientRect();
+        const at = { x: e.clientX - box.left, y: e.clientY - box.top };
+        const ringAt = setTimeout(() => setRing(at), RING_AFTER_MS);
+        const pickAt = setTimeout(() => {
+          cancel();
+          onPick();
+        }, HOLD_OUT_MS);
+        press.current = { x: e.clientX, y: e.clientY, id: e.pointerId, timers: [ringAt, pickAt] };
+      }}
+      onPointerMove={(e) => {
+        const p = press.current;
+        if (p && p.id === e.pointerId && Math.hypot(e.clientX - p.x, e.clientY - p.y) > MOVE_SLOP) cancel();
+      }}
+      onPointerUp={cancel}
+      onPointerCancel={cancel}
+      onPointerLeave={cancel}
+      onContextMenu={(e) => e.preventDefault()}
+      className="absolute inset-0 z-10 flex items-center justify-center rounded-[24px] select-none"
+      style={{ boxShadow: 'inset 0 0 0 4px var(--color-blue)', touchAction: 'none', WebkitTouchCallout: 'none' }}
+    >
+      <span className="rounded-full bg-blue px-4 py-2 text-[17px] font-extrabold text-white" style={{ transform: `rotate(${rotation}deg)` }}>
+        <NoWrap>{text}</NoWrap>
+      </span>
+      {ring && <HoldRing x={ring.x} y={ring.y} />}
+    </button>
   );
 }
 
@@ -355,7 +407,7 @@ function ResolvingSlot({ r, cardW }: { r: ResolvingCard; cardW: number }) {
   return (
     <div
       role="status"
-      aria-label={`Resolving ${r.card.label}: ${r.title} · ${r.step}`}
+      aria-label={`Resolving ${r.card.label}: ${r.of ? `${r.of} · ` : ''}${r.title} · ${r.step}`}
       data-resolving={r.card.label}
       {...(r.leaving ? { 'data-leaving': r.leaving } : {})}
       className="flex min-w-0 shrink-0 items-center gap-2"
@@ -363,6 +415,11 @@ function ResolvingSlot({ r, cardW }: { r: ResolvingCard; cardW: number }) {
     >
       <DeckCard key={`${r.card.id}-${r.leaving ?? ''}`} label={r.card.label} color={r.card.color} scale={cardW / 44} badge={r.badge} className={anim} aria-hidden="true" />
       <div className="flex min-w-0 flex-col items-start">
+        {r.of && (
+          <NoWrap className="text-[12px] leading-tight font-extrabold text-text-2" data-resolving-of="">
+            {r.of}
+          </NoWrap>
+        )}
         <NoWrap className="text-[15px] font-extrabold" data-resolving-title="">
           {r.title}
         </NoWrap>

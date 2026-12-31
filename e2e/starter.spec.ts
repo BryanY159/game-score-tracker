@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { holdOn } from './helpers/hold';
 import { openApp } from './helpers/app';
 import { expectLayoutClean } from './helpers/noWrap';
 import type { RulesAction } from '../src/domain/decks/rules/engine';
@@ -75,7 +76,7 @@ test('a Draw 3 deals all 3 cards, one at a time; the turn passes once', async ({
   await openApp(page, '#/decks', { decks: [d] });
   await seatTable(page, rulesSession(3, d, { order: ['d3', 'n1', 'n2', 'n3', 'n4'] }));
   await tap(page, 'Ann');
-  await page.getByRole('button', { name: 'Bo: Tap to make draw 3' }).click();
+  await holdOn(page.getByRole('button', { name: 'Bo: Hold to make draw 3' }));
   // Paced: not all three at once.
   await expect(cards(page, 'Bo')).not.toHaveCount(3, { timeout: 100 });
   await expect(cards(page, 'Bo')).toHaveText(['1', '2', '3']);

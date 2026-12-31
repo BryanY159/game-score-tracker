@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { holdOn } from './helpers/hold';
 import { expectLayoutClean } from './helpers/noWrap';
 import { draws, emptyPoint, isLandscape, seatTable, tableSession } from './fixtures/table';
 import { clippedRings } from './helpers/rings';
@@ -15,7 +16,7 @@ import { TTR_END, TTR_FINAL_ROUND, TTR_FIVE, TTR_MID, TTR_TIE } from './fixtures
 import { STATS_FLIP7, STATS_HISTORY } from './fixtures/stats';
 import { IPAD_FILE } from './fixtures/merge';
 import { ct, DECKS, NEAR_CAP, NUMBERS, RAINBOW, TINY } from './fixtures/decks';
-import { effectsDeck, outDeck, resolveDeck, rulesDeck, rulesSession } from './fixtures/rulesTable';
+import { comboDeck, effectsDeck, outDeck, resolveDeck, rulesDeck, rulesSession } from './fixtures/rulesTable';
 import { layoutsFor } from '../src/domain/decks/seating';
 import { DECK_GAME_ID, DECK_GAMES } from './fixtures/deckGames';
 import type { RulesAction } from '../src/domain/decks/rules/engine';
@@ -667,6 +668,70 @@ const SCREENS: Screen[] = [
         }),
       ),
   },
+  // M30 (2026-12-31): combo cards, Bonus points and hold to pick a player.
+  {
+    name: 'card-props-steps',
+    hash: `#/decks/${comboDeck().id}/edit`,
+    ready: 'Edit deck',
+    seed: { decks: [comboDeck()] },
+    act: async (page: Page) => {
+      await page.getByRole('button', { name: 'Edit card Trio' }).first().click();
+      const sheet = page.getByRole('dialog', { name: 'Edit card' });
+      await page.locator(':focus').blur();
+      await sheet.locator('[data-steps]').evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    },
+  },
+  {
+    name: 'card-props-step-target',
+    hash: `#/decks/${comboDeck().id}/edit`,
+    ready: 'Edit deck',
+    seed: { decks: [comboDeck()] },
+    act: async (page: Page) => {
+      await page.getByRole('button', { name: 'Edit card Trio' }).first().click();
+      const sheet = page.getByRole('dialog', { name: 'Edit card' });
+      await page.locator(':focus').blur();
+      await sheet.getByRole('button', { name: 'Step 3: −3 bonus · Same as step 2' }).click();
+      await sheet.getByRole('radiogroup', { name: 'Step 3 target' }).evaluate((el) => el.scrollIntoView({ block: 'end' }));
+    },
+  },
+  {
+    name: 'table-combo-step',
+    hash: '#/decks',
+    ready: 'Decks',
+    seed: { decks: [comboDeck()] },
+    act: (page: Page) =>
+      seatTable(page, rulesSession(3, comboDeck(), { landscape: isLandscape(page), order: ['c3', 'n1', 'n2'], actions: (ids) => [{ type: 'draw', by: ids[0]! }] })),
+  },
+  {
+    name: 'table-bonus-note',
+    hash: '#/decks',
+    ready: 'Decks',
+    seed: { decks: [comboDeck()] },
+    act: (page: Page) =>
+      seatTable(
+        page,
+        rulesSession(3, comboDeck(), {
+          landscape: isLandscape(page),
+          order: ['n4', 'n1', 'n2', 'bo'],
+          actions: (ids) => [...ids, ids[0]!].map((id): RulesAction => ({ type: 'draw', by: id })),
+        }),
+      ),
+  },
+  {
+    name: 'table-hold-pick',
+    hash: '#/decks',
+    ready: 'Decks',
+    seed: { decks: [comboDeck()] },
+    act: async (page: Page) => {
+      await seatTable(page, rulesSession(3, comboDeck(), { landscape: isLandscape(page), order: ['c3', 'n1', 'n2'], actions: (ids) => [{ type: 'draw', by: ids[0]! }] }));
+      // Mid-hold on Bo: the ring shows under the finger; not let go, so nothing is picked.
+      const bo = page.getByRole('button', { name: 'Bo: Hold to put out' });
+      const b = (await bo.boundingBox())!;
+      await page.mouse.move(b.x + b.width / 2, b.y + b.height - 30);
+      await page.mouse.down();
+      await page.waitForTimeout(350);
+    },
+  },
   // 2026-12-31: the end-of-round box with the Starts chip, in every layout.
   ...[2, 3, 4].flatMap((n) =>
     layoutsFor(n).map(
@@ -775,7 +840,7 @@ const SCREENS: Screen[] = [
           await seated(page);
           await deck(page);
           await page.getByRole('button', { name: 'Deal 2' }).click();
-          await page.getByRole('button', { name: 'Bo: Tap to deal 2' }).click();
+          await holdOn(page.getByRole('button', { name: 'Bo: Hold to deal 2' }));
           await page.waitForTimeout(400);
         },
       },
