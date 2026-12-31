@@ -15,6 +15,8 @@ import { TtrFinalScreen } from './screens/TtrFinal';
 import { Settings } from './screens/Settings';
 import { MatchDetail } from './screens/MatchDetail';
 import { EditFinished } from './screens/EditFinished';
+import { Decks } from './screens/Decks';
+import { DeckEditorRoute } from './screens/DeckEditor';
 
 /** Screens with the tab bar. Game screens (later milestones) render without it. */
 function TabLayout() {
@@ -46,6 +48,10 @@ export function App() {
           <Route path="players" element={<Players />} />
         </Route>
         <Route path="settings" element={<Settings />} />
+        {/* FR-21: custom decks, separate from games; nothing here goes to History or Stats. */}
+        <Route path="decks" element={<Decks />} />
+        <Route path="decks/new" element={<DeckEditorRoute />} />
+        <Route path="decks/:deckId/edit" element={<DeckEditorRoute />} />
         <Route path="history/:matchId" element={<MatchDetail />} />
         <Route path="history/:matchId/edit" element={<EditFinished />} />
         <Route path="new" element={<GamePicker />} />

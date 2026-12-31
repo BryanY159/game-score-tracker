@@ -13,6 +13,7 @@ import { FLIP7_CARDS, FLIP7_FLIPMAS, FLIP7_FLIPMAS_DONE, FLIP7_NEAR, FLIP7_NEAR_
 import { TTR_END, TTR_FINAL_ROUND, TTR_FIVE, TTR_MID, TTR_TIE } from './fixtures/ticketToRide';
 import { STATS_FLIP7, STATS_HISTORY } from './fixtures/stats';
 import { IPAD_FILE } from './fixtures/merge';
+import { DECKS, NEAR_CAP, NUMBERS } from './fixtures/decks';
 import { HISTORY, merge, PARCHEESI_DONE, PARCHEESI_MID, PARCHEESI_PAUSED, RECENT } from './fixtures/parcheesi';
 
 /**
@@ -349,6 +350,25 @@ const SCREENS: Screen[] = [
   // FR-8 AC-14: 3 players (one column, no scrolling), and with Alex past 200.
   { name: 'flip7-three', hash: `#/play/${FLIP7_THREE.matches[0]!.id}`, ready: 'Flip 7', seed: FLIP7_THREE },
   { name: 'flip7-three-near', hash: `#/play/${FLIP7_THREE_NEAR.matches[0]!.id}`, ready: 'Flip 7', seed: FLIP7_THREE_NEAR },
+  // FR-21 (2026-12-31): custom decks.
+  { name: 'decks-list', hash: '#/decks', ready: 'Decks', seed: DECKS },
+  { name: 'deck-editor', hash: `#/decks/${NUMBERS.id}/edit`, ready: 'Edit deck', seed: DECKS },
+  {
+    name: 'deck-add-range',
+    hash: `#/decks/${NUMBERS.id}/edit`,
+    ready: 'Edit deck',
+    seed: DECKS,
+    act: async (page: Page) => {
+      await page.getByRole('button', { name: 'Add range' }).click();
+      const r = page.getByRole('dialog', { name: 'Add range' });
+      await r.getByLabel('From', { exact: true }).fill('2');
+      await r.getByLabel('To', { exact: true }).fill('10');
+      await r.getByLabel('Step').fill('2');
+      await r.getByLabel('Prefix').fill('+');
+      await r.getByRole('radio', { name: 'Cycle colors' }).click();
+    },
+  },
+  { name: 'deck-cap-reached', hash: `#/decks/${NEAR_CAP.id}/edit`, ready: 'Edit deck', seed: { decks: [{ ...NEAR_CAP, cards: [...NEAR_CAP.cards, { id: 'cap6', label: 'Wild', color: 'purple' as const, count: 5 }] }] } },
   // One-column pills (2026-12-27): name and chip on the left, badge and total on the right.
   { name: 'pill-mix-two', hash: `#/play/${PILL_MIX_TWO.matches[0]!.id}`, ready: 'Flip 7', seed: PILL_MIX_TWO },
   { name: 'pill-mix-three', hash: `#/play/${PILL_MIX_THREE.matches[0]!.id}`, ready: 'Flip 7', seed: PILL_MIX_THREE },
