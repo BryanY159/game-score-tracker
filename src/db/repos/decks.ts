@@ -2,7 +2,7 @@ import type { ScoreDb } from '../schema';
 import { newRecord, softDelete, touch } from '../record';
 import { totalCards, validLabel } from '../../domain/decks/build';
 import { MAX_CARDS, MAX_COUNT, MAX_NAME, type CardType, type Deck } from '../../domain/decks/types';
-import { PALETTE } from '../../domain/colors';
+import { isDeckColor } from '../../domain/decks/palette';
 
 export class DeckValidationError extends Error {}
 
@@ -26,8 +26,9 @@ export function validateDeck(input: DeckInput): DeckInput {
   if (!name) throw new DeckValidationError('Enter a name');
   if (name.length > MAX_NAME) throw new DeckValidationError(`Use ${MAX_NAME} characters or fewer`);
   const cards: CardType[] = input.cards.map((c) => ({ ...c, label: c.label.trim() }));
+  if (cards.some((c) => !c.label)) throw new DeckValidationError('Add a label');
   if (cards.some((c) => !validLabel(c.label))) throw new DeckValidationError('Every card needs a label of 1 to 4 characters');
-  if (cards.some((c) => !PALETTE.includes(c.color))) throw new DeckValidationError('Pick a color for every card');
+  if (cards.some((c) => !isDeckColor(c.color))) throw new DeckValidationError('Pick a color for every card');
   if (cards.some((c) => !Number.isInteger(c.count) || c.count < 0 || c.count > MAX_COUNT)) throw new DeckValidationError(`Counts are 0 to ${MAX_COUNT}`);
   const total = totalCards(cards);
   if (total < 1) throw new DeckValidationError('Add at least one card');

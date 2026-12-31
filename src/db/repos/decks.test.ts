@@ -37,6 +37,12 @@ describe('decks (FR-21 AC-4, AC-5)', () => {
     await expect(createDeck(a, { name: 'Empty', cards: cards(['1', 0]) })).rejects.toThrow('at least one card');
     await expect(createDeck(a, { name: 'Big', cards: cards(['1', 99], ['2', 99], ['3', 99], ['4', 99], ['5', 99], ['6', 6]) })).rejects.toThrow('500 cards max');
     await expect(createDeck(a, { name: 'Long', cards: cards(['Wilds', 1]) })).rejects.toThrow('1 to 4 characters');
+    // AC-5a: an empty label (or only spaces) can't be saved.
+    await expect(createDeck(a, { name: 'Blank', cards: cards(['', 1]) })).rejects.toThrow('Add a label');
+    await expect(createDeck(a, { name: 'Blank', cards: cards(['  ', 1]) })).rejects.toThrow('Add a label');
+    // Any deck palette color saves; an unknown one doesn't.
+    expect((await createDeck(a, { name: 'Cream', cards: [{ id: 'c1', label: '1', color: 'cream', count: 1 }] })).cards[0]!.color).toBe('cream');
+    await expect(createDeck(a, { name: 'Bad', cards: [{ id: 'c2', label: '1', color: 'mauve' as never, count: 1 }] })).rejects.toThrow('Pick a color');
     expect((await createDeck(a, { name: 'Zeros kept', cards: cards(['1', 1], ['2', 0]) })).cards.length).toBe(2);
   });
 });

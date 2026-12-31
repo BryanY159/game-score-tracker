@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Button, IconButton } from '../components/Button';
 import { BottomToolbar } from '../components/BottomToolbar';
@@ -6,7 +6,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { DeckCard } from '../components/DeckCard';
 import { GameHeader } from '../components/GameChrome';
 import { NoWrap } from '../components/NoWrap';
-import { ColorPicker } from '../components/Pickers';
+import { DeckColorGrid } from '../components/DeckColorGrid';
 import { Segmented } from '../components/Segmented';
 import { Sheet } from '../components/Sheet';
 import { SortableList } from '../components/SortableList';
@@ -15,8 +15,7 @@ import { db } from '../db/schema';
 import { createDeck, DeckValidationError, getDeck, updateDeck } from '../db/repos/decks';
 import { addRange, copyName, duplicateCards, duplicateType, nextColor, newType, rangePreview, roomLeft, setCount, totalCards, validLabel } from '../domain/decks/build';
 import { MAX_CARDS, MAX_COUNT, MAX_LABEL, MAX_NAME, type CardType } from '../domain/decks/types';
-import { PALETTE } from '../domain/colors';
-import type { PaletteColor } from '../domain/types';
+import { DECK_HUES, type DeckColor } from '../domain/decks/palette';
 import { plural } from './Decks';
 
 const field = 'h-11 w-full rounded-[14px] border-[1.5px] border-border bg-bg px-3 text-[17px] text-text outline-none focus:border-text';
@@ -125,20 +124,35 @@ function DeckEditor() {
           <SortableList
             items={rows}
             getId={(r) => r.id}
-            getLabel={(r) => `card ${r.label}`}
+            getLabel={(r) => (r.label ? `card ${r.label}` : 'card with no label')}
             onReorder={change}
             render={(r) => (
-              <div className="flex items-center gap-2" data-type-row={r.label}>
-                <button type="button" onClick={() => setEditing(r.id)} aria-label={`Edit card ${r.label}`} className="flex h-[60px] shrink-0 items-center rounded-[10px]">
-                  <DeckCard label={r.label} color={r.color} />
-                </button>
-                <span className="flex-1" />
-                <Stepper value={r.count} min={0} max={Math.min(MAX_COUNT, r.count + roomLeft(rows))} label={`${r.label} cards`} onChange={(v) => change(setCount(rows, r.id, v))} />
-                <IconButton label={`More for card ${r.label}`} onClick={() => setRowMenu(r)}>
-                  <span aria-hidden="true" className="text-xl leading-none font-extrabold">
-                    ⋯
-                  </span>
-                </IconButton>
+              <div className="flex flex-col" data-type-row={r.label}>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditing(r.id)}
+                    aria-label={r.label ? `Edit card ${r.label}` : 'Edit card with no label'}
+                    className="flex h-[60px] shrink-0 items-center rounded-[10px]"
+                  >
+                    <DeckCard label={r.label} color={r.color} />
+                  </button>
+                  <span className="flex-1" />
+                  <Stepper
+                    value={r.count}
+                    min={0}
+                    max={Math.min(MAX_COUNT, r.count + roomLeft(rows))}
+                    label={`${r.label || 'unlabeled'} cards`}
+                    onChange={(v) => change(setCount(rows, r.id, v))}
+                  />
+                  <IconButton label={r.label ? `More for card ${r.label}` : 'More for card with no label'} onClick={() => setRowMenu(r)}>
+                    <span aria-hidden="true" className="text-xl leading-none font-extrabold">
+                      ⋯
+                    </span>
+                  </IconButton>
+                </div>
+                {/* AC-5a: an empty label can't be saved. Its own line, so it never squeezes the row (NFR-6). */}
+                {!r.label && <NoWrap className="text-[14px] font-extrabold text-red">Add a label</NoWrap>}
               </div>
             )}
           />
@@ -146,7 +160,15 @@ function DeckEditor() {
           <p className="m-0 rounded-[20px] bg-surface px-4 py-6 text-center text-[15px] text-text-2">Add cards one at a time, or a range of numbers.</p>
         )}
         <div className="grid grid-cols-2 gap-2">
-          <Button variant="outline" onClick={() => change([...rows, newType(rows)])}>
+          <Button
+            variant="outline"
+            onClick={() => {
+              // FR-21 AC-5a: the new card's label sheet opens at once, empty and focused.
+              const t = newType(rows);
+              change([...rows, t]);
+              setEditing(t.id);
+            }}
+          >
             Add card
           </Button>
           <Button variant="outline" disabled={full} onClick={() => setRangeOpen(true)}>
@@ -170,9 +192,11 @@ function DeckEditor() {
         </Button>
       </BottomToolbar>
 
-      {editingRow && <LabelSheet row={editingRow} onClose={() => setEditing(null)} onSave={(patch) => change(rows.map((r) => (r.id === editingRow.id ? { ...r, ...patch } : r)))} />}
+      {editingRow && (
+        <LabelSheet row={editingRow} onClose={() => setEditing(null)} onSave={(patch) => change(rows.map((r) => (r.id === editingRow.id ? { ...r, ...patch } : r)))} />
+      )}
       {rowMenu && (
-        <Sheet title={`Card ${rowMenu.label}`} onClose={() => setRowMenu(null)} closeLabel="Close">
+        <Sheet title={rowMenu.label ? `Card ${rowMenu.label}` : 'Card with no label'} onClose={() => setRowMenu(null)} closeLabel="Close">
           <div className="flex flex-col gap-2 pb-2">
             <Button
               variant="secondary"
@@ -206,7 +230,13 @@ function DeckEditor() {
         />
       )}
       {leaving && (
-        <ConfirmDialog title="Leave without saving?" body="Your changes to this deck will be lost." confirmLabel="Leave" onCancel={() => setLeaving(false)} onConfirm={() => navigate('/decks')} />
+        <ConfirmDialog
+          title="Leave without saving?"
+          body="Your changes to this deck will be lost."
+          confirmLabel="Leave"
+          onCancel={() => setLeaving(false)}
+          onConfirm={() => navigate('/decks')}
+        />
       )}
       {dupConfirm && (
         <ConfirmDialog
@@ -224,9 +254,11 @@ function DeckEditor() {
 /** Edit one card type's label and color. */
 function LabelSheet({ row, onClose, onSave }: { row: CardType; onClose: () => void; onSave: (patch: Pick<CardType, 'label' | 'color'>) => void }) {
   const [label, setLabel] = useState(row.label);
-  const [color, setColor] = useState<PaletteColor>(row.color);
+  const [color, setColor] = useState<DeckColor>(row.color);
+  const armed = useRef(false);
   const clean = normalizeLabel(label);
-  const ok = validLabel(clean);
+  // An empty label may be kept for now (the row then says "Add a label"); Save refuses it.
+  const ok = clean === '' || validLabel(clean);
   const done = () => {
     if (!ok) return;
     onSave({ label: clean, color });
@@ -249,17 +281,33 @@ function LabelSheet({ row, onClose, onSave }: { row: CardType; onClose: () => vo
             <span className="text-[13px] font-bold text-text-2">Label, up to {MAX_LABEL} characters</span>
             <input
               value={label}
+              // AC-5a: focused at once (the keyboard opens), with all of an existing label selected
+              // so typing replaces it.
+              autoFocus
+              placeholder="?"
+              onFocus={(e) => {
+                e.currentTarget.select();
+                armed.current = true;
+              }}
+              // The first tap after focusing would put the caret where you tapped: select all instead.
+              // Later taps place the caret as usual.
+              onPointerUp={(e) => {
+                if (!armed.current) return;
+                armed.current = false;
+                const el = e.currentTarget;
+                requestAnimationFrame(() => el.select());
+              }}
               autoComplete="off"
               autoCapitalize="off"
               enterKeyHint="done"
               onChange={(e) => setLabel(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && done()}
-              className={field}
+              className={`${field} placeholder:text-text-2`}
             />
           </label>
         </div>
         {!ok && <p className="m-0 text-[14px] font-bold text-text-2">Use 1 to {MAX_LABEL} characters.</p>}
-        <ColorPicker value={color} onChange={setColor} />
+        <DeckColorGrid value={color} onChange={setColor} />
       </div>
     </Sheet>
   );
@@ -304,7 +352,7 @@ function RangeSheet({ rows, onClose, onAdd }: { rows: CardType[]; onClose: () =>
   const [prefix, setPrefix] = useState('');
   const [suffix, setSuffix] = useState('');
   const [mode, setMode] = useState<'one' | 'cycle'>('one');
-  const [color, setColor] = useState<PaletteColor>(nextColor(rows));
+  const [color, setColor] = useState<DeckColor>(nextColor(rows));
   const res = addRange(rows, { from: toInt(from), to: toInt(to), step: toInt(step), count: toInt(count), prefix, suffix, color: mode === 'cycle' ? 'cycle' : color, start: color });
   const added = res.ok ? res.types.slice(rows.length) : [];
   return (
@@ -342,7 +390,8 @@ function RangeSheet({ rows, onClose, onAdd }: { rows: CardType[]; onClose: () =>
           ]}
         />
         {mode === 'cycle' && <NoWrap className="text-[13px] font-bold text-text-2">Starting color</NoWrap>}
-        <ColorPicker value={color} onChange={setColor} colors={PALETTE} />
+        {/* Cycle colors steps through the 20 hues, so only they can start it. */}
+        <DeckColorGrid value={color} onChange={setColor} colors={mode === 'cycle' ? DECK_HUES : undefined} label={mode === 'cycle' ? 'Starting color' : 'Color'} />
         <div className="flex min-h-[60px] items-center gap-1.5 overflow-hidden" aria-hidden="true">
           {added.slice(0, 8).map((t) => (
             <DeckCard key={t.id} label={t.label} color={t.color} size="sm" />

@@ -53,10 +53,10 @@ test('build a deck: Add card, two ranges (one cycling colors), edit a label, reo
   await range.getByRole('button', { name: 'Add', exact: true }).click();
   const colors = await page.locator('[data-type-row^="+"] [data-deck-card]').evaluateAll((cs) => new Set(cs.map((c) => getComputedStyle(c).backgroundColor)).size);
   expect(colors).toBe(5);
-  // Add card, then label it "Wild".
+  // Add card opens its label sheet at once (AC-5a); label it "Wild".
   await page.getByRole('button', { name: 'Add card' }).click();
-  await page.getByRole('button', { name: 'Edit card ?' }).click();
   const edit = page.getByRole('dialog', { name: 'Edit card' });
+  await expect(edit.getByRole('textbox')).toBeFocused();
   await edit.getByRole('textbox').fill('Wild');
   await edit.getByRole('button', { name: 'Done' }).click();
   await expect(total(page)).toHaveText('16 cards');
@@ -120,10 +120,12 @@ test('the 500-card cap: + stops, Add range is off, "500 cards max" shows', async
   await expect(more).toBeDisabled(); // 99 already
   await page.getByRole('button', { name: 'Fewer 1 cards' }).click();
   await page.getByRole('button', { name: 'Add card' }).click(); // 494 + 1
-  for (let i = 0; i < 5; i++) await page.getByRole('button', { name: 'More ? cards' }).click();
+  await page.getByRole('dialog', { name: 'Edit card' }).getByRole('textbox').fill('Z');
+  await page.getByRole('button', { name: 'Done' }).click();
+  for (let i = 0; i < 5; i++) await page.getByRole('button', { name: 'More Z cards' }).click();
   await expect(total(page)).toHaveText('500 cards');
   await expect(page.getByText('500 cards max')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'More ? cards' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'More Z cards' })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Add range' })).toBeDisabled();
   await expectLayoutClean(page);
 });
@@ -160,4 +162,50 @@ test('Duplicate in the editor opens the copy; the original keeps its saved versi
   await page.getByRole('button', { name: 'Back' }).click();
   await expect(row(page, 'Numbers and symbols')).toContainText('26 cards');
   await expect(row(page, 'Copy of Numbers and symbols')).toContainText('25 cards');
+});
+
+test('AC-5a: Add card focuses an empty label, typing replaces, a tapped label is all selected, the 24-color grid, and an empty label blocks Save', async ({ page }) => {
+  await openApp(page, '#/decks');
+  await page.getByRole('button', { name: 'New deck' }).click();
+  await page.getByRole('button', { name: 'Add card' }).click();
+  const edit = page.getByRole('dialog', { name: 'Edit card' });
+  const input = edit.getByRole('textbox');
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue('');
+  await expect(input).toHaveAttribute('placeholder', '?');
+  // The 6-column grid of 24 deck colors, the new card's color checked.
+  const grid = edit.getByTestId('deck-color-grid');
+  await expect(grid.getByRole('radio')).toHaveCount(24);
+  await expect(grid.getByRole('radio', { checked: true })).toHaveAccessibleName('Light red');
+  const boxes = await grid.getByRole('radio').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()));
+  expect(new Set(boxes.slice(0, 6).map((b) => Math.round(b.y))).size).toBe(1);
+  expect(Math.round(boxes[6]!.y)).toBeGreaterThan(Math.round(boxes[0]!.y));
+  for (const b of boxes) expect(Math.min(b.width, b.height)).toBeGreaterThanOrEqual(44);
+  // Typing "7" right away gives "7" (no "?" left to delete).
+  await page.keyboard.type('7');
+  await expect(input).toHaveValue('7');
+  await grid.getByRole('radio', { name: 'Cream' }).click();
+  await expect(grid.getByRole('radio', { name: 'Cream' })).toHaveAttribute('aria-checked', 'true');
+  await expectLayoutClean(page);
+  await edit.getByRole('button', { name: 'Done' }).click();
+  await expect(page.locator('[data-type-row="7"] [data-deck-card]')).toHaveText('7');
+  // Tapping an existing label: all of it is selected, so typing replaces it.
+  await page.getByRole('button', { name: 'Edit card 7' }).click();
+  await input.click();
+  expect(await input.evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd])).toEqual([0, 1]);
+  await page.keyboard.type('12');
+  await expect(input).toHaveValue('12');
+  await edit.getByRole('button', { name: 'Done' }).click();
+  // A card left without a label: the row says so, and Save refuses.
+  await page.getByRole('button', { name: 'Add card' }).click();
+  await edit.getByRole('button', { name: 'Done' }).click();
+  await expect(page.getByText('Add a label')).toBeVisible();
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('alert')).toHaveText('Add a label');
+  await page.getByRole('button', { name: 'Edit card with no label' }).click();
+  await page.keyboard.type('X');
+  await edit.getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('heading', { name: 'Decks' })).toBeVisible();
+  await expect(page.locator('[data-deck-row="New deck"]')).toContainText('2 cards');
 });

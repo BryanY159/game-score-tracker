@@ -1,4 +1,4 @@
-import type { PaletteColor } from '../types';
+import type { DeckColor } from './palette';
 import type { CardType } from './types';
 
 /** FR-21 AC-3: built-in decks. Defined in code, never stored; they can be played and duplicated. */
@@ -10,7 +10,7 @@ export interface Preset {
 }
 
 const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
-const SUITS: [string, string, PaletteColor][] = [
+const SUITS: [string, string, DeckColor][] = [
   ['♠', 's', 'blue'],
   ['♥', 'h', 'red'],
   ['♣', 'c', 'green'],

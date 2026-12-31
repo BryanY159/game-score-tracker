@@ -14,7 +14,7 @@ import { FLIP7_CARDS, FLIP7_FLIPMAS, FLIP7_FLIPMAS_DONE, FLIP7_NEAR, FLIP7_NEAR_
 import { TTR_END, TTR_FINAL_ROUND, TTR_FIVE, TTR_MID, TTR_TIE } from './fixtures/ticketToRide';
 import { STATS_FLIP7, STATS_HISTORY } from './fixtures/stats';
 import { IPAD_FILE } from './fixtures/merge';
-import { ct, DECKS, NEAR_CAP, NUMBERS, TINY } from './fixtures/decks';
+import { ct, DECKS, NEAR_CAP, NUMBERS, RAINBOW, TINY } from './fixtures/decks';
 import type { TableAction } from '../src/domain/decks/table';
 import { HISTORY, merge, PARCHEESI_DONE, PARCHEESI_MID, PARCHEESI_PAUSED, RECENT } from './fixtures/parcheesi';
 
@@ -355,6 +355,22 @@ const SCREENS: Screen[] = [
   // FR-21 (2026-12-31): custom decks.
   { name: 'decks-list', hash: '#/decks', ready: 'Decks', seed: DECKS },
   { name: 'deck-editor', hash: `#/decks/${NUMBERS.id}/edit`, ready: 'Edit deck', seed: DECKS },
+  // FR-21 AC-5a (M21): every deck palette color, and the label sheet's 24-color grid.
+  { name: 'deck-palette', hash: `#/decks/${RAINBOW.id}/edit`, ready: 'Edit deck', seed: { decks: [RAINBOW] } },
+  {
+    name: 'deck-label-sheet',
+    hash: `#/decks/${RAINBOW.id}/edit`,
+    ready: 'Edit deck',
+    seed: { decks: [RAINBOW] },
+    act: (page: Page) => page.getByRole('button', { name: 'Edit card Wild' }).first().click(),
+  },
+  {
+    name: 'deck-new-card',
+    hash: `#/decks/${NUMBERS.id}/edit`,
+    ready: 'Edit deck',
+    seed: DECKS,
+    act: (page: Page) => page.getByRole('button', { name: 'Add card' }).click(),
+  },
   {
     name: 'deck-add-range',
     hash: `#/decks/${NUMBERS.id}/edit`,
