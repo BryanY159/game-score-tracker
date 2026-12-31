@@ -1,0 +1,57 @@
+import { tableLayout } from '../../src/domain/decks/seating';
+import { startTable } from '../../src/domain/decks/table';
+import { rulesTable, startRules, type RulesAction, type RulesState } from '../../src/domain/decks/rules/engine';
+import { DEFAULT_RULES, type DeckRules } from '../../src/domain/decks/rules/model';
+import type { TableSession } from '../../src/domain/decks/tableSession';
+import type { Card, CardType, Deck } from '../../src/domain/decks/types';
+import { deck } from './decks';
+import { SEATED } from './table';
+
+/** A synthetic rules deck (CLAUDE.md): generic numbers, two modifiers and one card per action. Based on no existing game. */
+const n = (v: number): CardType => ({ id: `n${v}`, label: String(v), color: v % 2 ? 'blue' : 'teal', count: 3, kind: 'number', points: v });
+export const RULES_TYPES: CardType[] = [
+  ...[1, 2, 3, 4, 5, 6, 7].map(n),
+  { id: 'p3', label: '+3', color: 'gold', count: 1, kind: 'modifier', mod: { op: 'plus', n: 3 } },
+  { id: 'x2', label: '×2', color: 'orange', count: 1, kind: 'modifier', mod: { op: 'times', n: 2 } },
+  { id: 'sh', label: 'Shld', color: 'sky', count: 2, kind: 'action', action: { effect: 'shield', when: 'keep', target: 'self' } },
+  { id: 'sk', label: 'Skip', color: 'purple', count: 2, kind: 'action', action: { effect: 'skip', when: 'now', target: 'other' } },
+  { id: 'd2', label: 'D2', color: 'pink', count: 2, kind: 'action', action: { effect: 'drawN', n: 2, when: 'now', target: 'other' } },
+  { id: 'kk', label: 'Kick', color: 'red', count: 1, kind: 'action', action: { effect: 'putOut', when: 'keep', target: 'other' } },
+  { id: 'sw', label: 'Swap', color: 'lime', count: 1, kind: 'action', action: { effect: 'swap', when: 'now', target: 'other' } },
+];
+export const rulesOn = (r: Partial<DeckRules> = {}): DeckRules => ({ ...DEFAULT_RULES, useRules: true, bustDuplicate: 'points', end: { kind: 'target', n: 100 }, ...r });
+export function rulesDeck(r: Partial<DeckRules> = {}, id = '00000000-0000-4000-9000-000000000020'): Deck {
+  return { ...deck(id, 'Rules test', RULES_TYPES), rules: rulesOn(r) };
+}
+
+/** The deck in this order (type ids, top first), then the rest of the deck's cards. */
+function stacked(order: string[]): Card[] {
+  const left = new Map(RULES_TYPES.map((t) => [t.id, t.count]));
+  const used = new Map<string, number>();
+  const card = (tid: string): Card => {
+    const t = RULES_TYPES.find((x) => x.id === tid)!;
+    const k = used.get(tid) ?? 0;
+    used.set(tid, k + 1);
+    left.set(tid, left.get(tid)! - 1);
+    return { id: `${tid}#${k}`, label: t.label, color: t.color };
+  };
+  const top = order.map(card);
+  const rest = RULES_TYPES.flatMap((t) => Array.from({ length: Math.max(0, left.get(t.id)!) }, () => card(t.id)));
+  return [...top, ...rest];
+}
+
+/** A rules table session (FR-22 AC-8), built with the real engine from a stacked deck. */
+export function rulesSession(
+  count: number,
+  d: Deck,
+  opts: { landscape?: boolean; order?: string[]; actions?: (ids: string[], s: RulesState) => RulesAction[] } = {},
+): TableSession {
+  const players = SEATED.slice(0, count);
+  const ids = players.map((p) => p.id);
+  const layout = tableLayout(count, opts.landscape ?? false);
+  const rotations = Object.fromEntries(layout.slots.map((s) => [ids[s.seat]!, s.facing]));
+  const ctx = { types: d.cards, rules: d.rules! };
+  let s: RulesState = { ...startRules(d.cards, ids, ids[0]!, 42), deck: stacked(opts.order ?? []) };
+  for (const a of opts.actions?.(ids, s) ?? []) s = rulesTable(s, a, ctx);
+  return { v: 1, deckId: d.id, players, rotations, phase: 'play', state: startTable(d.cards, ids, ids[0]!, 42), rules: s };
+}

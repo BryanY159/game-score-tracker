@@ -555,7 +555,7 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
     - The status tag: **Your turn / Waiting / Out / Bust**, plus "Pick a player" while targeting.
     - The bust reason: "Bust · duplicate 5", "Bust · over 30" or "Bust · [label]".
     - A shield icon, with a count when there's more than one.
-    - A modifier note when one applies: "Round 7 ×2 = 14".
+    - A modifier note when one applies: "7 ×2 = 14" (the Number cards, the modifiers, then the round score; shortened from "Round 7 ×2 = 14" so it fits 3-player strips at 375 pt, NFR-6).
   - **Targeting** reuses the tap-a-player flow, with "Tap to [effect]" labels: give, skip, make draw N, put out, swap, discard.
     - For swap and discard, the target's cards become tappable next, in order.
   - **Kept actions:** tap the card in your hand. **Use** appears, alongside Discard and Give only when manual actions are allowed.

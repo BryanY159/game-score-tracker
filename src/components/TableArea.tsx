@@ -64,6 +64,8 @@ export function TableArea({
   liftedId,
   targetLabel,
   onTarget,
+  info,
+  picking = false,
 }: {
   player: TablePlayer;
   rotation: Rotation;
@@ -85,6 +87,10 @@ export function TableArea({
   /** "Tap to deal 2": the whole area is a target. */
   targetLabel?: string;
   onTarget?: () => void;
+  /** FR-22 AC-8: lines under the header (totals, bust reason, shields, the modifier note). */
+  info?: ReactNode;
+  /** FR-22: this area's cards are being picked (swap, discard): they're outlined as targets. */
+  picking?: boolean;
 }) {
   const cell = useRef<HTMLDivElement>(null);
   const handBox = useRef<HTMLDivElement>(null);
@@ -207,6 +213,7 @@ export function TableArea({
             </>
           )}
         </div>
+        {info && <div className="-mt-1 flex min-w-0 items-center gap-2" data-info="">{info}</div>}
         <div ref={handBox} className="relative min-h-0 flex-1 overflow-y-auto" aria-label={`${player.name}'s hand`} role="group">
           <div className="flex flex-wrap content-start" style={{ gap: CARD.gap * scale, padding: HAND_PAD }}>
             {hand.map((c) => {
@@ -232,7 +239,7 @@ export function TableArea({
                       : undefined
                   }
                   style={{
-                    outline: lifted ? '3px solid var(--text)' : undefined,
+                    outline: lifted ? '3px solid var(--text)' : picking ? '3px solid var(--color-blue)' : undefined,
                     outlineOffset: 2,
                     transition: 'transform 120ms',
                   }}
