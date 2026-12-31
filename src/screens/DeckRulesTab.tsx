@@ -183,6 +183,27 @@ export function DeckRulesTab({ rules, onChange, types }: { rules: DeckRules; onC
           <Note>{rules.stealShields ? 'Steal and Swap can take a Shield.' : "Steal and Swap can't take a Shield. A hand of only Shields has nothing to take."}</Note>
         </Section>
 
+        <Section title="Cards can target out players">
+          <Segmented
+            label="Cards can target out players"
+            value={rules.outTargets}
+            onChange={(v) => set({ outTargets: v })}
+            columns={3}
+            options={[
+              { value: 'off', label: 'Off' },
+              { value: 'all', label: 'All cards' },
+              { value: 'perCard', label: 'Per card' },
+            ]}
+          />
+          <Note>
+            {rules.outTargets === 'off'
+              ? 'Only players still in can be targeted.'
+              : rules.outTargets === 'all'
+                ? 'Swap, Steal, Give, Draw N, Discard, Discard all and modifiers that go to a player can target players who stayed or were put out. Never a player who busted.'
+                : 'Each of those cards has its own "Can target players who are out" setting. Never a player who busted.'}
+          </Note>
+        </Section>
+
         <Section title="Manual actions">
           <Option label="Allow manual actions" on={rules.allowManual} onChange={(v) => set({ allowManual: v })} />
           <Note>

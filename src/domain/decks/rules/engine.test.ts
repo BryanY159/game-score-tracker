@@ -114,7 +114,7 @@ describe('turns and bust (AC-3)', () => {
 });
 
 describe('round end and game end (AC-3)', () => {
-  it('everyone out ends the round; End round banks it; Next round rotates the starter and clears hands', () => {
+  it('everyone out ends the round; End round banks it; Next round starts after the last player out and clears hands', () => {
     const { s, go } = table(['n3', 'n4', 'n5'], {});
     let t = go(s, draw('a'), draw('b'), draw('c'), { type: 'stay', by: 'a' }, { type: 'stay', by: 'b' });
     expect(t.roundEnd).toBeNull();
@@ -125,7 +125,7 @@ describe('round end and game end (AC-3)', () => {
     expect(t.banked).toEqual({ a: 3, b: 4, c: 5 });
     expect(t.rounds[0]!.players.c).toMatchObject({ score: 5, status: 'stayed' });
     t = go(t, { type: 'nextRound' });
-    expect(t).toMatchObject({ round: 2, starter: 'b', active: 'b', roundEnd: null });
+    expect(t).toMatchObject({ round: 2, starter: 'a', active: 'a', roundEnd: null }); // c stayed last
     expect(t.hands.a).toEqual([]);
     expect(t.discard).toHaveLength(3);
   });
@@ -203,7 +203,7 @@ describe('interaction rules (AC-6)', () => {
     expect(t.status.a).toBe('in');
     expect(shields(t, IX, 'a')).toBe(1);
     expect(labels(t, 'a')).toEqual(['SHIE', '2', '7']);
-    expect(t.discard.map((x) => x.label)).toEqual(['DRAW', '2', 'SHIE']);
+    expect(t.discard.map((x) => x.label)).toEqual(['2', 'SHIE', 'DRAW']); // Draw N's card goes once its draws are done
     expect(t.notes).toContain(NOTE.shield);
   });
   it("3: a Shield is always kept and can't be used by hand", () => {

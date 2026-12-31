@@ -690,6 +690,24 @@ One PR after M27, merged once CI passes. The spec changes are FR-21 AC-20 and FR
   - **Playwright** (resolving.spec.ts): each Swap step in the slot, the slide to the discard pile and Reduce Motion, a no-choice action shown for about 1 s, a chain shown in order, and the Target picker per effect.
   - **Screenshots:** table-resolving-{2,3,4} and card-props-target-swap.
 
+#### M29 · Modifiers on other players, and cards that target out players (2026-12-31, after M28)
+One PR after M28, merged once CI passes. The spec changes are FR-22 AC-2, AC-3, AC-5, AC-6 (rules 4 and 14), AC-7 and AC-8.
+- **Model:** `Modifier.goesTo` (`self` is Drawer, the default, stored as none) and `targetOut`; `ActionSpec.targetOut`; `DeckRules.outTargets` (`off`, `all`, `perCard`; default `off`). `OUT_ELIGIBLE`, `modifierSpec()` (a placed modifier targets as a Give this card), `outEligibleType()` and `targetsOut()`. `normalizeMod()` drops a Drawer target and a stray toggle.
+- **Engine:**
+  - `targetsFor()` counts stayed and put-out players as valid when `targetsOut()` applies; bust players never.
+  - `afterCardIn()` checks any player who isn't bust, so a card reaching an out player can bust them, be cancelled by their Shield, or give them the bonus.
+  - Draw N on an out player queues `out` draws: they draw but stay out.
+  - `placeModifier()`: a drawn modifier with Goes to waits on a pick (`pending.place`), is placed on the next player (shown in `resolved`), or goes to the drawer with no valid recipient.
+- **Editor:** Goes to on the modifier sheet; the per-card toggle on eligible cards under Per card; the Rules tab's Cards can target out players (Off, All cards, Per card).
+- **Table:** "Tap to give +8" and the modifier's label as the Resolving slot's title; Out areas are targets where allowed.
+- **Tests:**
+  - **Vitest** (outTargets.test.ts): each Goes to option, +N and ×N in the recipient's total in both scopes, bust players excluded, the fallback to the drawer, Undo; all three settings (Per card with the toggle on and off), each eligible card on an out player, a modifier changing a stayed player's score, a bust, a Shield save, the bonus ending the round, Draw N keeping them out, and Undo.
+  - **Playwright** (outTargets.spec.ts): a −5 given to another player; a swap into a stayed player that busts them, under All cards and under Per card.
+  - **Screenshots:** card-props-goes-to, card-props-out-toggle, deck-rules-out-targets, table-modifier-resolving and table-out-target.
+- **Added to the same PR (2026-12-31):**
+  - **Next-round starter** (FR-21 AC-10, AC-16): `lastOut` is recorded on going out, staying, busting and being put out, and `lastBy` on each user action. `nextStarter()` (no rules) and `nextStarterOf()` (rules) pick the player after the last one out, or after whoever acted last for other round endings. The chip's `setStarter` action sets `starterPick`; it isn't an Undo step, and Undo end round restores it. `StartsChip` is in both end-of-round boxes. Unit tests are in starter.test.ts; Playwright is in starter.spec.ts; the screenshots are table-round-end-{n}-{layout}.
+  - **Draw N bug** (FR-22 AC-6 rule 1, AC-7): the reproduction (drawN.test.ts) found that the Draw N card was discarded before its draws, so a reshuffle mid-draw dealt it back and it resolved again, stopping the deal. A `spend` task now follows the draws, and a stopped chain drops it to the discard pile. The table paces several new cards in one hand 150 ms apart. Tests: N = 1–5 under both Turns settings, self and other targets, a kept Draw 3, an action mid-draw, a reshuffle, each early stop, and a Playwright Draw 3.
+
 ## 6. Changes made during batch 1 (M0–M4)
 
 *Batch 2 review (after M7), owner request:* a small PR before M8 adds Parcheesi triple doublets (spec FR-6 AC-6) and hold-to-repeat on every stepper (FR-18 AC-1). M10 adds the matching Parcheesi stat to FR-14 AC-5.
@@ -763,3 +781,4 @@ One PR after M27, merged once CI passes. The spec changes are FR-21 AC-20 and FR
 | FR-22 AC-9 | M26 |
 | FR-21 AC-7 to AC-9 (layouts, 2026-12-31), FR-22 AC-2, AC-3, AC-5 to AC-7 (more effects) | M27 |
 | FR-21 AC-20 (grouping by kind), FR-22 AC-2 (targets per effect), AC-6 rule 6, AC-7 (Swap), AC-8 (Resolving slot) | M28 |
+| FR-22 AC-2, AC-3, AC-5 to AC-8 (modifiers on other players, out players as targets), FR-21 AC-10, AC-16 (next starter), FR-22 AC-6, AC-7 (Draw N) | M29 |

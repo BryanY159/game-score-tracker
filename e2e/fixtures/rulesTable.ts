@@ -84,3 +84,17 @@ export const RESOLVE_TYPES: CardType[] = [
 export function resolveDeck(r: Partial<DeckRules> = {}, id = '00000000-0000-4000-9000-000000000022'): Deck {
   return { ...deck(id, 'Resolve test', RESOLVE_TYPES), rules: rulesOn(r) };
 }
+
+/**
+ * Modifiers that go to other players and cards that target out players (2026-12-31): the rules deck
+ * plus a −5 that goes to another player and a Swap that can target out players (Per card).
+ */
+export const OUT_TYPES: CardType[] = [
+  ...RULES_TYPES,
+  { id: 'm5', label: '−5', color: 'gold', count: 1, kind: 'modifier', mod: { op: 'plus', n: -5, goesTo: 'other' } },
+  { id: 'so', label: 'SwO', color: 'lime', count: 1, kind: 'action', action: { effect: 'swap', when: 'now', target: 'other', targetOut: true } },
+  { id: 'd3', label: 'D3', color: 'pink', count: 1, kind: 'action', action: { effect: 'drawN', n: 3, when: 'now', target: 'other' } },
+];
+export function outDeck(r: Partial<DeckRules> = {}, id = '00000000-0000-4000-9000-000000000023'): Deck {
+  return { ...deck(id, 'Out test', OUT_TYPES), rules: rulesOn(r) };
+}

@@ -38,6 +38,11 @@ import {
   type DeckRules,
   type Effect,
   type Modifier,
+  type OutTargets,
+  GOES_TO,
+  GOES_TO_LABEL,
+  normalizeMod,
+  outEligibleType,
 } from '../domain/decks/rules/model';
 import { DeckRulesTab } from './DeckRulesTab';
 import { DECK_HUES, type DeckColor } from '../domain/decks/palette';
@@ -278,6 +283,7 @@ function DeckEditor() {
         <CardSheet
           row={editingRow}
           bonusOn={rules.bonus !== null}
+          outMode={rules.useRules ? rules.outTargets : 'off'}
           maxCount={Math.min(MAX_COUNT, editingRow.count + roomLeft(rows))}
           onClose={() => setEditing(null)}
           onSave={(patch) => change(rows.map((r) => (r.id === editingRow.id ? { ...r, ...patch } : r)))}
@@ -369,6 +375,7 @@ function CardSheet({
   row,
   maxCount,
   bonusOn,
+  outMode,
   onClose,
   onSave,
 }: {
@@ -376,6 +383,8 @@ function CardSheet({
   maxCount: number;
   /** The deck's unique numbers bonus is on (All or nothing needs it). */
   bonusOn: boolean;
+  /** Cards can target out players (AC-3): Per card shows the card's own toggle. */
+  outMode: OutTargets;
   onClose: () => void;
   onSave: (patch: Partial<CardType>) => void;
 }) {
@@ -397,7 +406,7 @@ function CardSheet({
     count,
     kind,
     points: kind === 'number' ? points : row.points,
-    mod: kind === 'modifier' ? mod : row.mod,
+    mod: kind === 'modifier' ? normalizeMod(mod) : row.mod,
     action: kind === 'action' ? normalizeAction(action) : row.action,
   };
   const problem = typeProblem({ ...row, ...patch } as CardType);
@@ -408,6 +417,17 @@ function CardSheet({
     onClose();
   };
   const setEffect = (effect: Effect) => setAction(normalizeAction({ ...action, effect }));
+  // Per card: "Can target players who are out", on eligible cards only (hidden under Off and All).
+  const outToggle = outMode === 'perCard' && outEligibleType({ kind, mod: normalizeMod(mod), action: normalizeAction(action) }) && (
+    <div className="flex min-h-11 items-center justify-between gap-3">
+      <NoWrap className="min-w-0 text-[16px] font-bold">Can target players who are out</NoWrap>
+      <Toggle
+        checked={kind === 'modifier' ? !!mod.targetOut : !!action.targetOut}
+        label="Can target players who are out"
+        onChange={(v) => (kind === 'modifier' ? setMod({ ...mod, targetOut: v }) : setAction({ ...action, targetOut: v }))}
+      />
+    </div>
+  );
   return (
     <Sheet
       title="Edit card"
@@ -475,13 +495,22 @@ function CardSheet({
             <Segmented
               label="Modifier"
               value={mod.op}
-              onChange={(op) => setMod({ op, n: op === 'times' ? 2 : mod.op === 'plus' ? mod.n : 1 })}
+              onChange={(op) => setMod({ ...mod, op, n: op === 'times' ? 2 : mod.op === 'plus' ? mod.n : 1 })}
               options={[
                 { value: 'plus', label: '+N' },
                 { value: 'times', label: '×N' },
               ]}
             />
             <NumField label={mod.op === 'plus' ? 'N (−99 to 99)' : 'N (2 to 5)'} signed={mod.op === 'plus'} value={mod.n} onChange={(n) => setMod({ ...mod, n })} />
+            <NoWrap className="text-[13px] font-bold text-text-2">Goes to</NoWrap>
+            <Segmented
+              label="Goes to"
+              value={mod.goesTo ?? 'self'}
+              onChange={(goesTo) => setMod({ ...mod, goesTo })}
+              columns={2}
+              options={GOES_TO.map((t) => ({ value: t, label: GOES_TO_LABEL[t] }))}
+            />
+            {outToggle}
           </div>
         )}
         {kind === 'action' && (
@@ -565,6 +594,7 @@ function CardSheet({
             {action.asNumber !== undefined && (
               <NumField label="Number value (−99 to 999)" signed value={action.asNumber} onChange={(n) => setAction({ ...action, asNumber: n })} />
             )}
+            {outToggle}
           </div>
         )}
         {problem && (
