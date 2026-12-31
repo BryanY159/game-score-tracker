@@ -23,6 +23,10 @@ export interface TableCore {
   starter: string;
   round: number;
   seed: number;
+  /** The last player to go out this round (missing in older sessions). */
+  lastOut?: string | null;
+  /** The group's pick for the next round's starter (the Starts chip, AC-16); null is the default. */
+  starterPick?: string | null;
 }
 
 export type ActionKind = 'draw' | 'out' | 'discard' | 'give' | 'deal' | 'putOut' | 'skip' | 'endRound';
@@ -54,6 +58,7 @@ export type TableAction =
   | { type: 'putOut'; by: string; to: string }
   | { type: 'skip'; by: string }
   | { type: 'endRound' }
+  | { type: 'setStarter'; id: string }
   | { type: 'undo' };
 
 export const UNDO_LABEL: Record<ActionKind, string> = {
@@ -100,6 +105,15 @@ export function nextIn(core: Pick<TableCore, 'seats' | 'out'>, from: string): st
   return null;
 }
 
+/** The seat after `id` in turn order. */
+export const seatAfter = (seats: readonly string[], id: string): string => seats[(seats.indexOf(id) + 1) % seats.length]!;
+/**
+ * AC-10: the next round's starter: the group's pick (the Starts chip), else the player after the
+ * last one to go out; with no one recorded (an older session), the player after this round's starter.
+ */
+export const nextStarter = (c: Pick<TableCore, 'seats' | 'starter' | 'lastOut' | 'starterPick'>): string =>
+  c.starterPick && c.seats.includes(c.starterPick) ? c.starterPick : seatAfter(c.seats, c.lastOut && c.seats.includes(c.lastOut) ? c.lastOut : c.starter);
+
 export const everyoneOut = (s: TableCore): boolean => s.seats.every((id) => s.out[id]);
 /** Who can receive a give, a deal or be put out: anyone who isn't out. */
 export const canTarget = (s: TableCore, id: string): boolean => s.seats.includes(id) && !s.out[id];
@@ -130,6 +144,8 @@ const withHand = (c: TableCore, id: string, hand: Card[]): TableCore => ({ ...c,
 
 export function table(state: TableState, action: TableAction): TableState {
   if (action.type === 'undo') return state.last ? { ...state.last.before, last: null } : state;
+  // AC-16: tapping the Starts chip picks the next round's starter; it isn't an action to undo.
+  if (action.type === 'setStarter') return everyoneOut(state) && state.seats.includes(action.id) ? { ...state, starterPick: action.id } : state;
   const before = core(state);
   const done = (c: TableCore, last: Omit<LastAction, 'before'>): TableState => ({ ...c, last: { ...last, before } });
   // Every action but End round is the active player's (AC-11 to AC-14).
@@ -143,7 +159,7 @@ export function table(state: TableState, action: TableAction): TableState {
       return done({ ...c, active: nextIn(c, action.by) }, { kind: 'draw', by: action.by, reshuffled: t.reshuffled || undefined });
     }
     case 'goOut': {
-      const c = { ...before, out: { ...before.out, [action.by]: true } };
+      const c = { ...before, out: { ...before.out, [action.by]: true }, lastOut: action.by };
       return done({ ...c, active: nextIn(c, action.by) }, { kind: 'out', by: action.by });
     }
     case 'discard': {
@@ -181,7 +197,7 @@ export function table(state: TableState, action: TableAction): TableState {
     }
     case 'putOut': {
       if (!canTarget(before, action.to)) return state;
-      const c = { ...before, out: { ...before.out, [action.to]: true } };
+      const c = { ...before, out: { ...before.out, [action.to]: true }, lastOut: action.to };
       const active = action.to === before.active ? nextIn(c, action.to) : before.active;
       return done({ ...c, active }, { kind: 'putOut', by: action.by, to: action.to });
     }
@@ -191,8 +207,7 @@ export function table(state: TableState, action: TableAction): TableState {
       // Never automatic: only once everyone is out (AC-16).
       if (!everyoneOut(before)) return state;
       const discard = [...before.discard, ...before.seats.flatMap((id) => before.hands[id]!)];
-      const i = before.seats.indexOf(before.starter);
-      const starter = before.seats[(i + 1) % before.seats.length]!;
+      const starter = nextStarter(before);
       return done(
         {
           ...before,
@@ -202,6 +217,8 @@ export function table(state: TableState, action: TableAction): TableState {
           active: starter,
           starter,
           round: before.round + 1,
+          lastOut: null,
+          starterPick: null,
         },
         { kind: 'endRound', by: null },
       );

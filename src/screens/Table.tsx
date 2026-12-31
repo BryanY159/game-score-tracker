@@ -13,7 +13,8 @@ import { useLandscape } from '../hooks/useLandscape';
 import { useWakeLock } from '../hooks/useWakeLock';
 import { centerColumn, centerFacings, defaultRotations, gridStyle, layoutFor, rememberedLayout, rememberLayout, slotStyle, tableLayout, turn, type LayoutId, type Rotation } from '../domain/decks/seating';
 import { randomSeed } from '../domain/decks/shuffle';
-import { acceptTap, canTarget, everyoneOut, noCardsLeft, startTable, table, UNDO_LABEL, type TableAction } from '../domain/decks/table';
+import { acceptTap, canTarget, everyoneOut, nextStarter, noCardsLeft, startTable, table, UNDO_LABEL, type TableAction } from '../domain/decks/table';
+import { StartsChip } from '../components/StartsChip';
 import { clearSession, loadSession, saveSession, type TableSession } from '../domain/decks/tableSession';
 import type { CardType } from '../domain/decks/types';
 import { sortHand, type HandOrder } from '../domain/decks/handOrder';
@@ -182,6 +183,7 @@ function Board({
     setMode(null);
     if (next === state) return;
     setSession({ ...session, state: next });
+    if (a.type === 'setStarter') return;
     const l = next.last;
     if (l?.reshuffled) {
       setReshuffled(true);
@@ -229,6 +231,7 @@ function Board({
     side = () => (
       <div className="flex flex-col items-center gap-2 rounded-[20px] bg-bg p-3 shadow-[0_0_0_1.5px_var(--border)]">
         <NoWrap className="text-[15px] font-extrabold">Everyone's out</NoWrap>
+        <StartsChip players={players} starter={nextStarter(state)} onPick={(id) => act({ type: 'setStarter', id })} />
         <button type="button" onClick={() => act({ type: 'endRound' })} className="pointer-events-auto [block-size:44px] rounded-[22px] bg-btn px-5 text-[17px] font-extrabold text-btn-text">
           <NoWrap>End round</NoWrap>
         </button>

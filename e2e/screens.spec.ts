@@ -15,7 +15,7 @@ import { TTR_END, TTR_FINAL_ROUND, TTR_FIVE, TTR_MID, TTR_TIE } from './fixtures
 import { STATS_FLIP7, STATS_HISTORY } from './fixtures/stats';
 import { IPAD_FILE } from './fixtures/merge';
 import { ct, DECKS, NEAR_CAP, NUMBERS, RAINBOW, TINY } from './fixtures/decks';
-import { effectsDeck, resolveDeck, rulesDeck, rulesSession } from './fixtures/rulesTable';
+import { effectsDeck, outDeck, resolveDeck, rulesDeck, rulesSession } from './fixtures/rulesTable';
 import { layoutsFor } from '../src/domain/decks/seating';
 import { DECK_GAME_ID, DECK_GAMES } from './fixtures/deckGames';
 import type { RulesAction } from '../src/domain/decks/rules/engine';
@@ -594,6 +594,100 @@ const SCREENS: Screen[] = [
       await sheet.evaluate((d) => d.querySelectorAll('*').forEach((el) => el.scrollHeight > el.clientHeight + 1 && getComputedStyle(el).overflowY !== 'visible' && (el.scrollTop = el.scrollHeight)));
     },
   },
+  // 2026-12-31: modifiers that go to other players, and cards that can target out players.
+  {
+    name: 'card-props-goes-to',
+    hash: `#/decks/${NUMBERS.id}/edit`,
+    ready: 'Edit deck',
+    seed: DECKS,
+    act: async (page: Page) => {
+      await page.getByRole('button', { name: 'Edit card ×2' }).first().click();
+      const sheet = page.getByRole('dialog', { name: 'Edit card' });
+      await sheet.getByRole('radio', { name: 'Modifier' }).click();
+      await sheet.getByRole('radiogroup', { name: 'Goes to' }).getByRole('radio', { name: 'Another player' }).click();
+      await page.locator(':focus').blur();
+      await sheet.evaluate((d) => d.querySelectorAll('*').forEach((el) => el.scrollHeight > el.clientHeight + 1 && getComputedStyle(el).overflowY !== 'visible' && (el.scrollTop = el.scrollHeight)));
+    },
+  },
+  {
+    name: 'card-props-out-toggle',
+    hash: `#/decks/${outDeck().id}/edit`,
+    ready: 'Edit deck',
+    seed: { decks: [outDeck({ outTargets: 'perCard' })] },
+    act: async (page: Page) => {
+      await page.getByRole('button', { name: 'Edit card SwO' }).first().click();
+      const sheet = page.getByRole('dialog', { name: 'Edit card' });
+      await page.locator(':focus').blur();
+      await sheet.evaluate((d) => d.querySelectorAll('*').forEach((el) => el.scrollHeight > el.clientHeight + 1 && getComputedStyle(el).overflowY !== 'visible' && (el.scrollTop = el.scrollHeight)));
+    },
+  },
+  {
+    name: 'deck-rules-out-targets',
+    hash: `#/decks/${outDeck().id}/edit`,
+    ready: 'Edit deck',
+    seed: { decks: [outDeck({ outTargets: 'perCard' })] },
+    act: async (page: Page) => {
+      await page.getByRole('radio', { name: /^Rules/ }).click();
+      await page.getByRole('radiogroup', { name: 'Cards can target out players' }).scrollIntoViewIfNeeded();
+    },
+  },
+  {
+    name: 'table-modifier-resolving',
+    hash: '#/decks',
+    ready: 'Decks',
+    seed: { decks: [outDeck()] },
+    act: (page: Page) =>
+      seatTable(
+        page,
+        rulesSession(3, outDeck(), {
+          landscape: isLandscape(page),
+          order: ['n2', 'n7', 'n3', 'm5'],
+          actions: (ids) => [0, 1, 2, 0].map((i): RulesAction => ({ type: 'draw', by: ids[i]! })),
+        }),
+      ),
+  },
+  {
+    name: 'table-out-target',
+    hash: '#/decks',
+    ready: 'Decks',
+    seed: { decks: [outDeck({ outTargets: 'all' })] },
+    act: (page: Page) =>
+      seatTable(
+        page,
+        rulesSession(3, outDeck({ outTargets: 'all' }), {
+          landscape: isLandscape(page),
+          // Bo stays on 5 and 7; Ann then draws Swap: Bo (Out) and Christopher are both targets.
+          order: ['n5', 'n5', 'n6', 'n2', 'n7', 'n1', 'n3', 'n4', 'sw'],
+          actions: (ids) => [
+            ...[0, 1, 2, 0, 1, 2, 0].map((i): RulesAction => ({ type: 'draw', by: ids[i]! })),
+            { type: 'stay', by: ids[1]! },
+            { type: 'draw', by: ids[2]! },
+            { type: 'draw', by: ids[0]! },
+          ],
+        }),
+      ),
+  },
+  // 2026-12-31: the end-of-round box with the Starts chip, in every layout.
+  ...[2, 3, 4].flatMap((n) =>
+    layoutsFor(n).map(
+      (id): Screen => ({
+        name: `table-round-end-${n}-${id}`,
+        hash: '#/decks',
+        ready: 'Decks',
+        seed: { decks: [outDeck()] },
+        act: (page: Page) =>
+          seatTable(
+            page,
+            rulesSession(n, outDeck(), {
+              landscape: isLandscape(page),
+              layout: id,
+              order: ['n1', 'n2', 'n3', 'n4'],
+              actions: (ids) => [...ids.map((p): RulesAction => ({ type: 'draw', by: p })), ...ids.map((p): RulesAction => ({ type: 'stay', by: p }))],
+            }),
+          ),
+      }),
+    ),
+  ),
   {
     name: 'deck-rules-aon-warning',
     hash: `#/decks/${effectsDeck().id}/edit`,

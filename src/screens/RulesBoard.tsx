@@ -3,6 +3,7 @@ import { NoWrap } from '../components/NoWrap';
 import { DeckCard } from '../components/DeckCard';
 import { HomeIcon, CancelIcon, UndoIcon } from '../components/Icons';
 import { TableArea, type ResolvingCard } from '../components/TableArea';
+import { StartsChip } from '../components/StartsChip';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import { centerColumn, centerFacings, gridStyle, slotStyle, tableLayout } from '../domain/decks/seating';
 import { acceptTap } from '../domain/decks/table';
@@ -12,6 +13,7 @@ import { sortHand, type HandOrder } from '../domain/decks/handOrder';
 import {
   isIn,
   keptAction,
+  nextStarterOf,
   rulesTable,
   RULES_UNDO_LABEL,
   shields,
@@ -26,7 +28,7 @@ import {
 import { bustText } from '../domain/decks/rules/labels';
 import { numberBadge, type DeckRules, type Effect } from '../domain/decks/rules/model';
 import { handScore, indexTypes, placements, typeOf } from '../domain/decks/rules/scoring';
-import { CloseButton, DeckIcon, Facing, NOTE_MS, Panel, PanelButton } from './Table';
+import { CloseButton, DEAL_GAP_MS, DeckIcon, Facing, NOTE_MS, Panel, PanelButton } from './Table';
 
 type Mode = null | { kind: 'lift'; card: string } | { kind: 'menu' } | { kind: 'give'; card: string } | { kind: 'deal'; n: 1 | 2 | 3 } | { kind: 'putOut' };
 
@@ -111,11 +113,14 @@ export function RulesBoard({
   // AC-8 Resolving slot: no-choice actions of the last step, one at a time, then any that waits on a choice.
   const [play, setPlay] = useState<{ items: Resolved[]; i: number } | null>(null);
   const [leaving, setLeaving] = useState<{ area: string; r: ResolvingCard } | null>(null);
+  // AC-7 Draw N: several cards landing in one hand at once arrive one at a time, about 150 ms apart.
+  const [arriving, setArriving] = useState<string[]>([]);
   const nameOf = (id: string) => players.find((p) => p.id === id)?.name ?? '';
-  const titleOf = (card: Card, effect: Effect) => RESOLVE_TITLE[effect](keptAction(ix, card)?.n);
+  // A placed modifier (Goes to) is titled by its label: "+8 · Tap a player".
+  const titleOf = (card: Card, effect: Effect, place?: boolean) => (place ? card.label : RESOLVE_TITLE[effect](keptAction(ix, card)?.n));
   const shownOf = (x: Resolved): ResolvingCard => ({
     card: x.card,
-    title: titleOf(x.card, x.effect),
+    title: titleOf(x.card, x.effect, x.place),
     step: x.effect === 'shield' ? 'Bust cancelled' : !x.to ? 'No one to target' : x.to === x.by ? 'On you' : `On ${nameOf(x.to)}`,
     badge: numberBadge(typeOf(ix, x.card)),
   });
@@ -140,12 +145,27 @@ export function RulesBoard({
     setMode(null);
     if (next === state) return;
     setSession({ ...session, rules: next });
+    if (a.type === 'setStarter') return;
+    const paced =
+      reduced || a.type === 'undo' || a.type === 'endRound' || a.type === 'nextRound'
+        ? []
+        : state.seats.flatMap((id) => {
+            const had = new Set(state.hands[id]!.map((x) => x.id));
+            const fresh = next.hands[id]!.filter((x) => !had.has(x.id));
+            return fresh.length > 1 ? fresh.slice(1).map((x) => x.id) : [];
+          });
+    setArriving(paced);
+    paced.forEach((cid, n) => timers.current.push(setTimeout(() => setArriving((l) => l.filter((x) => x !== cid)), (n + 1) * DEAL_GAP_MS)));
     const items = a.type === 'undo' || a.type === 'endRound' || a.type === 'nextRound' ? [] : (next.resolved ?? []);
     setPlay(items.length ? { items, i: 0 } : null);
     const p = state.pending;
     // A choice action is done once nothing waits on its card any more: it slides away.
     if (a.type === 'choose' && p && next.pending?.card.id !== p.card.id)
-      slideAway(p.by, { card: p.card, title: titleOf(p.card, pendingEffect(p)), step: pendingStep(p), badge: numberBadge(typeOf(ix, p.card)) }, wentTo(next, p.card));
+      slideAway(
+        p.by,
+        { card: p.card, title: titleOf(p.card, pendingEffect(p), p.kind === 'target' && p.place), step: pendingStep(p), badge: numberBadge(typeOf(ix, p.card)) },
+        wentTo(next, p.card),
+      );
     else if (a.type === 'undo') setLeaving(null);
     if (next.notes.length && next.notes !== state.notes) {
       setNotes(next.notes);
@@ -160,7 +180,7 @@ export function RulesBoard({
   const target = (id: string): string | undefined => {
     if (pending?.kind === 'target') {
       if (!pending.allowed.includes(id)) return undefined;
-      return TARGET_TEXT[pending.effect](keptAction(ix, pending.card)?.n);
+      return pending.place ? `Tap to give ${pending.card.label}` : TARGET_TEXT[pending.effect](keptAction(ix, pending.card)?.n);
     }
     if (!picking || !isIn(state, id)) return undefined;
     if (mode.kind === 'give') return id === state.active ? undefined : 'Tap to give';
@@ -187,7 +207,12 @@ export function RulesBoard({
     const x = play?.items[play.i];
     if (x) return x.by === id ? shownOf(x) : leaving?.area === id ? leaving.r : null;
     if (pending && pending.by === id)
-      return { card: pending.card, title: titleOf(pending.card, pendingEffect(pending)), step: pendingStep(pending), badge: numberBadge(typeOf(ix, pending.card)) };
+      return {
+        card: pending.card,
+        title: titleOf(pending.card, pendingEffect(pending), pending.kind === 'target' && pending.place),
+        step: pendingStep(pending),
+        badge: numberBadge(typeOf(ix, pending.card)),
+      };
     return leaving?.area === id ? leaving.r : null;
   };
   // The center: the round's end, its result, the game's end, or a short note.
@@ -198,6 +223,7 @@ export function RulesBoard({
     side = () => (
       <div className="flex flex-col items-center gap-2 rounded-[20px] bg-bg p-3 shadow-[0_0_0_1.5px_var(--border)]">
         <NoWrap className="text-[15px] font-extrabold">{END_REASON[state.roundEnd!]}</NoWrap>
+        <StartsChip players={players} starter={nextStarterOf(state)} onPick={(id) => act({ type: 'setStarter', id })} />
         <button
           type="button"
           onClick={() => act({ type: 'endRound' })}
@@ -351,7 +377,7 @@ export function RulesBoard({
                 active={active}
                 status={status}
                 info={info}
-                hand={sortHand(state.hands[id]!, types, handOrder)}
+                hand={sortHand(state.hands[id]!, types, handOrder).filter((x) => !arriving.includes(x.id))}
                 newest={newest(id)}
                 footer={footer}
                 picking={cardPick?.area === id}

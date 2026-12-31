@@ -1,8 +1,8 @@
 import { toCards } from '../build';
 import { nextSeed, seeded, shuffle } from '../shuffle';
-import { takeTop } from '../table';
+import { seatAfter, takeTop } from '../table';
 import type { Card, CardType } from '../types';
-import { alwaysKept, kindOf, normalizeAction, numberBadge, numberValue, type ActionSpec, type DeckRules, type Effect } from './model';
+import { alwaysKept, kindOf, modifierSpec, normalizeAction, normalizeMod, numberBadge, numberValue, targetsOut, type ActionSpec, type DeckRules, type Effect } from './model';
 import { bustScore, distinctNumbers, gameEnd, handScore, indexTypes, isDuplicate, numberCards, typeOf, type TypeIndex } from './scoring';
 
 /**
@@ -43,10 +43,15 @@ export interface RoundResult {
 }
 
 /** Work still to do in the chain started by one user action. */
-type Task = { t: 'draw'; who: string; forced: boolean } | { t: 'resolve'; who: string; card: Card };
+/** `out`: a forced draw on a player who's out (Cards can target out players): they draw but stay out. */
+type Task =
+  | { t: 'draw'; who: string; forced: boolean; out?: boolean }
+  | { t: 'resolve'; who: string; card: Card }
+  /** Draw N's own card, spent once its draws are done, so a reshuffle mid-draw can't bring it back. */
+  | { t: 'spend'; who: string; card: Card };
 /** What the chain waits on: a player, or a card in someone's hand. */
 export type Pending =
-  | { kind: 'target'; by: string; card: Card; effect: Effect; allowed: string[] }
+  | { kind: 'target'; by: string; card: Card; effect: Effect; allowed: string[]; place?: boolean }
   | { kind: 'take'; by: string; card: Card; from: string; effect: 'swap' | 'discard' | 'steal' }
   | { kind: 'giveBack'; by: string; card: Card; to: string; taken: string };
 
@@ -59,6 +64,8 @@ export interface Resolved {
   card: Card;
   effect: Effect;
   to?: string;
+  /** A modifier placed on a player (Goes to), shown by its label. */
+  place?: boolean;
 }
 
 export interface RulesCore {
@@ -95,6 +102,11 @@ export interface RulesCore {
   notes: string[];
   /** The no-choice actions (and Shields triggering) of the last user action, in order. */
   resolved: Resolved[];
+  /** FR-21 AC-10: the last player to stay, bust or be put out this round, and who acted last. */
+  lastOut?: string | null;
+  lastBy?: string | null;
+  /** The Starts chip's pick for the next round (FR-21 AC-16); null is the default. */
+  starterPick?: string | null;
 }
 
 export type RulesActionKind = 'draw' | 'stay' | 'use' | 'discard' | 'give' | 'deal' | 'putOut' | 'skip' | 'endRound';
@@ -115,6 +127,7 @@ export type RulesAction =
   | { type: 'skip'; by: string }
   | { type: 'endRound' }
   | { type: 'nextRound' }
+  | { type: 'setStarter'; id: string }
   | { type: 'undo' };
 
 export interface RulesCtx {
@@ -166,6 +179,8 @@ export function startRules(types: readonly CardType[], seats: string[], starter:
 }
 
 export const isIn = (c: Pick<RulesCore, 'status'>, id: string): boolean => c.status[id] === 'in';
+/** Stayed or put out, not bust: a card may still reach them where the deck allows it (AC-3). */
+export const isOutNotBust = (c: Pick<RulesCore, 'status'>, id: string): boolean => c.status[id] === 'stayed' || c.status[id] === 'putOut';
 const inPlayers = (c: RulesCore): string[] => c.seats.filter((id) => isIn(c, id));
 /** The next player after `from`, in seat order, who's still in (not `from`); null if none. */
 function nextOther(c: RulesCore, from: string): string | null {
@@ -210,7 +225,12 @@ const setHand = (c: RulesCore, id: string, hand: Card[]): RulesCore => ({ ...c, 
 const toDiscard = (c: RulesCore, card: Card): RulesCore => ({ ...c, discard: [...c.discard, card] });
 const note = (c: RulesCore, n: string): RulesCore => (c.notes.includes(n) ? c : { ...c, notes: [...c.notes, n] });
 const shown = (c: RulesCore, r: Resolved): RulesCore => ({ ...c, resolved: [...c.resolved, r] });
-const endRoundNow = (c: RulesCore, reason: RoundEndReason): RulesCore => ({ ...c, roundEnd: c.roundEnd ?? reason, queue: [], pending: null });
+/** The chain stops: any Draw N card still waiting on its draws goes to the discard pile. */
+const dropQueue = (c: RulesCore): RulesCore => {
+  const left = c.queue.flatMap((q) => (q.t === 'spend' ? [q.card] : []));
+  return { ...c, queue: [], discard: left.length ? [...c.discard, ...left] : c.discard };
+};
+const endRoundNow = (c: RulesCore, reason: RoundEndReason): RulesCore => ({ ...dropQueue(c), roundEnd: c.roundEnd ?? reason, pending: null });
 
 /**
  * A card has just entered `id`'s hand (drawn, dealt, given or swapped): check bust (rules 3, 6, 9),
@@ -219,7 +239,8 @@ const endRoundNow = (c: RulesCore, reason: RoundEndReason): RulesCore => ({ ...c
 function afterCardIn(c0: RulesCore, ctx: RulesCtx, ix: TypeIndex, id: string, card: Card, drawn: boolean): RulesCore {
   let c = c0;
   const r = ctx.rules;
-  if (!isIn(c, id)) return c;
+  // A card reaching a player who's out (where the deck allows it) counts the same way; never a bust player.
+  if (c.status[id] === 'bust') return c;
   const t = typeOf(ix, card);
   let reason: BustReason | null = null;
   if (drawn && r.bustType !== null && t?.id === r.bustType) reason = { kind: 'card', label: card.label };
@@ -241,7 +262,13 @@ function afterCardIn(c0: RulesCore, ctx: RulesCtx, ix: TypeIndex, id: string, ca
       return c;
     }
     // Rule 2: a bust stops the rest of this player's forced draws.
-    return { ...c, status: { ...c.status, [id]: 'bust' }, bust: { ...c.bust, [id]: reason }, queue: c.queue.filter((q) => !(q.t === 'draw' && q.who === id && q.forced)) };
+    return {
+      ...c,
+      lastOut: id,
+      status: { ...c.status, [id]: 'bust' },
+      bust: { ...c.bust, [id]: reason },
+      queue: c.queue.filter((q) => !(q.t === 'draw' && q.who === id && q.forced)),
+    };
   }
   if (r.bonus && distinctNumbers(ix, c.hands[id]!) >= r.bonus.n) {
     c = { ...c, bonus: { ...c.bonus, [id]: r.bonus.x } };
@@ -264,9 +291,12 @@ function spend(c0: RulesCore, ctx: RulesCtx, ix: TypeIndex, owner: string, card:
 
 /** Who an action may target (AC-6 rule 4 fallbacks): a list to choose from, or one forced player, or nobody. */
 export function targetsFor(c: RulesCore, by: string, a: ActionSpec, rules?: DeckRules, ix?: TypeIndex): { choose: string[] } | { one: string } | null {
+  // Cards can target out players (AC-3): stayed and put-out players count as valid; bust players never do.
+  const out = !!rules && targetsOut(rules, a);
+  const valid = (id: string) => isIn(c, id) || (out && isOutNotBust(c, id));
   // Steal: only another player with a card to take; with none, no one to target (rule 4).
   if (a.effect === 'steal') {
-    const has = (id: string) => id !== by && isIn(c, id) && (!rules || !ix ? c.hands[id]!.length > 0 : takeable(c, ix, rules, id).length > 0);
+    const has = (id: string) => id !== by && valid(id) && (!rules || !ix ? c.hands[id]!.length > 0 : takeable(c, ix, rules, id).length > 0);
     if (a.target === 'next') {
       const n = nextOther(c, by);
       return n && has(n) ? { one: n } : null;
@@ -274,7 +304,7 @@ export function targetsFor(c: RulesCore, by: string, a: ActionSpec, rules?: Deck
     const ok = c.seats.filter(has);
     return ok.length ? { choose: ok } : null;
   }
-  const ins = inPlayers(c);
+  const ins = c.seats.filter(valid);
   const drawerIn = isIn(c, by);
   if (a.target === 'self') return drawerIn ? { one: by } : null;
   if (a.target === 'next') {
@@ -299,11 +329,13 @@ function applyEffect(c0: RulesCore, ctx: RulesCtx, ix: TypeIndex, by: string, ca
       return done({ ...c, skipNext: { ...c.skipNext, [to]: true } });
     case 'drawN': {
       const n = keptAction(ix, card)?.n ?? 2;
-      const draws: Task[] = Array.from({ length: n }, () => ({ t: 'draw', who: to, forced: true }));
-      return done({ ...c, queue: [...draws, ...c.queue] });
+      // On a player who's out: they draw, but stay out (AC-7).
+      const out = !isIn(c, to);
+      const draws: Task[] = Array.from({ length: n }, () => ({ t: 'draw', who: to, forced: true, ...(out ? { out } : {}) }));
+      return { ...c, queue: [...draws, { t: 'spend', who: by, card }, ...c.queue] };
     }
     case 'putOut':
-      return done({ ...c, status: { ...c.status, [to]: 'putOut' } });
+      return done({ ...c, lastOut: to, status: { ...c.status, [to]: 'putOut' } });
     case 'drawAgain':
       return done({ ...c, queue: [{ t: 'draw', who: by, forced: true }, ...c.queue] });
     case 'allOrNothing':
@@ -349,15 +381,32 @@ function resolveAction(c0: RulesCore, ctx: RulesCtx, ix: TypeIndex, by: string, 
   return { ...c, pending: { kind: 'target', by, card, effect: a.effect, allowed: tg.choose } };
 }
 
+/**
+ * A drawn modifier with Goes to (AC-2): to the chosen player, or the next one, by the normal
+ * targeting (bust players never); with no valid recipient, to the drawer.
+ */
+function placeModifier(c0: RulesCore, ctx: RulesCtx, ix: TypeIndex, by: string, card: Card, a: ActionSpec): RulesCore {
+  const c = c0;
+  const tg = targetsFor(c, by, a, ctx.rules, ix);
+  const give = (to: string) => afterCardIn(setHand(c, to, [...c.hands[to]!, card]), ctx, ix, to, card, false);
+  if (!tg) return give(by);
+  if ('one' in tg) return shown(give(tg.one), { by, card, effect: 'give', to: tg.one, place: true });
+  return { ...c, pending: { kind: 'target', by, card, effect: 'give', allowed: tg.choose, place: true } };
+}
+
 /** Work through the chain until it's done or waits on a choice. */
 function run(c0: RulesCore, ctx: RulesCtx, ix: TypeIndex): RulesCore {
   let c = c0;
   while (c.queue.length && !c.pending && !c.roundEnd) {
     const [task, ...rest] = c.queue;
     c = { ...c, queue: rest };
+    if (task!.t === 'spend') {
+      c = spend(c, ctx, ix, task!.who, task!.card);
+      continue;
+    }
     if (task!.t === 'draw') {
       const who = task!.who;
-      if (!isIn(c, who)) continue;
+      if (!isIn(c, who) && !(task!.out && isOutNotBust(c, who))) continue;
       if (ctx.rules.endDeckOut && !c.deck.length) {
         c = endRoundNow(c, 'deckOut');
         break;
@@ -367,7 +416,7 @@ function run(c0: RulesCore, ctx: RulesCtx, ix: TypeIndex): RulesCore {
       else c = top.c;
       // Rule 13: no cards even after a reshuffle stops the chain.
       if (!top.card) {
-        c = { ...c, queue: [] };
+        c = dropQueue(c);
         break;
       }
       c = { ...c, queue: [{ t: 'resolve', who, card: top.card }, ...c.queue] };
@@ -376,6 +425,12 @@ function run(c0: RulesCore, ctx: RulesCtx, ix: TypeIndex): RulesCore {
     const { who, card } = task as Extract<Task, { t: 'resolve' }>;
     const t = typeOf(ix, card);
     const a = keptAction(ix, card);
+    // A modifier that goes to another player (AC-2): placed at once, never kept.
+    const m = t && kindOf(t) === 'modifier' ? modifierSpec(t.mod && normalizeMod(t.mod)) : null;
+    if (m && !(ctx.rules.bustType !== null && t!.id === ctx.rules.bustType)) {
+      c = placeModifier(c, ctx, ix, who, card, m);
+      continue;
+    }
     if (!t || kindOf(t) !== 'action' || !a) {
       c = setHand(c, who, [...c.hands[who]!, card]);
       c = afterCardIn(c, ctx, ix, who, card, true);
@@ -419,7 +474,7 @@ function advance(c0: RulesCore, from: string): RulesCore {
 function finishChain(c0: RulesCore, ctx: RulesCtx): RulesCore {
   let c = c0;
   const ch = c.chain;
-  c = { ...c, chain: null, queue: [] };
+  c = { ...dropQueue(c), chain: null };
   const active = c.active;
   if (ch && active) {
     const passes = (ch.origin === 'draw' && ctx.rules.turns === 'one') || !isIn(c, active);
@@ -436,6 +491,7 @@ const begin = (c: RulesCore, origin: NonNullable<RulesCore['chain']>['origin'], 
   notes: [],
   resolved: [],
   chain: { origin, by, count: 0 },
+  lastBy: by,
   queue,
 });
 const logManual = (c: RulesCore, by: string, e: ManualEntry): RulesCore => ({ ...c, manual: { ...c.manual, [by]: [...c.manual[by]!, e] } });
@@ -463,8 +519,20 @@ export function roundResult(c: RulesCore, ctx: RulesCtx, reason: RoundEndReason)
   return { number: c.round, reason, players };
 }
 
+/**
+ * FR-21 AC-10: who starts the next round: the Starts chip's pick, else the player after the last one
+ * to go out (when everyone's out), or after whoever acted last (the bonus, the deck running out).
+ */
+export function nextStarterOf(c: Pick<RulesCore, 'seats' | 'starter' | 'roundEnd' | 'lastOut' | 'lastBy' | 'starterPick'>): string {
+  if (c.starterPick && c.seats.includes(c.starterPick)) return c.starterPick;
+  const from = c.roundEnd === 'allOut' ? c.lastOut : c.lastBy;
+  return seatAfter(c.seats, from && c.seats.includes(from) ? from : c.starter);
+}
+
 export function rulesTable(state: RulesState, action: RulesAction, ctx: RulesCtx): RulesState {
   if (action.type === 'undo') return state.last ? { ...state.last.before, last: null } : state;
+  // The Starts chip: not an action to undo; Undo end round still restores the earlier pick.
+  if (action.type === 'setStarter') return state.roundEnd && !state.gameOver && state.seats.includes(action.id) ? { ...state, starterPick: action.id } : state;
   const ix = indexTypes(ctx.types);
   const r = ctx.rules;
   const before = core(state);
@@ -480,8 +548,7 @@ export function rulesTable(state: RulesState, action: RulesAction, ctx: RulesCtx
   if (action.type === 'nextRound') {
     if (!state.scored || state.gameOver) return state;
     const s = before.seats;
-    const i = s.indexOf(before.starter);
-    const starter = s[(i + 1) % s.length]!;
+    const starter = nextStarterOf(before);
     // Rule 5: an unused skip expires with the round.
     return {
       ...before,
@@ -496,6 +563,9 @@ export function rulesTable(state: RulesState, action: RulesAction, ctx: RulesCtx
       spent: [],
       active: starter,
       starter,
+      lastOut: null,
+      lastBy: null,
+      starterPick: null,
       round: before.round + 1,
       roundEnd: null,
       scored: false,
@@ -569,7 +639,7 @@ export function rulesTable(state: RulesState, action: RulesAction, ctx: RulesCtx
     case 'stay': {
       // All or nothing: no staying for the rest of the round.
       if (before.aon[by]) return state;
-      const c = begin({ ...before, status: { ...before.status, [by]: 'stayed' } }, 'manual', by, []);
+      const c = begin({ ...before, lastOut: by, status: { ...before.status, [by]: 'stayed' } }, 'manual', by, []);
       return done(run(c, ctx, ix), 'stay', by);
     }
     case 'use': {
@@ -635,7 +705,7 @@ export function rulesTable(state: RulesState, action: RulesAction, ctx: RulesCtx
     }
     case 'putOut': {
       if (!isIn(before, action.to)) return state;
-      let c = begin({ ...before, status: { ...before.status, [action.to]: 'putOut' } }, 'manual', by, []);
+      let c = begin({ ...before, lastOut: action.to, status: { ...before.status, [action.to]: 'putOut' } }, 'manual', by, []);
       c = logManual(c, by, { kind: 'putOut', to: action.to });
       return done(run(c, ctx, ix), 'putOut', by);
     }

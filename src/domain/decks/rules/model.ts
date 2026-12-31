@@ -7,6 +7,10 @@ export interface Modifier {
   op: 'plus' | 'times';
   /** plus: −99 to 99; times: 2 to 5. */
   n: number;
+  /** Goes to: the drawer (the default, `self`), or a player chosen or the next player. Always placed at once. */
+  goesTo?: Target;
+  /** Per card (Cards can target out players): this modifier can go to a player who's out. */
+  targetOut?: boolean;
 }
 export type Effect = 'give' | 'skip' | 'drawN' | 'putOut' | 'shield' | 'drawAgain' | 'swap' | 'discard' | 'steal' | 'allOrNothing' | 'discardAll';
 export type Target = 'any' | 'other' | 'self' | 'next';
@@ -20,6 +24,8 @@ export interface ActionSpec {
   discardWhat?: 'all' | 'numbers';
   /** "Also counts as a number": after it resolves it stays in the hand as this Number value. */
   asNumber?: number;
+  /** Per card (Cards can target out players): this card can target a player who's out. */
+  targetOut?: boolean;
 }
 
 export const EFFECTS: Effect[] = ['give', 'skip', 'drawN', 'putOut', 'shield', 'drawAgain', 'swap', 'discard', 'steal', 'allOrNothing', 'discardAll'];
@@ -38,6 +44,29 @@ export const EFFECT_LABEL: Record<Effect, string> = {
 };
 export const TARGETS: Target[] = ['any', 'other', 'self', 'next'];
 export const TARGET_LABEL: Record<Target, string> = { any: 'Any player', other: 'Another player', self: 'Yourself', next: 'Next player' };
+/** A modifier's Goes to options: the drawer, or a player (FR-22 AC-2). */
+export const GOES_TO: Target[] = ['self', 'any', 'other', 'next'];
+export const GOES_TO_LABEL: Record<Target, string> = { self: 'Drawer', any: 'Any player', other: 'Another player', next: 'Next player' };
+
+/** FR-22 AC-3: which cards may target players who stayed or were put out. */
+export type OutTargets = 'off' | 'all' | 'perCard';
+/** The effects that may target out players (never Put out, Skip, or effects with no target choice). */
+export const OUT_ELIGIBLE: Effect[] = ['swap', 'steal', 'give', 'drawN', 'discard', 'discardAll'];
+/** A modifier placed on a player is a Give this card of itself, for targeting. */
+export function modifierSpec(m: Modifier | undefined): ActionSpec | null {
+  return m && m.goesTo && m.goesTo !== 'self' ? { effect: 'give', when: 'now', target: m.goesTo, ...(m.targetOut ? { targetOut: true } : {}) } : null;
+}
+/** Whether a card type can take the per-card "Can target players who are out" toggle. */
+export function outEligibleType(t: Pick<CardType, 'kind' | 'action' | 'mod'>): boolean {
+  const k = kindOf(t);
+  if (k === 'modifier') return !!modifierSpec(t.mod);
+  return k === 'action' && !!t.action && OUT_ELIGIBLE.includes(t.action.effect) && !fixedTarget(t.action.effect);
+}
+/** Whether this action (or placed modifier) may target out players under the deck's setting. */
+export function targetsOut(rules: Pick<DeckRules, 'outTargets'>, a: Pick<ActionSpec, 'effect' | 'targetOut'>): boolean {
+  if (!OUT_ELIGIBLE.includes(a.effect)) return false;
+  return rules.outTargets === 'all' || (rules.outTargets === 'perCard' && !!a.targetOut);
+}
 /** Shield, Draw again and All or nothing always target the drawer; a Shield is always kept. */
 export const fixedTarget = (e: Effect): boolean => e === 'shield' || e === 'drawAgain' || e === 'allOrNothing';
 export const alwaysKept = (e: Effect): boolean => e === 'shield';
@@ -80,6 +109,8 @@ export interface DeckRules {
   allowManual: boolean;
   /** Steal and Swap may take a Shield (on by default). */
   stealShields: boolean;
+  /** Cards can target out players: off (the default), all eligible cards, or per card. */
+  outTargets: OutTargets;
 }
 
 export const DEFAULT_RULES: DeckRules = {
@@ -97,6 +128,7 @@ export const DEFAULT_RULES: DeckRules = {
   winner: 'high',
   allowManual: false,
   stealShields: true,
+  outTargets: 'off',
 };
 
 /** The rules in effect: `null` (presets, older decks) is the defaults, with rules off. */
@@ -120,10 +152,16 @@ export function normalizeType(t: CardType): CardType {
   const kind = kindOf(t);
   const out: CardType = { id: t.id, label: t.label, color: t.color, count: t.count, kind };
   if (typeof t.points === 'number') out.points = t.points;
-  if (t.mod) out.mod = { ...t.mod };
+  if (t.mod) out.mod = normalizeMod(t.mod);
   if (t.action) out.action = normalizeAction(t.action);
   if (kind === 'modifier' && !out.mod) out.mod = defaultMod(t.label);
   if (kind === 'action' && !out.action) out.action = { ...DEFAULT_ACTION };
+  return out;
+}
+export function normalizeMod(m: Modifier): Modifier {
+  const out: Modifier = { op: m.op, n: m.n };
+  if (m.goesTo && GOES_TO.includes(m.goesTo) && m.goesTo !== 'self') out.goesTo = m.goesTo;
+  if (m.targetOut && out.goesTo) out.targetOut = true;
   return out;
 }
 export function normalizeAction(a: ActionSpec): ActionSpec {
@@ -132,6 +170,7 @@ export function normalizeAction(a: ActionSpec): ActionSpec {
   if (a.effect === 'drawN') out.n = a.n ?? 2;
   if (a.effect === 'discardAll') out.discardWhat = a.discardWhat ?? 'all';
   if (typeof a.asNumber === 'number') out.asNumber = a.asNumber;
+  if (a.targetOut && OUT_ELIGIBLE.includes(a.effect) && !fixedTarget(a.effect)) out.targetOut = true;
   return out;
 }
 /** A card type's Number value: a Number's points, or an action that also counts as a number; else null. */

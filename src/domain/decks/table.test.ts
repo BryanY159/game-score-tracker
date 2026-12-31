@@ -136,7 +136,7 @@ describe('end of round (AC-16)', () => {
     const s = run(start(), { type: 'goOut', by: 'a' });
     expect(run(s, { type: 'endRound' })).toBe(s);
   });
-  it('End round: every hand to the discard pile, everyone back in, the next starter clockwise', () => {
+  it('End round: every hand to the discard pile, everyone back in; the next starter follows the last player out', () => {
     const s = allOut();
     const e = run(s, { type: 'endRound' });
     expect(e.discard.length).toBe(3);
@@ -146,9 +146,9 @@ describe('end of round (AC-16)', () => {
     expect(e.starter).toBe('c');
     expect(e.active).toBe('c');
     expect(e.last).toMatchObject({ kind: 'endRound', by: null });
-    // Round 3 starts with d, then a: everyone counts, since everyone is back in.
+    // b went out last, so round 2 starts with c. In round 2 b goes out last again: round 3 starts with c, not d.
     const r3 = run(e, { type: 'goOut', by: 'c' }, { type: 'goOut', by: 'd' }, { type: 'goOut', by: 'a' }, { type: 'goOut', by: 'b' }, { type: 'endRound' });
-    expect(r3.starter).toBe('d');
+    expect(r3.starter).toBe('c');
   });
   it('Undo end round restores everything', () => {
     const s = allOut();
