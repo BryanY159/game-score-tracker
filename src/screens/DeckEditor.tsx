@@ -174,12 +174,11 @@ function DeckEditor() {
                 label="Hand order"
                 value={handOrder}
                 onChange={setHandOrder}
-                columns={2}
+                columns={3}
                 options={[
                   { value: 'draw', label: 'Draw order' },
-                  { value: 'high', label: 'Value high to low' },
-                  { value: 'low', label: 'Value low to high' },
-                  { value: 'grouped', label: 'Grouped' },
+                  { value: 'high', label: 'High to low' },
+                  { value: 'low', label: 'Low to high' },
                 ]}
               />
             </div>

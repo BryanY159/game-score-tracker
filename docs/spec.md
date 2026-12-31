@@ -435,10 +435,11 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
 - **AC-20 Hand order (added 2026-12-31).**
   - **The setting:** a deck setting on the Cards tab, under the name. The options are:
     - **Draw order** (the default).
-    - **Value high to low.**
-    - **Value low to high.**
-    - **Grouped:** Numbers by value (low to high), then Modifiers, then Actions. Within each group, ties keep draw order.
-  - **Value:** a card's points if it has them (FR-22), otherwise the number in its label ("−3" is −3, "+4" is 4, "×2" is 2). Labels with no number go last, alphabetically.
+    - **High to low.**
+    - **Low to high.**
+  - **Grouping by kind (changed 2026-12-31):** both value orders show Number cards first, sorted by value in the chosen direction; then modifiers, sorted by value in the same direction; then action cards, in draw order. Actions that also count as numbers (FR-22 AC-2) sort with the Number cards by their Number value. So a +8 modifier never sorts among the numbers as an 8. Within each group, ties keep draw order. Decks without kinds (rules never set) are all Number cards.
+  - **Value:** a Number card's points if it has them (FR-22), otherwise the number in its label ("−3" is −3, "+4" is 4, "×2" is 2). A modifier's value is its N. Labels with no number go last in their group, alphabetically.
+  - **Migration:** decks set to the retired **Grouped** order switch to **Low to high**, on read and when an older backup is restored.
   - **Where it applies:**
     - **Table:** every hand.
     - **Solo play:** the recent strip. The pile's top card is always the newest flip.
@@ -476,17 +477,23 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
       - **Resolve now**, or
       - **Keep:** the card goes to your hand and is used later on your turn (AC-7).
       - A Shield is always kept, and it triggers by itself.
-    - **Target:**
+    - **Target:** one of these, offered only where it makes sense for the effect (changed 2026-12-31):
       - Choose any player (including yourself).
       - Choose another player.
       - Yourself (forced).
       - Next player (the next player in turn order who isn't out).
-      - Shield and Draw again always target the drawer, so their sheet shows no Target choice.
-      - Steal never offers "Yourself (forced)".
+
+      | Effect | Targets offered |
+      |---|---|
+      | Swap, Steal, Give this card | Choose another player, Next player |
+      | Make a player draw N, Put a player out, Skip a player's next turn, Discard a card from a player, Discard all | All four |
+      | Shield, Draw again, All or nothing | Always the drawer: no Target choice is shown |
+
+      **Migration:** an existing card whose target its effect no longer allows switches to "Choose another player" (the fixed effects switch to the drawer), on read and when an older backup is restored.
     - **Also counts as a number (added 2026-12-31):** a toggle with a **Number value** (−99 to 999). The card shows the value as a small corner badge, in the editor and at the table. See AC-7.
     - **Warning (added 2026-12-31):** an All or nothing card on a deck whose unique numbers bonus is off shows "All or nothing needs the unique numbers bonus" on the card sheet. Saving is still allowed.
 
-  Kind and its fields are saved even while rules are off, and Grouped hand order uses Kind.
+  Kind and its fields are saved even while rules are off, and the value hand orders group by Kind (FR-21 AC-20).
 
 **Rules tab**
 - **AC-3 Rules tab.** It starts with a **Use rules** toggle. Every option below is optional, and the defaults are marked.
@@ -549,7 +556,7 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
      - If the drawer isn't eligible either (they're out), the card is discarded with a "No one to target" note.
      - "Next player" with no one else in also falls back to the drawer.
   5. **Skip next turn** is used up when that player's turn would start. If it isn't used, it expires at the end of the round.
-  6. **Given, swapped or stolen cards** count toward a bust immediately, for the player who receives them. A Shield they hold applies.
+  6. **Given, swapped or stolen cards** count toward a bust immediately, for the player who receives them; for a swap, once both cards have changed hands (AC-7). A Shield they hold applies.
   7. **The ×N scope** is the deck setting (AC-3).
   8. **Reaching the unique numbers bonus mid-chain** ends the round at once, and the rest of the chain is dropped.
   9. **Only Number cards count** toward duplicates, unique numbers and "N Number cards", plus action cards that also count as numbers (AC-7). Those always compare by their Number value, in either duplicate mode: a 5 badge busts a player holding a 5.
@@ -564,10 +571,10 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
   - **Put out:** the target is out and keeps their round score.
   - **Shield:** kept (rule 3).
   - **Draw again:** the drawer draws one more card now. With one draw per turn, the turn passes only after that draw.
-  - **Swap:** pick the player, tap the card to take from their hand, then tap one of yours to give. If you have no other cards, you only take.
+  - **Swap (changed 2026-12-31):** three steps: pick the player, tap the card to take from their hand, then tap one of your own cards to give back (not the one just taken). The give step is skipped only when you have no other cards; Shields count as cards unless Shields can be stolen is off (AC-3). Both players' busts (rule 6) are checked once the swap is complete, and only then does the turn move on. Undo reverses the whole swap.
   - **Discard:** pick the player, then tap one of their cards.
   - **Steal (added 2026-12-31):** pick the player ("Tap to steal"), then tap one of their cards to take it into your hand. It counts toward your bust at once (rule 6). Shields follow the Shields can be stolen setting (AC-3).
-  - **All or nothing (added 2026-12-31):** once it resolves on a player, they can't stay for the rest of the round: a hold does nothing, and their area shows an "All or nothing" badge. They take turns as normal. Scoring follows AC-5. Shields work normally; more than one All or nothing card has no extra effect.
+  - **All or nothing (added 2026-12-31):** it always resolves on the drawer (AC-2). Once it resolves on a player, they can't stay for the rest of the round: a hold does nothing, and their area shows an "All or nothing" badge. They take turns as normal. Scoring follows AC-5. Shields work normally; more than one All or nothing card has no extra effect.
   - **Discard all (added 2026-12-31):** the target's matching cards (everything, or Number cards only) go to the discard pile, and the player stays in. Shields don't block it; with Everything, Shields are discarded too.
   - **Also counts as a number (added 2026-12-31):** after its action resolves, the card stays in the hand as a number instead of going to the discard pile. It counts toward the total, duplicates, unique numbers and "N cards" (rule 9). A kept card counts as a number from when it lands, until it's used and after. Used, it can't be used again. A Discard all that counts as a number is never discarded by its own effect, so it can be the only card left.
   - **Where the action card goes:** after resolving, it goes to the discard pile, except Give this card (it goes to the target), Shield (kept), and cards that also count as numbers (they stay in the hand).
@@ -580,8 +587,14 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
     - The bust reason: "Bust · duplicate 5", "Bust · over 30" or "Bust · [label]".
     - A shield icon, with a count when there's more than one.
     - A modifier note when one applies: "7 ×2 = 14" (the Number cards, the modifiers, then the round score; shortened from "Round 7 ×2 = 14" so it fits 3-player strips at 375 pt, NFR-6).
-  - **Targeting** reuses the tap-a-player flow, with "Tap to [effect]" labels: give, skip, make draw N, put out, swap, discard, steal, "Tap for all or nothing" and "Tap to discard all".
+  - **Targeting** reuses the tap-a-player flow, with "Tap to [effect]" labels: give, skip, make draw N, put out, swap, discard, steal and "Tap to discard all". All or nothing has no target to pick (AC-2).
     - For swap, discard and steal, the target's cards become tappable next, in order. Cards that can't be taken (Shields, when they can't be stolen) are dimmed.
+  - **Resolving slot (added 2026-12-31):** an action card that's drawn, or arrives in a chain, shows in a **Resolving** slot in the drawer's area, beside the hand (above it in a narrow area), a little larger than the hand's cards. Under it are the effect and what's needed: "Swap · Tap a player", "Swap · Tap their card", "Swap · Tap one of yours".
+    - **Choice actions** (any target choice, and picking cards for Steal, Swap or Discard) stay in the slot until every step is done. Then the card slides to the discard pile, or into a hand for Keep, Give this card and number-valued actions.
+    - **No-choice actions** (Draw again, forced Yourself or Next player targets, a Shield triggering) show for about 1 s ("Draw again · On you", "Skip · On Bo", "Shield · Bust cancelled"), then slide away.
+    - **Chains:** each action shows in the slot in order, one at a time; an action waiting on a choice shows after the ones before it.
+    - **Reduce Motion:** no slide; the card just appears and disappears.
+    - The slot follows the area's rotation and is sized to the room it has, so the hand always keeps its space (NFR-6), in every layout.
   - **All or nothing badge (added 2026-12-31):** in the info line under the header. The round result card says "All or nothing" instead of the round number.
   - **Kept actions:** tap the card in your hand. **Use** appears, alongside Discard and Give only when manual actions are allowed.
   - **Manual tools (AC-3):**

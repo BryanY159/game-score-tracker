@@ -1,4 +1,4 @@
-import { labelNumber } from '../handOrder';
+import { handOrderOf, labelNumber } from '../handOrder';
 import type { CardType, Deck } from '../types';
 
 /** FR-22 AC-2: what a card type is when deck rules are on. Saved even while rules are off. */
@@ -38,11 +38,12 @@ export const EFFECT_LABEL: Record<Effect, string> = {
 };
 export const TARGETS: Target[] = ['any', 'other', 'self', 'next'];
 export const TARGET_LABEL: Record<Target, string> = { any: 'Any player', other: 'Another player', self: 'Yourself', next: 'Next player' };
-/** Shield and Draw again always target the drawer; a Shield is always kept. */
-export const fixedTarget = (e: Effect): boolean => e === 'shield' || e === 'drawAgain';
+/** Shield, Draw again and All or nothing always target the drawer; a Shield is always kept. */
+export const fixedTarget = (e: Effect): boolean => e === 'shield' || e === 'drawAgain' || e === 'allOrNothing';
 export const alwaysKept = (e: Effect): boolean => e === 'shield';
-/** The targets an effect offers: Steal never targets yourself. */
-export const targetsOffered = (e: Effect): Target[] => (e === 'steal' ? TARGETS.filter((t) => t !== 'self') : TARGETS);
+/** FR-22 AC-2: the targets an effect offers. Moving a card between hands needs another player. */
+export const targetsOffered = (e: Effect): Target[] =>
+  fixedTarget(e) ? ['self'] : e === 'swap' || e === 'steal' || e === 'give' ? ['other', 'next'] : TARGETS;
 
 export const POINTS_MIN = -99;
 export const POINTS_MAX = 999;
@@ -141,7 +142,8 @@ export function numberValue(t: Pick<CardType, 'kind' | 'points' | 'label' | 'act
   return null;
 }
 export function normalizeDeck<D extends Pick<Deck, 'cards'> & { rules?: DeckRules | null }>(d: D): D & { rules: DeckRules | null } {
-  return { ...d, cards: d.cards.map(normalizeType), rules: d.rules ? rulesOf(d) : null };
+  const order = 'handOrder' in d ? { handOrder: handOrderOf(d as { handOrder?: unknown }) } : {};
+  return { ...d, ...order, cards: d.cards.map(normalizeType), rules: d.rules ? rulesOf(d) : null };
 }
 
 const int = (v: unknown, min: number, max: number): boolean => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;

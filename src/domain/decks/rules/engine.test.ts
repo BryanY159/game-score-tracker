@@ -316,11 +316,12 @@ describe('interaction rules (AC-6)', () => {
 });
 
 describe('effects × targets (AC-7)', () => {
-  it('Give this card: into the target\'s hand; "any" can be yourself', () => {
+  it('Give this card: into the target\'s hand; an older "any" target is now Another player', () => {
     const { s, go } = table(['giveany'], {});
     const t = go(s, draw('a'));
-    expect(t.pending).toMatchObject({ allowed: ['a', 'b', 'c'] });
-    expect(labels(go(t, { type: 'choose', by: 'a', player: 'a' }), 'a')).toEqual(['GIVE']);
+    expect(t.pending).toMatchObject({ allowed: ['b', 'c'] });
+    expect(go(t, { type: 'choose', by: 'a', player: 'a' })).toBe(t);
+    expect(labels(go(t, { type: 'choose', by: 'a', player: 'b' }), 'b')).toEqual(['GIVE']);
     expect(go(t, { type: 'choose', by: 'a', player: 'z' })).toBe(t);
     expect(go(t, { type: 'choose', by: 'b', player: 'c' })).toBe(t); // only the drawer chooses
   });
@@ -457,9 +458,9 @@ describe('Allow manual actions (revision 2026-12-31)', () => {
 });
 
 describe('hand order with the engine (FR-21 AC-20)', () => {
-  it('Grouped shows Numbers low to high, then Modifiers, then Actions, from an engine hand', () => {
+  it('Low to high shows Numbers, then Modifiers, then Actions, from an engine hand', () => {
     const { s, go } = table(['x2', 'keepskip', 'n9', 'p4', 'n1'], { turns: 'untilStay', bustDuplicate: null, bustOver: 999 });
     const t = go(s, draw('a'), draw('a'), draw('a'), draw('a'), draw('a'));
-    expect(sortHand(t.hands.a!, TYPES, 'grouped').map((x) => x.label)).toEqual(['1', '9', '×2', '+4', 'KEEP']);
+    expect(sortHand(t.hands.a!, TYPES, 'low').map((x) => x.label)).toEqual(['1', '9', '×2', '+4', 'KEEP']);
   });
 });

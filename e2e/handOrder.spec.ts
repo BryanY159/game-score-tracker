@@ -37,12 +37,12 @@ test('the editor saves the hand order; the table sorts each hand, the newest car
   await openApp(page, `#/decks/${SORTED.id}/edit`, { decks: [{ ...SORTED, handOrder: undefined }] });
   const order = page.getByRole('radiogroup', { name: 'Hand order' });
   await expect(order.getByRole('radio', { name: 'Draw order' })).toHaveAttribute('aria-checked', 'true');
-  await order.getByRole('radio', { name: 'Value high to low' }).click();
+  await order.getByRole('radio', { name: 'High to low' }).click();
   await expectLayoutClean(page);
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByRole('heading', { name: 'Decks' })).toBeVisible();
   await page.goto(`./#/decks/${SORTED.id}/edit`);
-  await expect(order.getByRole('radio', { name: 'Value high to low' })).toHaveAttribute('aria-checked', 'true');
+  await expect(order.getByRole('radio', { name: 'High to low' })).toHaveAttribute('aria-checked', 'true');
 
   // One player draws the whole deck, one card at a time.
   const types = SORTED.cards;

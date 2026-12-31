@@ -15,7 +15,7 @@ import { TTR_END, TTR_FINAL_ROUND, TTR_FIVE, TTR_MID, TTR_TIE } from './fixtures
 import { STATS_FLIP7, STATS_HISTORY } from './fixtures/stats';
 import { IPAD_FILE } from './fixtures/merge';
 import { ct, DECKS, NEAR_CAP, NUMBERS, RAINBOW, TINY } from './fixtures/decks';
-import { effectsDeck, rulesDeck, rulesSession } from './fixtures/rulesTable';
+import { effectsDeck, resolveDeck, rulesDeck, rulesSession } from './fixtures/rulesTable';
 import { layoutsFor } from '../src/domain/decks/seating';
 import { DECK_GAME_ID, DECK_GAMES } from './fixtures/deckGames';
 import type { RulesAction } from '../src/domain/decks/rules/engine';
@@ -551,13 +551,48 @@ const SCREENS: Screen[] = [
           order: ['an', 'n3', 's5', 'n2'],
           actions: (ids) => [
             { type: 'draw', by: ids[0]! },
-            { type: 'choose', by: ids[0]!, player: ids[1]! },
             { type: 'draw', by: ids[1]! },
             { type: 'draw', by: ids[2]! },
             { type: 'choose', by: ids[2]!, player: ids[0]! },
           ],
         }),
       ),
+  },
+  // 2026-12-31: the Resolving slot, at Swap's "Tap their card" step, in each player count's default layout.
+  ...[2, 3, 4].map(
+    (n): Screen => ({
+      name: `table-resolving-${n}`,
+      hash: '#/decks',
+      ready: 'Decks',
+      seed: { decks: [resolveDeck()] },
+      act: (page: Page) =>
+        seatTable(
+          page,
+          rulesSession(n, resolveDeck(), {
+            landscape: isLandscape(page),
+            // Each player draws a number; then Ann draws Swap and picks Bo.
+            order: [...['n2', 'n5', 'n6', 'n1'].slice(0, n), 'sw'],
+            actions: (ids) => [
+              ...[...ids.keys(), 0].map((i): RulesAction => ({ type: 'draw', by: ids[i]! })),
+              { type: 'choose', by: ids[0]!, player: ids[1]! },
+            ],
+          }),
+        ),
+    }),
+  ),
+  {
+    name: 'card-props-target-swap',
+    hash: `#/decks/${NUMBERS.id}/edit`,
+    ready: 'Edit deck',
+    seed: DECKS,
+    act: async (page: Page) => {
+      await page.getByRole('button', { name: 'Edit card Wild' }).first().click();
+      const sheet = page.getByRole('dialog', { name: 'Edit card' });
+      await sheet.getByRole('radio', { name: 'Action' }).click();
+      await sheet.getByRole('radio', { name: 'Swap a card with a player' }).click();
+      await page.locator(':focus').blur();
+      await sheet.evaluate((d) => d.querySelectorAll('*').forEach((el) => el.scrollHeight > el.clientHeight + 1 && getComputedStyle(el).overflowY !== 'visible' && (el.scrollTop = el.scrollHeight)));
+    },
   },
   {
     name: 'deck-rules-aon-warning',

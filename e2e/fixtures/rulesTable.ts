@@ -64,10 +64,23 @@ export const EFFECT_TYPES: CardType[] = [
   ...[1, 2, 3, 4, 5, 6, 7].map(n),
   { id: 'sh', label: 'Shld', color: 'sky', count: 1, kind: 'action', action: { effect: 'shield', when: 'keep', target: 'self' } },
   { id: 'st', label: 'Grab', color: 'purple', count: 1, kind: 'action', action: { effect: 'steal', when: 'now', target: 'other' } },
-  { id: 'an', label: 'AoN', color: 'red', count: 1, kind: 'action', action: { effect: 'allOrNothing', when: 'now', target: 'any' } },
+  { id: 'an', label: 'AoN', color: 'red', count: 1, kind: 'action', action: { effect: 'allOrNothing', when: 'now', target: 'self' } },
   { id: 'da', label: 'Wipe', color: 'pink', count: 1, kind: 'action', action: { effect: 'discardAll', when: 'now', target: 'any', discardWhat: 'all', asNumber: 6 } },
   { id: 's5', label: 'Hop', color: 'lime', count: 1, kind: 'action', action: { effect: 'skip', when: 'now', target: 'other', asNumber: 5 } },
 ];
 export function effectsDeck(r: Partial<DeckRules> = {}, id = '00000000-0000-4000-9000-000000000021'): Deck {
   return { ...deck(id, 'Effects test', EFFECT_TYPES), rules: rulesOn({ bonus: { n: 3, x: 15 }, ...r }) };
+}
+
+/**
+ * The Resolving slot (2026-12-31): the rules deck plus a Draw again and a Skip on the next player,
+ * both resolved without a choice. Generic, based on no existing game.
+ */
+export const RESOLVE_TYPES: CardType[] = [
+  ...RULES_TYPES,
+  { id: 'ag', label: 'Agn', color: 'teal', count: 1, kind: 'action', action: { effect: 'drawAgain', when: 'now', target: 'self' } },
+  { id: 'nx', label: 'Nxt', color: 'gold', count: 1, kind: 'action', action: { effect: 'skip', when: 'now', target: 'next' } },
+];
+export function resolveDeck(r: Partial<DeckRules> = {}, id = '00000000-0000-4000-9000-000000000022'): Deck {
+  return { ...deck(id, 'Resolve test', RESOLVE_TYPES), rules: rulesOn(r) };
 }

@@ -52,27 +52,46 @@ describe('hand order (FR-21 AC-20)', () => {
         .map((c) => c.id),
     ).toEqual(['n5#1', 'n5#0']);
   });
-  it('Grouped: Numbers low to high, then Modifiers, then Actions; a deck without kinds is all Numbers', () => {
-    expect(labels(sortHand(hand, types, 'grouped'))).toEqual(labels(sortHand(hand, types, 'low')));
+  describe('value orders group by kind (numbers, modifiers, actions)', () => {
     const kinds = [
-      ty('n5', '5'),
-      ty('n1', '1'),
-      ty('p4', '+4', { kind: 'modifier' }),
-      ty('x2', '×2', { kind: 'modifier' }),
-      ty('s', 'Skip', { kind: 'action' }),
-      ty('d', 'D2', { kind: 'action' }),
+      ty('n5', '5', { kind: 'number', points: 5 }),
+      ty('n1', '1', { kind: 'number', points: 1 }),
+      ty('n9', '9', { kind: 'number', points: 9 }),
+      ty('p8', '+8', { kind: 'modifier', mod: { op: 'plus', n: 8 } } as Partial<CardType>),
+      ty('x2', '×2', { kind: 'modifier', mod: { op: 'times', n: 2 } } as Partial<CardType>),
+      ty('s', 'Skip', { kind: 'action', action: { effect: 'skip', when: 'now', target: 'other' } } as Partial<CardType>),
+      ty('d', 'D2', { kind: 'action', action: { effect: 'drawN', n: 2, when: 'now', target: 'other' } } as Partial<CardType>),
+      ty('h', 'Hop', { kind: 'action', action: { effect: 'skip', when: 'now', target: 'other', asNumber: 6 } } as Partial<CardType>),
     ];
-    const h = [card('s', 0, 'Skip'), card('x2', 0, '×2'), card('n5', 0, '5'), card('d', 0, 'D2'), card('p4', 0, '+4'), card('n1', 0, '1')];
-    expect(labels(sortHand(h, kinds, 'grouped'))).toEqual(['1', '5', '×2', '+4', 'D2', 'Skip']);
+    const h = [
+      card('s', 0, 'Skip'),
+      card('p8', 0, '+8'),
+      card('n5', 0, '5'),
+      card('d', 0, 'D2'),
+      card('x2', 0, '×2'),
+      card('h', 0, 'Hop'),
+      card('n9', 0, '9'),
+      card('n1', 0, '1'),
+    ];
+    it('low to high: a +8 sorts with the modifiers, not as an 8; a number-valued action sorts as its number', () => {
+      expect(labels(sortHand(h, kinds, 'low'))).toEqual(['1', '5', 'Hop', '9', '×2', '+8', 'Skip', 'D2']);
+    });
+    it('high to low: the same groups, values reversed; actions stay in draw order', () => {
+      expect(labels(sortHand(h, kinds, 'high'))).toEqual(['9', 'Hop', '5', '1', '+8', '×2', 'Skip', 'D2']);
+    });
+    it('a deck without kinds is all numbers', () => {
+      expect(labels(sortHand(hand, types, 'low'))).toEqual(['−3', '0', '×2', '+4', '5', '5', 'A', 'Wild']);
+    });
   });
   it('does not change the hand it is given', () => {
     const copy = [...hand];
     sortHand(hand, types, 'high');
     expect(hand).toEqual(copy);
   });
-  it('an older deck, or an unknown value, is Draw order', () => {
+  it('an older deck, or an unknown value, is Draw order; the retired Grouped is Low to high', () => {
     expect(handOrderOf({})).toBe('draw');
     expect(handOrderOf({ handOrder: 'sideways' })).toBe('draw');
-    expect(handOrderOf({ handOrder: 'grouped' })).toBe('grouped');
+    expect(handOrderOf({ handOrder: 'grouped' })).toBe('low');
+    expect(handOrderOf({ handOrder: 'high' })).toBe('high');
   });
 });

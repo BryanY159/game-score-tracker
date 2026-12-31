@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Card, CardType } from '../types';
 import { NOTE, roundResult, rulesTable, startRules, takeable, targetsFor, usable, type RulesAction, type RulesState } from './engine';
-import { AON_WARNING, DEFAULT_RULES, normalizeAction, numberBadge, rulesWarning, typeProblem, type ActionSpec, type DeckRules } from './model';
+import { AON_WARNING, DEFAULT_RULES, fixedTarget, normalizeAction, targetsOffered, numberBadge, rulesWarning, typeProblem, type ActionSpec, type DeckRules } from './model';
 import { distinctNumbers, handScore, indexTypes, isDuplicate, numberCards } from './scoring';
 
 /**
@@ -22,7 +22,6 @@ const TYPES: CardType[] = [
   { id: 'x2', label: '×2', color: 'orange', count: 1, kind: 'modifier', mod: { op: 'times', n: 2 } },
   act('steal', { effect: 'steal' }),
   act('stealnext', { effect: 'steal', target: 'next' }),
-  act('aon', { effect: 'allOrNothing' }),
   act('aonself', { effect: 'allOrNothing', target: 'self' }),
   act('clear', { effect: 'discardAll', target: 'any' }),
   act('clearnum', { effect: 'discardAll', target: 'any', discardWhat: 'numbers' }),
@@ -114,15 +113,15 @@ describe('Steal a card from a player', () => {
 describe('All or nothing', () => {
   const bonus = { bonus: { n: 3, x: 15 } };
   it("they can't stay; the area keeps taking turns; Undo clears it", () => {
-    const { s, go } = table(['aon', 'n1'], bonus);
-    let t = go(s, draw('a'), pick('a', 'b'));
-    expect(t.aon.b).toBe(true);
-    expect(t.active).toBe('b');
+    const { s, go } = table(['n1', 'aonself', 'n2'], bonus);
+    let t = go(s, draw('a'), draw('b'));
+    expect(t.aon.b).toBe(true); // always the drawer: no player to pick
+    expect(t.pending).toBeNull();
+    t = go(t, draw('c'));
+    expect(t.active).toBe('a');
+    t = go(t, draw('a'));
     expect(go(t, { type: 'stay', by: 'b' })).toBe(t);
-    t = go(t, draw('b'));
-    expect(t.active).toBe('c');
-    expect(go(t, { type: 'undo' }).aon.b).toBe(true);
-    expect(go(s, draw('a'), pick('a', 'b'), { type: 'undo' }).aon.b).toBe(false);
+    expect(go(s, draw('a'), draw('b'), { type: 'undo' }).aon.b).toBe(false);
   });
   it('the only win is the bonus themselves: the round total plus the bonus', () => {
     const { s, go, ctx } = table(['aonself', 'n1', 'n2', 'n3'], { ...bonus, turns: 'untilStay' });
@@ -141,16 +140,17 @@ describe('All or nothing', () => {
     let t = go(s, draw('a'), draw('b'), draw('c'), pick('c', 'a'));
     expect(t.status.a).toBe('putOut');
     expect(roundResult(t, ctx, 'allOut').players.a!.score).toBe(0);
-    const m = table(['aon', 'n9'], { ...bonus, allowManual: true });
-    t = m.go(m.s, draw('a'), pick('a', 'b'), draw('b'), { type: 'putOut', by: 'c', to: 'b' });
-    expect(t).not.toBe(m.s);
+    const m = table(['n9', 'aonself'], { ...bonus, allowManual: true });
+    t = m.go(m.s, draw('a'), draw('b'), { type: 'putOut', by: 'c', to: 'b' });
+    expect(t.status.b).toBe('putOut');
+    expect(roundResult(t, m.ctx, 'allOut').players.b!.score).toBe(0);
   });
   it("another player's bonus, or the deck running out, scores 0", () => {
-    const { s, go, ctx } = table(['aon', 'n7', 'n1', 'n2', 'n3'], { ...bonus, turns: 'untilStay' });
-    // a draws All or nothing onto b; a then reaches the bonus first.
-    let t = go(s, draw('a'), pick('a', 'b'), draw('a'), draw('a'), draw('a'));
-    expect(t.roundEnd).toBe('bonus');
-    expect(t.hands.b).toEqual([]);
+    const { s, go, ctx } = table(['n7', 'aonself', 'n1', 'n2', 'n3'], { ...bonus, turns: 'untilStay' });
+    // b draws All or nothing; then a reaches the bonus (set up below), not b.
+    let t = go(s, draw('a'), { type: 'stay', by: 'a' }, draw('b'));
+    expect(t.aon.b).toBe(true);
+    t = { ...t, roundEnd: 'bonus', bonus: { ...t.bonus, a: 15 }, hands: { ...t.hands, a: [c('n7'), c('n1'), c('n2')] } };
     const res = roundResult({ ...t, hands: { ...t.hands, b: [c('n7')] } }, ctx, 'bonus');
     expect(res.players.b!.score).toBe(0);
     expect(res.players.a!.score).toBe(7 + 1 + 2 + 15);
@@ -176,7 +176,7 @@ describe('All or nothing', () => {
         TYPES.filter((t) => t.action?.effect !== 'allOrNothing'),
       ),
     ).toBeNull();
-    expect(typeProblem(TYPES.find((t) => t.id === 'aon')!)).toBeNull();
+    expect(typeProblem(TYPES.find((t) => t.id === 'aonself')!)).toBeNull();
   });
 });
 
@@ -250,5 +250,86 @@ describe('Action cards that also count as numbers', () => {
   });
   it('the Number value is checked −99 to 999', () => {
     expect(typeProblem({ ...act('x', { effect: 'skip', asNumber: 1000 }) })).toBe('Number value is -99 to 999');
+  });
+});
+
+describe('Swap in three steps (2026-12-31 fix)', () => {
+  it('tap the player, tap the card to take, tap one of yours to give; the turn moves on only after', () => {
+    const { s, go } = table(['swap'], {}, { a: ['n1', 'n2'], b: ['n8'] });
+    let t = go(s, draw('a'), pick('a', 'b'));
+    t = go(t, take(t, 'a', 'b', '8'));
+    expect(t.pending).toMatchObject({ kind: 'giveBack', to: 'b' });
+    expect(t.active).toBe('a');
+    t = go(t, take(t, 'a', 'a', '2'));
+    expect(t.pending).toBeNull();
+    expect(labels(t, 'a')).toEqual(['1', '8']);
+    expect(labels(t, 'b')).toEqual(['2']);
+    expect(t.discard.map((x) => x.label)).toEqual(['SWAP']);
+    expect(t.active).toBe('b');
+    // Undo reverses the whole swap.
+    const u = go(t, { type: 'undo' });
+    expect(labels(u, 'a')).toEqual(['1', '2']);
+    expect(labels(u, 'b')).toEqual(['8']);
+    expect(u.deck.map((x) => x.label)).toEqual(['SWAP']);
+  });
+  it('the card just taken can not be given back', () => {
+    const { s, go } = table(['swap'], {}, { a: ['n1'], b: ['n8'] });
+    let t = go(s, draw('a'), pick('a', 'b'));
+    t = go(t, take(t, 'a', 'b', '8'));
+    expect(go(t, take(t, 'a', 'a', '8'))).toBe(t);
+  });
+  it('taking a duplicate does not bust before you give one back', () => {
+    const { s, go } = table(['swap'], {}, { a: ['n7', 'n1'], b: ['n7'] });
+    let t = go(s, draw('a'), pick('a', 'b'));
+    t = go(t, take(t, 'a', 'b', '7'));
+    expect(t.status.a).toBe('in');
+    expect(t.pending).toMatchObject({ kind: 'giveBack' });
+    t = go(t, { type: 'choose', by: 'a', card: t.hands.a!.find((x) => x.label === '7' && x.id !== (t.pending as { taken: string }).taken)!.id });
+    expect(t.status.a).toBe('in');
+    expect(t.status.b).toBe('in');
+  });
+  it('with no other cards you only take', () => {
+    const { s, go } = table(['swap'], {}, { b: ['n8'] });
+    let t = go(s, draw('a'), pick('a', 'b'));
+    t = go(t, take(t, 'a', 'b', '8'));
+    expect(t.pending).toBeNull();
+    expect(labels(t, 'a')).toEqual(['8']);
+  });
+  it('a Shield counts as a card to give when Shields can be stolen; not when they can not', () => {
+    const on = table(['swap'], {}, { a: ['shield'], b: ['n8'] });
+    let t = on.go(on.s, draw('a'), pick('a', 'b'));
+    t = on.go(t, take(t, 'a', 'b', '8'));
+    expect(t.pending).toMatchObject({ kind: 'giveBack' });
+    t = on.go(t, take(t, 'a', 'a', 'SHIE'));
+    expect(labels(t, 'b')).toEqual(['SHIE']);
+    const off = table(['swap'], { stealShields: false }, { a: ['shield'], b: ['n8'] });
+    t = off.go(off.s, draw('a'), pick('a', 'b'));
+    t = off.go(t, take(t, 'a', 'b', '8'));
+    expect(t.pending).toBeNull();
+    expect(labels(t, 'a')).toEqual(['SHIE', '8']);
+    const mixed = table(['swap'], { stealShields: false }, { a: ['shield', 'n2'], b: ['n8'] });
+    t = mixed.go(mixed.s, draw('a'), pick('a', 'b'));
+    t = mixed.go(t, take(t, 'a', 'b', '8'));
+    expect(go2(mixed, t, 'SHIE')).toBe(t); // a Shield can't be given when Shields can't change hands
+    t = mixed.go(t, take(t, 'a', 'a', '2'));
+    expect(labels(t, 'b')).toEqual(['2']);
+  });
+});
+const go2 = (m: ReturnType<typeof table>, t: RulesState, label: string) => m.go(t, take(t, 'a', 'a', label));
+
+describe('targets per effect (FR-22 AC-2, 2026-12-31)', () => {
+  it('moving a card needs another player; fixed effects target the drawer; the rest offer all four', () => {
+    expect(targetsOffered('swap')).toEqual(['other', 'next']);
+    expect(targetsOffered('steal')).toEqual(['other', 'next']);
+    expect(targetsOffered('give')).toEqual(['other', 'next']);
+    for (const e of ['drawN', 'putOut', 'skip', 'discard', 'discardAll'] as const) expect(targetsOffered(e)).toEqual(['any', 'other', 'self', 'next']);
+    for (const e of ['shield', 'drawAgain', 'allOrNothing'] as const) expect(fixedTarget(e)).toBe(true);
+  });
+  it('migration: a target no longer allowed becomes Another player; fixed effects become Yourself', () => {
+    expect(normalizeAction({ effect: 'swap', when: 'now', target: 'any' }).target).toBe('other');
+    expect(normalizeAction({ effect: 'give', when: 'now', target: 'self' }).target).toBe('other');
+    expect(normalizeAction({ effect: 'swap', when: 'now', target: 'next' }).target).toBe('next');
+    expect(normalizeAction({ effect: 'allOrNothing', when: 'now', target: 'other' }).target).toBe('self');
+    expect(normalizeAction({ effect: 'discard', when: 'now', target: 'self' }).target).toBe('self');
   });
 });
