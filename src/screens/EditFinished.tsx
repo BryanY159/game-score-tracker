@@ -22,7 +22,7 @@ import { MonopolyBoard } from '../games/monopoly/MonopolyBoard';
 import { EndEarly } from '../games/monopoly/EndEarly';
 import { monopolyState } from '../games/monopoly/scoring';
 import { outcomeFor } from '../games/outcome';
-import { requireGame } from '../games/registry';
+import { gameOf } from '../games/registry';
 import { FinalForm } from '../games/ticketToRide/FinalForm';
 import type { TtrFinal } from '../games/ticketToRide/scoring';
 import { ttrFinals } from '../games/outcome';
@@ -37,7 +37,7 @@ export function EditFinished() {
   if (bundle === undefined) return null;
   if (bundle === null || bundle.match.status !== 'finished') return <Navigate to="/history" replace />;
   if (bundle.match.gameKey === 'ticketToRide') return <TtrEdit bundle={bundle} />;
-  if (requireGame(bundle.match.gameKey).template === 'rounds') return <RoundsEdit bundle={bundle} />;
+  if (gameOf(bundle.match).template === 'rounds') return <RoundsEdit bundle={bundle} />;
   return <PlacementEdit bundle={bundle} />;
 }
 
@@ -62,7 +62,7 @@ function RoundsEdit({ bundle }: { bundle: MatchBundle }) {
 
   return (
     <GameScreen>
-      <GameHeader title={`Edit ${requireGame(match.gameKey).name}`} sub="Tap a round to change it" backTo={`/history/${match.id}`} />
+      <GameHeader title={`Edit ${gameOf(match).name}`} sub="Tap a round to change it" backTo={`/history/${match.id}`} />
       <GameBody className="gap-3 px-4 pt-2 pb-4">
         <ul className="m-0 flex list-none flex-col gap-2 p-0" aria-label="Totals">
           {outcome.rows.map((r) => (
@@ -95,7 +95,7 @@ function RoundsEdit({ bundle }: { bundle: MatchBundle }) {
           rules={match.gameKey === 'flip7' ? rulesOf(match.settings) : undefined}
           seats={seats}
           round={editing}
-          standings={match.gameKey === 'flip7' ? editorStandings(seats, rounds, editing, requireGame(match.gameKey).defaultTarget ?? 0) : undefined}
+          standings={match.gameKey === 'flip7' ? editorStandings(seats, rounds, editing, gameOf(match).defaultTarget ?? 0) : undefined}
           onClose={() => setEditing(null)}
           onSave={(entries) => {
             setRounds((rs) => rs.map((r) => (r.id === editing.id ? { ...r, entries } : r)));
@@ -160,7 +160,7 @@ function PlacementEdit({ bundle }: { bundle: MatchBundle }) {
 
   return (
     <GameScreen>
-      <GameHeader title={`Edit ${requireGame(match.gameKey).name}`} sub="Changes save when you tap Save" backTo={`/history/${match.id}`} />
+      <GameHeader title={`Edit ${gameOf(match).name}`} sub="Changes save when you tap Save" backTo={`/history/${match.id}`} />
       <GameBody className="gap-3 px-4 pt-2 pb-4">
         {monopoly ? (
           <MonopolyBoard seats={seats} state={monopoly} onBankrupt={(playerId) => setLog((l) => [...l, { type: 'bankrupt', playerId, at }])} />

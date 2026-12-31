@@ -17,6 +17,9 @@ import { clearSession, loadSession, saveSession, type TableSession } from '../do
 import type { CardType } from '../domain/decks/types';
 import { sortHand, type HandOrder } from '../domain/decks/handOrder';
 import { TableSetup } from './TableSetup';
+import { ChoiceDialog } from '../components/ChoiceDialog';
+import { saveDeckGame } from '../db/repos/deckGames';
+import { db } from '../db/schema';
 import { RulesBoard } from './RulesBoard';
 import { rulesOf, usesRules, type DeckRules } from '../domain/decks/rules/model';
 import { startRules } from '../domain/decks/rules/engine';
@@ -67,7 +70,7 @@ function TableScreen({ deckId, name, types, handOrder, rules }: { deckId: string
             rotations,
             phase: 'seats',
             state: startTable(types, ids, starter, seed),
-            ...(rules ? { rules: startRules(types, ids, starter, seed) } : {}),
+            ...(rules ? { rules: startRules(types, ids, starter, seed), startedAt: Date.now() } : {}),
           });
         }}
       />
@@ -77,14 +80,47 @@ function TableScreen({ deckId, name, types, handOrder, rules }: { deckId: string
     clearSession();
     navigate('/decks');
   };
+  // FR-22 AC-9: save a rules game, at its end or ended early, then show its results.
+  const save = async (endedEarly: boolean) => {
+    const r = session.rules!;
+    const id = await saveDeckGame(db, {
+      deckId,
+      deckName: name,
+      rules: rules!,
+      players: session.players,
+      rounds: r.rounds,
+      startedAt: session.startedAt ?? Date.now(),
+      endedAt: Date.now(),
+      endedEarly,
+    });
+    clearSession();
+    navigate(`/play/${id}/results`, { replace: true });
+  };
+  const played = !!session.rules?.rounds.length;
+  const over = !!session.rules?.gameOver;
   return (
     <>
       {rules && session.rules && session.phase === 'play' ? (
-        <RulesBoard session={session} setSession={setSession} landscape={landscape} onLeave={() => setLeaving(true)} types={types} handOrder={handOrder} rules={rules} />
+        <RulesBoard session={session} setSession={setSession} landscape={landscape} onLeave={() => setLeaving(true)} types={types} handOrder={handOrder} rules={rules} onResults={() => void save(false)} />
       ) : (
         <Board session={session} setSession={setSession} landscape={landscape} onLeave={() => setLeaving(true)} types={types} handOrder={handOrder} />
       )}
-      {leaving && <ConfirmDialog title="Leave the table?" body="Nothing is saved." confirmLabel="Leave" onCancel={() => setLeaving(false)} onConfirm={leave} />}
+      {leaving &&
+        (rules && played ? (
+          // AC-9: a rules game with a scored round can be saved; the round in play isn't.
+          <ChoiceDialog
+            title="Leave the game?"
+            body={over ? 'The game is over. Save it to History?' : 'Rounds played so far can be saved to History. The round in play is not saved.'}
+            choices={[
+              { label: over ? 'Save' : 'Save as ended early', onClick: () => void save(!over) },
+              { label: 'Discard', onClick: leave, secondary: true },
+            ]}
+            cancelLabel="Keep playing"
+            onCancel={() => setLeaving(false)}
+          />
+        ) : (
+          <ConfirmDialog title="Leave the table?" body="Nothing is saved." confirmLabel="Leave" onCancel={() => setLeaving(false)} onConfirm={leave} />
+        ))}
     </>
   );
 }

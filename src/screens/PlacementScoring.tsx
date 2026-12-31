@@ -19,7 +19,7 @@ import { MonopolyBoard } from '../games/monopoly/MonopolyBoard';
 import { EndEarly } from '../games/monopoly/EndEarly';
 import { monopolyState } from '../games/monopoly/scoring';
 import { outcomeFor } from '../games/outcome';
-import { requireGame } from '../games/registry';
+import { gameOf } from '../games/registry';
 import { useCelebrate } from '../components/Celebration';
 import { RoundsScoring } from './RoundsScoring';
 import { Flip7Scoring } from './Flip7Scoring';
@@ -34,7 +34,7 @@ export function PlayMatch() {
   if (bundle.match.status !== 'inProgress') return <Gone />;
   if (bundle.match.gameKey === 'flip7') return <Flip7Scoring bundle={bundle} />;
   if (bundle.match.gameKey === 'ticketToRide') return <TtrTurns bundle={bundle} />;
-  if (requireGame(bundle.match.gameKey).template === 'rounds') return <RoundsScoring bundle={bundle} />;
+  if (gameOf(bundle.match).template === 'rounds') return <RoundsScoring bundle={bundle} />;
   return <PlacementScoring bundle={bundle} />;
 }
 
@@ -55,7 +55,7 @@ export function Gone() {
 function PlacementScoring({ bundle }: { bundle: MatchBundle }) {
   const { match, seats } = bundle;
   const navigate = useNavigate();
-  const game = requireGame(match.gameKey);
+  const game = gameOf(match);
   const controls = useGameControls(match);
   const paused = match.pausedAt !== null;
   const outcome = outcomeFor(bundle);

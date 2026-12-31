@@ -17,13 +17,16 @@ import { COLOR_HEX } from '../domain/colors';
 import { ordinal } from '../domain/placement';
 import { elapsedMs, formatLength } from '../domain/timer';
 import { headline, outcomeFor, sharedNames } from '../games/outcome';
-import { requireGame } from '../games/registry';
+import { gameOf } from '../games/registry';
+import { deckSettings } from '../games/deck';
 import { Gone } from './PlacementScoring';
 
 export function Results() {
   const { matchId = '' } = useParams();
   const bundle = useLiveQuery(() => getMatchBundle(db, matchId), [matchId]);
   if (bundle === undefined) return null;
+  // FR-22 AC-9: a deck game is saved when it ends, so its results are shown finished.
+  if (bundle?.match.gameKey === 'deck' && bundle.match.status === 'finished') return <DeckResults bundle={bundle} />;
   if (bundle === null || bundle.match.status !== 'inProgress') return <Gone />;
   return <ResultsView bundle={bundle} />;
 }
@@ -32,7 +35,7 @@ export function Results() {
 function ResultsView({ bundle }: { bundle: MatchBundle }) {
   const { match, seats } = bundle;
   const navigate = useNavigate();
-  const game = requireGame(match.gameKey);
+  const game = gameOf(match);
   const [saving, setSaving] = useState(false);
   const outcome = outcomeFor(bundle);
   const [tieOpen, setTieOpen] = useState(true);
@@ -41,7 +44,7 @@ function ResultsView({ bundle }: { bundle: MatchBundle }) {
   useShortcuts('Results', [{ keys: 'P', label: 'Play again (finalizes this game first)', match: key('p'), enabled: ready, run: () => void playAgain() }]);
   if (!outcome.complete) return <Navigate to={`/play/${match.id}`} replace />;
   const tied = outcome.tie;
-  const isRounds = requireGame(match.gameKey).template === 'rounds';
+  const isRounds = gameOf(match).template === 'rounds';
   const handicapped = isRounds ? seats.filter((s) => s.mp.target !== null && s.mp.target !== game.defaultTarget) : [];
 
   async function decideTie(d: TieDecision) {
@@ -178,6 +181,72 @@ function ResultsView({ bundle }: { bundle: MatchBundle }) {
           }
         />
       )}
+    </GameScreen>
+  );
+}
+
+/** FR-22 AC-8, AC-9: a finished deck game. It's already saved; Play again goes back to the table. */
+function DeckResults({ bundle }: { bundle: MatchBundle }) {
+  const { match, seats } = bundle;
+  const navigate = useNavigate();
+  const game = gameOf(match);
+  const outcome = outcomeFor(bundle);
+  const { deckId } = deckSettings(match);
+  const podium: PodiumEntry[] = outcome.rows.slice(0, 3).map((r, i) => ({
+    key: r.seat.mp.id,
+    name: r.seat.player.name,
+    emoji: r.seat.player.emoji,
+    color: r.seat.mp.color,
+    place: r.place,
+    step: (i + 1) as 1 | 2 | 3,
+    secondary: r.value,
+  }));
+  const rest = outcome.rows.slice(podium.length);
+  return (
+    <GameScreen>
+      <header className="pt-safe flex flex-col items-center gap-0.5 px-5 pt-8 text-center">
+        <NoWrap truncate className="max-w-full text-[15px] text-text-2">
+          {`${game.name} · ${match.endedEarly ? 'Ended early' : 'Final results'}`}
+        </NoWrap>
+        <NoWrap as="h1" truncate className="m-0 max-w-full text-[30px] font-extrabold">
+          {headline(outcome)}
+        </NoWrap>
+        {sharedNames(outcome) && (
+          <NoWrap truncate className="max-w-full text-[17px] font-bold">
+            {sharedNames(outcome)}
+          </NoWrap>
+        )}
+        <NoWrap className="text-[15px] text-text-2">{outcome.subtitle}</NoWrap>
+      </header>
+      <main className="flex flex-1 flex-col pb-4">
+        <Podium entries={podium} />
+        <ul className="m-0 mt-3.5 flex list-none flex-col gap-2 px-4">
+          {rest.map((r) => (
+            <li key={r.seat.mp.id} className="flex h-12 items-center gap-2.5 rounded-3xl pr-4 pl-1.5 text-white" style={{ background: COLOR_HEX[r.seat.mp.color] }}>
+              <Avatar emoji={r.seat.player.emoji} size={36} />
+              <NoWrap truncate className="flex-1 text-base font-bold">
+                {ordinal(r.place)} · {r.seat.player.name}
+              </NoWrap>
+              <NoWrap className="tabular text-[14px]">{r.value}</NoWrap>
+            </li>
+          ))}
+        </ul>
+        <div className="mx-4 mt-4 grid grid-cols-2 gap-2">
+          <Tile label="Length" value={formatLength(elapsedMs(match))} />
+          <Tile label="Rounds" value={String(outcome.roundCount)} />
+        </div>
+        <p className="mx-4 mt-3 mb-0 rounded-2xl border-[1.5px] border-border px-3.5 py-3 text-[14px] leading-snug text-text-2">
+          {`Saved to History. ${seats.length} players.`}
+        </p>
+      </main>
+      <BottomToolbar>
+        <PrimaryToolButton icon={<PlayIcon />} className="!bg-surface !text-text" onClick={() => navigate(`/decks/${deckId}/table`, { replace: true })}>
+          Play again
+        </PrimaryToolButton>
+        <PrimaryToolButton icon={<CheckIcon />} onClick={() => navigate('/', { replace: true })}>
+          Done
+        </PrimaryToolButton>
+      </BottomToolbar>
     </GameScreen>
   );
 }

@@ -20,7 +20,7 @@ import { BlitzCard } from '../games/dutchBlitz/BlitzCard';
 import { RoundEditSheet, RoundsSheet } from '../games/dutchBlitz/RoundsSheets';
 import { blitzEntry, blitzInput, clampInput, totals, type BlitzInput } from '../games/dutchBlitz/scoring';
 import { outcomeFor } from '../games/outcome';
-import { requireGame } from '../games/registry';
+import { gameOf } from '../games/registry';
 import { useStandings } from '../hooks/useStandings';
 import { useFlip } from '../hooks/useFlip';
 
@@ -28,7 +28,7 @@ import { useFlip } from '../hooks/useFlip';
 export function RoundsScoring({ bundle }: { bundle: MatchBundle }) {
   const { match, seats, rounds } = bundle;
   const navigate = useNavigate();
-  const game = requireGame(match.gameKey);
+  const game = gameOf(match);
   const controls = useGameControls(match);
   const paused = match.pausedAt !== null;
   const outcome = outcomeFor(bundle);

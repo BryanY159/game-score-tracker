@@ -1,5 +1,6 @@
 import { PALETTE } from '../domain/colors';
-import type { GameDefinition, GameKey } from '../domain/types';
+import type { GameDefinition, GameKey, Match } from '../domain/types';
+import { deckGame } from './deck';
 
 /** Games are defined in code (intent: no in-app game builder). */
 export const GAMES: GameDefinition[] = [
@@ -73,6 +74,11 @@ export function requireGame(key: GameKey): GameDefinition {
   const g = getGame(key);
   if (!g) throw new Error(`Unknown game ${key}`);
   return g;
+}
+
+/** A match's game: a built-in one, or for deck games (FR-22 AC-9) one made from the match's snapshot. */
+export function gameOf(m: Pick<Match, 'gameKey' | 'settings'>): GameDefinition {
+  return m.gameKey === 'deck' ? deckGame(m) : requireGame(m.gameKey);
 }
 
 /**

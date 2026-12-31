@@ -14,7 +14,7 @@ import { endTime, filterHistory, groupByPeriod, type HistoryFilter } from '../do
 import { resultLine } from '../domain/summary';
 import { elapsedMs, formatLength } from '../domain/timer';
 import type { GameKey, Player } from '../domain/types';
-import { GAMES, requireGame } from '../games/registry';
+import { GAMES, gameOf } from '../games/registry';
 import { useLandscape } from '../hooks/useLandscape';
 import { MatchDetailPanel } from './MatchDetail';
 
@@ -56,6 +56,12 @@ export function History() {
                 {g.name}
               </Chip>
             ))}
+            {/* FR-22 AC-9: games played with deck rules, whatever the deck. */}
+            {all.some((b) => b.match.gameKey === 'deck') && (
+              <Chip active={filter.gameKey === 'deck'} onClick={() => setGame(filter.gameKey === 'deck' ? null : 'deck')}>
+                Decks
+              </Chip>
+            )}
           </div>
 
           {shown.length === 0 && <EmptyState title="No matching games" body="Try another game or player." />}
@@ -145,7 +151,7 @@ function HistoryRow({ b, onOpen, current = false }: { b: MatchBundle; onOpen: ()
       )}
       <span className="flex min-w-0 flex-1 flex-col">
         <NoWrap truncate className="text-base font-extrabold">
-          {requireGame(b.match.gameKey).name}
+          {gameOf(b.match).name}
         </NoWrap>
         <NoWrap truncate className="text-[13px] text-text-2">
           {resultLine(b)}

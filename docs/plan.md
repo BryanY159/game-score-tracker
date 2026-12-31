@@ -648,6 +648,11 @@ One PR per milestone, M21 first. Every milestone meets the definition of done at
 - **Screenshots:** results-deck-game, history-deck-game, stats-deck.
 - **Wrap-up:** the NFR-6 and 44 pt audit of all new screens, traceability rows, and the version code and phone checklist once it's live.
 
+*Built (2026-12-31):* M21–M26 are merged one PR at a time. Notes from building them:
+- **Rules table layout (M25):** a single info line under the name holds the totals, the shield and the bust reason or modifier note. The note truncates as a last resort in narrow strips (NFR-6); the status tag already says Bust. Each player's round result carries its own Next round (Results at the game's end), and Undo end round is the center button, so nothing covers the results with 3 or 4 players.
+- **Deck results (M26):** a rules game is saved finished when it ends, so the Results screen shows it read-only, with Play again (back to the table) and Done. MatchDetail has no Edit for deck games. The app has no notes or Delete UI for any game yet, so none was added here.
+- **History:** one **Decks** filter covers every deck's games. Stats lists each deck separately.
+
 ## 6. Changes made during batch 1 (M0–M4)
 
 *Batch 2 review (after M7), owner request:* a small PR before M8 adds Parcheesi triple doublets (spec FR-6 AC-6) and hold-to-repeat on every stepper (FR-18 AC-1). M10 adds the matching Parcheesi stat to FR-14 AC-5.
