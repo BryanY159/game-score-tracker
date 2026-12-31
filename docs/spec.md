@@ -257,6 +257,7 @@ Each profile has a name, an emoji, a color from the profile palette, and a hide-
 
 - AC-1: Export writes all data, soft-deleted records included, to one JSON file with a schema version. The file can be saved or shared through the iOS share sheet.
 - AC-2: Restore replaces all local data with a chosen export file, after the owner confirms.
+- AC-3 (2026-12-31): custom decks (FR-21) are included in exports and restores.
 
 ### FR-16 Merge import
 
@@ -265,7 +266,7 @@ Each profile has a name, an emoji, a color from the profile palette, and a hide-
 - AC-3: An automatic backup is saved before every merge.
 - AC-4: Players with the same name on both devices are flagged with a "Merge these?" prompt. Settings also has a tool to merge players later.
 - AC-5: How it works:
-  - Records are matched by id across players, games, seats, rounds and turn logs. Settings aren't merged: they're this device's preferences.
+  - Records are matched by id across players, games, seats, rounds, turn logs and custom decks (2026-12-31; the preview counts new decks). Settings aren't merged: they're this device's preferences.
   - If both copies have exactly the same `updatedAt`, this device's copy is kept, so merging can't flip-flop. Running the same merge twice changes nothing the second time.
   - The preview lists new games, new players, other new records, edits where the other device's copy is newer (taken), edits where this device's is newer (kept), and records already the same. "Merge" is disabled when there's nothing to merge.
   - The automatic backup is stored on this device (the newest 3 are kept, and they aren't part of exports). Settings offers **Undo last merge**, which restores it after a confirm.
@@ -327,6 +328,89 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
   - On the iPad, Tab may only move between text fields unless keyboard navigation is on in Settings. Nothing in FR-20 needs Tab to reach a button.
 - AC-8: Results: P is Play again, once any tie is settled.
 
+### FR-21 Custom decks (added 2026-12-31)
+
+- **AC-1 Scope.** A generic deck tool: no game rules, scoring, busts or card effects. Players apply their own rules, and the app only shuffles, deals and tracks turns. Nothing goes to History or Stats.
+- **AC-2 Entry.** A **Decks** button on Home, under New game, opens the Decks list. It's separate from the game picker.
+- **AC-3 Presets.** Only **Standard 52**: A, 2–10, J, Q, K in four suits (e.g. "A♠", "10♥"), one of each. The suits use palette colors: ♠ Blue, ♥ Red, ♣ Green, ♦ Orange. Presets are defined in code, can be played and duplicated, but can't be edited or deleted. No preset is based on any commercial game's deck.
+- **AC-4 Decks list.**
+  - Each row shows a sample card (the first card type with a count above 0), the name and the total card count, plus a "Preset" tag on presets.
+  - Each row has **Play**, **Table** and a menu with **Edit**, **Duplicate** and **Delete**. Delete asks to confirm and is a soft delete. Presets show only Play, Table and Duplicate.
+  - A **New deck** button opens the editor on an empty deck named "New deck".
+- **AC-5 Deck editor.**
+  - **Card types:** a label (1–4 characters, e.g. 0, 13, −5, +4, ×2, ½, A, Wild), a color from the profile palette, and a count of 0–99 with − and + steppers (hold to repeat, as FR-18). A count of 0 keeps the type in the list but out of the deck.
+  - **Add card:** one new type, label "?", count 1, the next palette color.
+  - **Add range:**
+    - From and To: any whole numbers, including 0 and negatives, in either direction.
+    - Step: a whole number of 1 or more, default 1.
+    - A count for each card, default 1.
+    - An optional prefix and suffix (e.g. "+", "×").
+    - Color: one for the whole range, or "cycle", which gives each value the next palette color in turn.
+    - A preview line ("0, 1, 2 … 12 · 13 cards") shows before adding. A range whose labels would exceed 4 characters is refused with a message. Minus signs are written "−" (U+2212).
+  - **Rows:** each can be edited, reordered by drag (the existing `SortableList`), duplicated or deleted. **Duplicate deck** sits in the editor's toolbar.
+  - **Live total:** a running card total. The deck is capped at **500 cards**: + buttons and Add range stop at the cap, with "500 cards max".
+  - **Save rules:** Save needs a name of 1–30 characters and at least one card. Leaving with unsaved changes asks to confirm.
+  - **No wrapping (NFR-6):** labels never wrap. 3–4 character labels use a smaller font size so they fit the card.
+- **AC-6 Solo play.**
+  - Tapping the deck flips the top card onto a face-up pile.
+  - A strip shows the last 8 flips, newest first.
+  - **Undo** returns the last flipped card to the top of the deck.
+  - **Shuffle in** returns every flipped card to the deck and shuffles it.
+  - **Reset** reshuffles the full deck (asks to confirm once anything is flipped).
+  - When the deck is empty, the deck shows "Empty · Shuffle in". No card counts are shown.
+- **AC-7 Table setup.**
+  - Pick the deck and 2–4 players, from saved profiles or guests (the existing setup picker).
+  - Pick **who goes first**.
+  - Then the **Seats** step: each area shows a large rotate arrow, and tapping it turns the area 90° until it faces its player. **Start** begins play.
+  - There are no rotate controls during play.
+- **AC-8 Layouts.** Areas sit along the screen's long edges.
+  - **Phone portrait:**
+    - 4 players: 2×2. The left areas face the left edge and the right areas face the right edge.
+    - 3 players: three equal horizontal strips, facing left, right, left by default.
+    - 2 players: left and right halves.
+  - **iPad landscape:** the same layouts turned to the top and bottom edges.
+  - The Seats step can turn any area to face any edge.
+- **AC-9 An area shows:** the emoji circle, the name, a status tag (**Your turn / Waiting / Out / Pick a player**) and the hand in draw order. The newest card is highlighted for about 1 s.
+  - No card counts appear anywhere.
+  - Cards wrap in rows. They shrink to a minimum of 44 pt as the hand grows; past that, the hand scrolls inside the area.
+- **AC-10 Turn order.**
+  - Clockwise from the starting player, skipping players who are out.
+  - The active area has the white ring (FR-8 AC-14a) and a slightly lighter background. Nothing is dimmed.
+  - Round 1 starts with the chosen player. Each later round starts with the next player in turn order after the previous round's starter, counting everyone, since everyone is back in.
+- **AC-11 Draw.**
+  - The active player taps empty space in their area to draw the top card into their hand. **The turn then passes.**
+  - Only the active area responds, and a second tap within 500 ms is ignored.
+- **AC-12 Go out.**
+  - Press and hold empty space in your own area (on your turn) for 0.6 s.
+  - A ring fills under your finger, and letting go early cancels it. Holding a card does nothing. No hint text.
+  - Going out keeps your hand and passes the turn.
+- **AC-13 Card actions.**
+  - On your turn, tap a card in your hand to lift it, then choose **Discard**, **Give** (then tap a player who isn't out) or ✕ to cancel.
+  - Neither action ends the turn.
+- **AC-14 The center deck button** is icon-only and round, where the areas meet. Tapping it opens these in the active area:
+  - **Deal to…:**
+    - Choose 1, 2 or 3, then tap a player who isn't out (yourself included). Eligible areas show "Tap to deal N".
+    - Cards go one at a time, about 150 ms apart (instant with Reduce Motion). The receiver's area shows "Dealt N by [Name]" for about 2 s.
+    - **A deal is out of turn:** the active player keeps their turn.
+  - **Put out…:** tap a player who isn't out (yourself included) to mark them out. Putting out the active player passes the turn.
+  - **Skip:** end the turn without drawing.
+- **AC-15 Undo.**
+  - The most recent action of any kind (draw, out, discard, give, deal, put out, skip) can be undone, one step only.
+  - A labeled button ("Undo draw", "Undo out", "Undo discard", "Undo give", "Undo deal", "Undo put out", "Undo skip") shows on the area of the player who acted, until the next action.
+  - Undo restores the exact state before the action: the deck order, hands, statuses and turn. So an undone draw puts that card back on top.
+- **AC-16 End of round.**
+  - When everyone is out, a center box reads "Everyone's out · End round", with a copy facing each side. It never ends automatically.
+  - **End round** moves every hand to the discard pile, brings everyone back in, and starts the next round with the next starter (AC-10).
+  - "Undo end round" shows in the center until the next round's first action.
+- **AC-17 Deck empty.**
+  - A draw or deal from an empty deck first shuffles the discard pile back in, with a short "Reshuffled" note in the center.
+  - If the discard pile is empty too, the deck button and draw do nothing, and the center shows "No cards left".
+- **AC-18 Leaving.** Back asks to confirm ("Leave the table? Nothing is saved."). The table state is kept only for this session, in `sessionStorage`, so an iOS reload brings it back. It's cleared when you leave. It's never written to the database, backups or history.
+- **AC-19 Comfort.**
+  - The screen stays awake during table play (Screen Wake Lock, re-requested when the app returns to the foreground).
+  - Reduce Motion turns deal and flip animations into instant changes.
+  - Tap targets are at least 44 pt, cards included.
+
 ## 4. Non-functional requirements
 
 - **NFR-1 Offline-first:** no feature needs a network connection after install.
@@ -348,7 +432,10 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
 | Round | matchId, number, dealerPlayerId (kept but unused since 2026-11-18), entries (per player: score, raw inputs (Flip 7 card entries may carry `giftCard`; Vengeance entries `lucky13`, `divideBy2`, `minus` and `flip7Choice`), flags), confirmed | belongs to Match |
 | TurnLog | matchId, entries (player, action, routeLength, at) | Ticket to Ride only, deleted when the game is finalized |
 | Settings | statsMinGames, backupReminder, lastBackupAt | single record |
+| Deck (FR-21) | name, cards (`{ id, label, color, count }[]`, in display order) | none; presets (Standard 52) are defined in code, not stored |
 | Backup (device only) | createdAt, reason, file (a full export) | automatic backups before a merge; not exported (schema v2) |
+
+Export and merge include `decks` (schema v2 adds the table; a v1 file restores with no decks). Table play (FR-21) is never stored, except a `sessionStorage` copy for the current session.
 
 `Match.log` is the per-game entry log for placement games (Parcheesi pawn steps and triple doublets; Monopoly bankruptcies and the end-early entry, which holds each remaining player's net worth, the final order and how a tie for first was settled), oldest first. The current state is replayed from it, so Undo (FR-5 AC-4) drops the last entry. Rounds games use the Round table instead: the round being entered is saved as an unconfirmed Round on every change, and Confirm Round marks it confirmed. Their `Match.log` holds only a tie decision (FR-11 AC-3) or, in Flip 7, an "extra round" entry (FR-11 AC-4), which applies while the number of confirmed rounds is unchanged, so editing the rounds asks again if a tie remains. Ticket to Ride uses TurnLog.
 
@@ -396,6 +483,8 @@ What goes in `details` depends on the game:
 | Charcoal button | `#1F2430` | `#3A3A3C` |
 | Link | Text color, underlined | Text color, underlined |
 
+**Deck cards (FR-21):** a rounded tile in a profile palette color, a white bold label and a 1.5 pt white inner border. Labels are 22 pt for 1–2 characters and 16 pt for 3–4, and never wrap. The Flip 7 tokens aren't used.
+
 **Piece colors:** game pieces use the palette's red, blue, green and gold (gold stands in for yellow). Ticket to Ride also uses Black `#1C1C1E`, which gets a light outline in dark mode.
 
 **Flip 7 tokens** (copied from the mockup). These are an exception to the "tokens only" rule, allowed **only on Flip 7's entry screens** (the card selector):
@@ -427,6 +516,7 @@ The cards keep these colors in dark mode, like real cards. The selected ring and
 10. Stats
 11. Players
 12. Settings and backup
+13. Decks list, deck editor, solo play, table setup, Seats and table (FR-21)
 
 ## 8. Flagged concerns
 
