@@ -1,5 +1,4 @@
-import { PALETTE } from '../colors';
-import type { PaletteColor } from '../types';
+import { DECK_HUES, type DeckColor } from './palette';
 import { MAX_CARDS, MAX_COUNT, MAX_LABEL, type Card, type CardType } from './types';
 
 export type NewId = () => string;
@@ -29,9 +28,9 @@ export interface RangeInput {
   prefix?: string;
   suffix?: string;
   /** One color for every value, or 'cycle' through the palette starting at `start`. */
-  color: PaletteColor | 'cycle';
+  color: DeckColor | 'cycle';
   /** Where the cycle starts (default: red). */
-  start?: PaletteColor;
+  start?: DeckColor;
 }
 
 export type RangeResult = { ok: true; types: CardType[]; labels: string[] } | { ok: false; error: string };
@@ -51,11 +50,11 @@ export function expandRange(r: RangeInput, newId: NewId = defaultId): RangeResul
   const long = labels.find((l) => [...l].length > MAX_LABEL);
   if (long) return { ok: false, error: `"${long}" is longer than ${MAX_LABEL} characters.` };
   if (labels.some((l) => !l.trim())) return { ok: false, error: 'Every card needs a label.' };
-  const first = PALETTE.indexOf(r.start ?? 'red');
+  const first = Math.max(0, DECK_HUES.indexOf(r.start ?? 'redLight'));
   const types = labels.map((label, i) => ({
     id: newId(),
     label,
-    color: r.color === 'cycle' ? PALETTE[(first + i) % PALETTE.length]! : r.color,
+    color: r.color === 'cycle' ? DECK_HUES[(first + i) % DECK_HUES.length]! : r.color,
     count: r.count,
   }));
   return { ok: true, types, labels };
@@ -78,14 +77,15 @@ export function rangePreview(r: RangeResult & { ok: true }): string {
 }
 
 /** The next palette color after the last row's (Add card). */
-export function nextColor(types: readonly CardType[]): PaletteColor {
+export function nextColor(types: readonly CardType[]): DeckColor {
   const last = types[types.length - 1];
-  return last ? PALETTE[(PALETTE.indexOf(last.color) + 1) % PALETTE.length]! : PALETTE[0]!;
+  // After a neutral (not in the hue list), start the hues again.
+  return last ? DECK_HUES[(DECK_HUES.indexOf(last.color) + 1) % DECK_HUES.length]! : DECK_HUES[0]!;
 }
 
 /** AC-5 Add card: one new type, "?", count 1 (0 if the deck is full). */
 export function newType(types: readonly CardType[], newId: NewId = defaultId): CardType {
-  return { id: newId(), label: '?', color: nextColor(types), count: roomLeft(types) > 0 ? 1 : 0 };
+  return { id: newId(), label: '', color: nextColor(types), count: roomLeft(types) > 0 ? 1 : 0 };
 }
 
 /** Sets a row's count within 0–99 and the deck cap. */

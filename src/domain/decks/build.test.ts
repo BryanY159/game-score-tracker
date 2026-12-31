@@ -32,11 +32,13 @@ describe('Add range (FR-21 AC-5)', () => {
     expect(expandRange({ from: 1, to: 2, step: 1, count: 100, color: 'red' }, id).ok).toBe(false);
     expect(expandRange({ from: 1.5, to: 2, step: 1, count: 1, color: 'red' }, id).ok).toBe(false);
   });
-  it('a count per value, and one color or a palette cycle', () => {
+  it('a count per value, and one color or a cycle through the 20 deck hues (§6)', () => {
     const one = expandRange({ from: 1, to: 3, step: 1, count: 2, color: 'teal' }, id);
     expect(one.ok && one.types.map((x) => [x.label, x.color, x.count])).toEqual([['1', 'teal', 2], ['2', 'teal', 2], ['3', 'teal', 2]]);
     const cyc = expandRange({ from: 0, to: 9, step: 1, count: 1, color: 'cycle' }, id);
-    expect(cyc.ok && cyc.types.map((x) => x.color)).toEqual(['red', 'blue', 'green', 'gold', 'purple', 'pink', 'teal', 'orange', 'red', 'blue']);
+    expect(cyc.ok && cyc.types.map((x) => x.color)).toEqual(['redLight', 'red', 'orangeLight', 'orange', 'gold', 'goldDark', 'limeLight', 'lime', 'greenLight', 'green']);
+    const fromPink = expandRange({ from: 0, to: 2, step: 1, count: 1, color: 'cycle', start: 'pinkLight' }, id);
+    expect(fromPink.ok && fromPink.types.map((x) => x.color)).toEqual(['pinkLight', 'pink', 'redLight']);
   });
   it('a count of 0 keeps the rows but adds no cards', () => {
     const r = addRange([], { from: 1, to: 3, step: 1, count: 0, color: 'red' }, id);
@@ -66,10 +68,12 @@ describe('editing card types', () => {
     const small = [t('A', 98)];
     expect(setCount(small, small[0]!.id, 200)[0]!.count).toBe(99);
   });
-  it('Add card: "?", count 1, the next palette color; count 0 when the deck is full', () => {
-    expect(newType([t('A', 1, 'blue')], id)).toMatchObject({ label: '?', color: 'green', count: 1 });
-    expect(newType([], id).color).toBe('red');
-    expect(nextColor([t('A', 1, 'orange')])).toBe('red');
+  it('Add card (AC-5a): an empty label, count 1, the next deck hue; count 0 when the deck is full', () => {
+    expect(newType([t('A', 1, 'blue')], id)).toMatchObject({ label: '', color: 'purpleLight', count: 1 });
+    expect(newType([], id).color).toBe('redLight');
+    expect(nextColor([t('A', 1, 'pink')])).toBe('redLight');
+    // After a neutral, the hues start again.
+    expect(nextColor([t('A', 1, 'charcoal')])).toBe('redLight');
     expect(newType([t('A', 99), t('B', 99), t('C', 99), t('D', 99), t('E', 99), t('F', 5)], id).count).toBe(0);
   });
   it('labels are 1–4 characters (emoji-safe)', () => {

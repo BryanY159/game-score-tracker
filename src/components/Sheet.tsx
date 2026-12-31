@@ -26,7 +26,8 @@ export function Sheet({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    ref.current?.focus();
+    // Keep a field that focused itself (autoFocus, so the iPhone keyboard opens); else focus the sheet.
+    if (!ref.current?.contains(document.activeElement)) ref.current?.focus();
   }, []);
   // A modal layer: Esc closes, and the screen's shortcuts wait underneath (FR-20).
   useShortcuts(title, [{ keys: 'Esc', label: 'Close', match: isEscape, run: onClose, whileTyping: true }], { modal: true });
