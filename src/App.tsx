@@ -17,6 +17,7 @@ import { MatchDetail } from './screens/MatchDetail';
 import { EditFinished } from './screens/EditFinished';
 import { Decks } from './screens/Decks';
 import { DeckEditorRoute } from './screens/DeckEditor';
+import { DeckSoloRoute } from './screens/DeckSolo';
 
 /** Screens with the tab bar. Game screens (later milestones) render without it. */
 function TabLayout() {
@@ -52,6 +53,7 @@ export function App() {
         <Route path="decks" element={<Decks />} />
         <Route path="decks/new" element={<DeckEditorRoute />} />
         <Route path="decks/:deckId/edit" element={<DeckEditorRoute />} />
+        <Route path="decks/:deckId/play" element={<DeckSoloRoute />} />
         <Route path="history/:matchId" element={<MatchDetail />} />
         <Route path="history/:matchId/edit" element={<EditFinished />} />
         <Route path="new" element={<GamePicker />} />

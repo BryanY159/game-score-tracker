@@ -72,14 +72,17 @@ test('build a deck: Add card, two ranges (one cycling colors), edit a label, reo
   // Reorder with the keyboard: Wild to the top.
   const grip = page.getByRole('button', { name: 'Drag card Wild to reorder' }).first();
   await grip.focus();
-  await page.keyboard.press('Space');
-  await page.waitForTimeout(150);
-  for (let i = 0; i < 10; i++) {
-    await page.keyboard.press('ArrowUp');
-    await page.waitForTimeout(60);
-  }
-  await page.waitForTimeout(150);
-  await page.keyboard.press('Space');
+  // dnd-kit announces each step in its live region: wait for every announcement instead of
+  // sleeping, so a slow runner can't drop a move.
+  const live = page.locator('[id^="DndLiveRegion"]');
+  const step = async (key: string) => {
+    const before = await live.textContent();
+    await page.keyboard.press(key);
+    await expect.poll(() => live.textContent()).not.toBe(before);
+  };
+  await step('Space');
+  for (let i = 0; i < 10; i++) await step('ArrowUp');
+  await step('Space');
   await expect.poll(() => typeRows(page).then((r) => r[0])).toBe('Wild');
   await expectLayoutClean(page);
   await page.getByRole('button', { name: 'Save' }).click();

@@ -65,6 +65,9 @@ export function Decks() {
                     {row.preset && <NoWrap className="rounded-full bg-surface px-2 py-0.5 text-[11px] font-extrabold text-text">Preset</NoWrap>}
                   </span>
                 </div>
+                <Button variant="outline" aria-label={`Play ${row.name}`} disabled={!sample} onClick={() => navigate(`/decks/${row.id}/play`)}>
+                  Play
+                </Button>
                 <IconButton label={`More for ${row.name}`} onClick={() => setMenu(row)}>
                   <span aria-hidden="true" className="text-xl leading-none font-extrabold">
                     ⋯
