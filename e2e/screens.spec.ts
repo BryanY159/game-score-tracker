@@ -13,7 +13,7 @@ import { FLIP7_CARDS, FLIP7_FLIPMAS, FLIP7_FLIPMAS_DONE, FLIP7_NEAR, FLIP7_NEAR_
 import { TTR_END, TTR_FINAL_ROUND, TTR_FIVE, TTR_MID, TTR_TIE } from './fixtures/ticketToRide';
 import { STATS_FLIP7, STATS_HISTORY } from './fixtures/stats';
 import { IPAD_FILE } from './fixtures/merge';
-import { DECKS, NEAR_CAP, NUMBERS } from './fixtures/decks';
+import { DECKS, NEAR_CAP, NUMBERS, TINY } from './fixtures/decks';
 import { HISTORY, merge, PARCHEESI_DONE, PARCHEESI_MID, PARCHEESI_PAUSED, RECENT } from './fixtures/parcheesi';
 
 /**
@@ -369,6 +369,25 @@ const SCREENS: Screen[] = [
     },
   },
   { name: 'deck-cap-reached', hash: `#/decks/${NEAR_CAP.id}/edit`, ready: 'Edit deck', seed: { decks: [{ ...NEAR_CAP, cards: [...NEAR_CAP.cards, { id: 'cap6', label: 'Wild', color: 'purple' as const, count: 5 }] }] } },
+  { name: 'solo-fresh', hash: '#/decks/preset:standard52/play', ready: 'Standard 52' },
+  {
+    name: 'solo-mid',
+    hash: `#/decks/${NUMBERS.id}/play`,
+    ready: 'Numbers and symbols',
+    seed: DECKS,
+    act: async (page: Page) => {
+      for (let i = 0; i < 9; i++) await page.getByRole('button', { name: 'Flip the top card' }).click();
+    },
+  },
+  {
+    name: 'solo-empty',
+    hash: `#/decks/${TINY.id}/play`,
+    ready: 'Tiny',
+    seed: DECKS,
+    act: async (page: Page) => {
+      for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Flip the top card' }).click();
+    },
+  },
   // One-column pills (2026-12-27): name and chip on the left, badge and total on the right.
   { name: 'pill-mix-two', hash: `#/play/${PILL_MIX_TWO.matches[0]!.id}`, ready: 'Flip 7', seed: PILL_MIX_TWO },
   { name: 'pill-mix-three', hash: `#/play/${PILL_MIX_THREE.matches[0]!.id}`, ready: 'Flip 7', seed: PILL_MIX_THREE },
