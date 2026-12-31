@@ -16,10 +16,31 @@ import { createDeck, DeckValidationError, getDeck, updateDeck } from '../db/repo
 import { addRange, copyName, duplicateCards, duplicateType, nextColor, newType, rangePreview, roomLeft, setCount, totalCards, validLabel } from '../domain/decks/build';
 import { MAX_CARDS, MAX_COUNT, MAX_LABEL, MAX_NAME, type CardType } from '../domain/decks/types';
 import { handOrderOf, type HandOrder } from '../domain/decks/handOrder';
+import {
+  alwaysKept,
+  DEFAULT_ACTION,
+  DEFAULT_RULES,
+  defaultMod,
+  EFFECT_LABEL,
+  EFFECTS,
+  fixedTarget,
+  kindOf,
+  normalizeAction,
+  pointsOf,
+  rulesOf,
+  TARGET_LABEL,
+  TARGETS,
+  typeProblem,
+  type ActionSpec,
+  type CardKind,
+  type DeckRules,
+  type Effect,
+  type Modifier,
+} from '../domain/decks/rules/model';
+import { DeckRulesTab } from './DeckRulesTab';
 import { DECK_HUES, type DeckColor } from '../domain/decks/palette';
 import { plural } from './Decks';
-
-const field = 'h-11 w-full rounded-[14px] border-[1.5px] border-border bg-bg px-3 text-[17px] text-text outline-none focus:border-text';
+import { field, IntField, NumField, toInt } from '../components/DeckFields';
 
 /** A hyphen typed before a number becomes the real minus sign the app uses ("−5"). */
 export function normalizeLabel(label: string): string {
@@ -37,10 +58,14 @@ function DeckEditor() {
   const { deckId } = useParams();
   const navigate = useNavigate();
   const isNew = !deckId;
-  const [loaded, setLoaded] = useState<{ name: string; cards: CardType[]; handOrder: HandOrder } | null>(isNew ? { name: 'New deck', cards: [], handOrder: 'draw' } : null);
+  const [loaded, setLoaded] = useState<{ name: string; cards: CardType[]; handOrder: HandOrder; rules: DeckRules } | null>(
+    isNew ? { name: 'New deck', cards: [], handOrder: 'draw', rules: DEFAULT_RULES } : null,
+  );
   const [name, setName] = useState('New deck');
   const [rows, setRows] = useState<CardType[]>([]);
   const [handOrder, setHandOrder] = useState<HandOrder>('draw');
+  const [rules, setRules] = useState<DeckRules>(DEFAULT_RULES);
+  const [tab, setTab] = useState<'cards' | 'rules'>('cards');
   const [error, setError] = useState('');
   const [editing, setEditing] = useState<string | null>(null);
   const [rowMenu, setRowMenu] = useState<CardType | null>(null);
@@ -53,14 +78,20 @@ function DeckEditor() {
     if (isNew) return;
     void getDeck(db, deckId!).then((d) => {
       if (!d) return setMissing(true);
-      setLoaded({ name: d.name, cards: d.cards, handOrder: handOrderOf(d) });
+      setLoaded({ name: d.name, cards: d.cards, handOrder: handOrderOf(d), rules: rulesOf(d) });
+      setRules(rulesOf(d));
       setName(d.name);
       setHandOrder(handOrderOf(d));
       setRows(d.cards);
     });
   }, [deckId, isNew]);
 
-  const dirty = useMemo(() => !!loaded && (name !== loaded.name || handOrder !== loaded.handOrder || JSON.stringify(rows) !== JSON.stringify(loaded.cards)), [loaded, name, rows, handOrder]);
+  const dirty = useMemo(
+    () =>
+      !!loaded &&
+      (name !== loaded.name || handOrder !== loaded.handOrder || JSON.stringify(rules) !== JSON.stringify(loaded.rules) || JSON.stringify(rows) !== JSON.stringify(loaded.cards)),
+    [loaded, name, rows, handOrder, rules],
+  );
   const total = totalCards(rows);
   const full = roomLeft(rows) === 0;
   const change = (next: CardType[]) => {
@@ -77,10 +108,12 @@ function DeckEditor() {
   }
   if (!loaded) return null;
 
+  // Untouched rules are stored as none, like an older deck.
+  const storedRules = JSON.stringify(rules) === JSON.stringify(DEFAULT_RULES) ? null : rules;
   async function save() {
     try {
-      if (isNew) await createDeck(db, { name, cards: rows, handOrder });
-      else await updateDeck(db, deckId!, { name, cards: rows, handOrder });
+      if (isNew) await createDeck(db, { name, cards: rows, handOrder, rules: storedRules });
+      else await updateDeck(db, deckId!, { name, cards: rows, handOrder, rules: storedRules });
       navigate('/decks');
     } catch (e) {
       if (e instanceof DeckValidationError) setError(e.message);
@@ -90,7 +123,10 @@ function DeckEditor() {
   async function duplicateDeck() {
     setDupConfirm(false);
     try {
-      const copy = await createDeck(db, { name: copyName(name), cards: duplicateCards(rows), handOrder });
+      const cards = duplicateCards(rows);
+      // The copy's card types get new ids: keep the bust card pointing at its copy.
+      const bustType = storedRules?.bustType ? (cards[rows.findIndex((r) => r.id === storedRules.bustType)]?.id ?? null) : null;
+      const copy = await createDeck(db, { name: copyName(name), cards, handOrder, rules: storedRules && { ...storedRules, bustType } });
       navigate(`/decks/${copy.id}/edit`, { replace: true });
     } catch (e) {
       if (e instanceof DeckValidationError) setError(e.message);
@@ -117,82 +153,107 @@ function DeckEditor() {
             className={field}
           />
         </label>
-        <div className="flex flex-col gap-1">
-          <NoWrap className="text-[13px] font-bold text-text-2">Hand order</NoWrap>
-          <Segmented
-            label="Hand order"
-            value={handOrder}
-            onChange={setHandOrder}
-            columns={2}
-            options={[
-              { value: 'draw', label: 'Draw order' },
-              { value: 'high', label: 'Value high to low' },
-              { value: 'low', label: 'Value low to high' },
-              { value: 'grouped', label: 'Grouped' },
-            ]}
-          />
-        </div>
-        <div className="flex items-baseline justify-between gap-2" aria-live="polite">
-          <NoWrap className="tabular text-[17px] font-extrabold" data-testid="deck-total">
-            {plural(total, 'card')}
-          </NoWrap>
-          {full && <NoWrap className="text-[14px] font-bold text-text-2">{MAX_CARDS} cards max</NoWrap>}
-        </div>
-        {rows.length > 0 ? (
-          <SortableList
-            items={rows}
-            getId={(r) => r.id}
-            getLabel={(r) => (r.label ? `card ${r.label}` : 'card with no label')}
-            onReorder={change}
-            render={(r) => (
-              <div className="flex flex-col" data-type-row={r.label}>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setEditing(r.id)}
-                    aria-label={r.label ? `Edit card ${r.label}` : 'Edit card with no label'}
-                    className="flex h-[60px] shrink-0 items-center rounded-[10px]"
-                  >
-                    <DeckCard label={r.label} color={r.color} />
-                  </button>
-                  <span className="flex-1" />
-                  <Stepper
-                    value={r.count}
-                    min={0}
-                    max={Math.min(MAX_COUNT, r.count + roomLeft(rows))}
-                    label={`${r.label || 'unlabeled'} cards`}
-                    onChange={(v) => change(setCount(rows, r.id, v))}
-                  />
-                  <IconButton label={r.label ? `More for card ${r.label}` : 'More for card with no label'} onClick={() => setRowMenu(r)}>
-                    <span aria-hidden="true" className="text-xl leading-none font-extrabold">
-                      ⋯
-                    </span>
-                  </IconButton>
-                </div>
-                {/* AC-5a: an empty label can't be saved. Its own line, so it never squeezes the row (NFR-6). */}
-                {!r.label && <NoWrap className="text-[14px] font-extrabold text-red">Add a label</NoWrap>}
-              </div>
+        <Segmented
+          label="Deck editor"
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: 'cards', label: 'Cards' },
+            { value: 'rules', label: rules.useRules ? 'Rules · On' : 'Rules' },
+          ]}
+        />
+        {tab === 'cards' ? (
+          <>
+            <div className="flex flex-col gap-1">
+              <NoWrap className="text-[13px] font-bold text-text-2">Hand order</NoWrap>
+              <Segmented
+                label="Hand order"
+                value={handOrder}
+                onChange={setHandOrder}
+                columns={2}
+                options={[
+                  { value: 'draw', label: 'Draw order' },
+                  { value: 'high', label: 'Value high to low' },
+                  { value: 'low', label: 'Value low to high' },
+                  { value: 'grouped', label: 'Grouped' },
+                ]}
+              />
+            </div>
+            <div className="flex items-baseline justify-between gap-2" aria-live="polite">
+              <NoWrap className="tabular text-[17px] font-extrabold" data-testid="deck-total">
+                {plural(total, 'card')}
+              </NoWrap>
+              {full && <NoWrap className="text-[14px] font-bold text-text-2">{MAX_CARDS} cards max</NoWrap>}
+            </div>
+            {rows.length > 0 ? (
+              <SortableList
+                items={rows}
+                getId={(r) => r.id}
+                getLabel={(r) => (r.label ? `card ${r.label}` : 'card with no label')}
+                onReorder={change}
+                render={(r) => (
+                  <div className="flex flex-col" data-type-row={r.label}>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditing(r.id)}
+                        aria-label={r.label ? `Edit card ${r.label}` : 'Edit card with no label'}
+                        className="flex h-[60px] shrink-0 items-center rounded-[10px]"
+                      >
+                        <DeckCard label={r.label} color={r.color} />
+                      </button>
+                      {/* FR-22: what the card does, when it isn't a plain Number worth its label. */}
+                      <NoWrap className="min-w-0 flex-1 text-[14px] font-bold text-text-2" data-kind-tag="">
+                        {kindTag(r)}
+                      </NoWrap>
+                      <Stepper
+                        value={r.count}
+                        min={0}
+                        max={Math.min(MAX_COUNT, r.count + roomLeft(rows))}
+                        label={`${r.label || 'unlabeled'} cards`}
+                        onChange={(v) => change(setCount(rows, r.id, v))}
+                      />
+                      <IconButton label={r.label ? `More for card ${r.label}` : 'More for card with no label'} onClick={() => setRowMenu(r)}>
+                        <span aria-hidden="true" className="text-xl leading-none font-extrabold">
+                          ⋯
+                        </span>
+                      </IconButton>
+                    </div>
+                    {/* AC-5a: an empty label can't be saved. Its own line, so it never squeezes the row (NFR-6). */}
+                    {!r.label && <NoWrap className="text-[14px] font-extrabold text-red">Add a label</NoWrap>}
+                  </div>
+                )}
+              />
+            ) : (
+              <p className="m-0 rounded-[20px] bg-surface px-4 py-6 text-center text-[15px] text-text-2">Add cards one at a time, or a range of numbers.</p>
             )}
-          />
+            <div className="grid grid-cols-2 gap-2">
+              <Button
+                variant="outline"
+                onClick={() => {
+                  // FR-21 AC-5a: the new card's label sheet opens at once, empty and focused.
+                  const t = newType(rows);
+                  change([...rows, t]);
+                  setEditing(t.id);
+                }}
+              >
+                Add card
+              </Button>
+              <Button variant="outline" disabled={full} onClick={() => setRangeOpen(true)}>
+                Add range
+              </Button>
+            </div>
+          </>
         ) : (
-          <p className="m-0 rounded-[20px] bg-surface px-4 py-6 text-center text-[15px] text-text-2">Add cards one at a time, or a range of numbers.</p>
-        )}
-        <div className="grid grid-cols-2 gap-2">
-          <Button
-            variant="outline"
-            onClick={() => {
-              // FR-21 AC-5a: the new card's label sheet opens at once, empty and focused.
-              const t = newType(rows);
-              change([...rows, t]);
-              setEditing(t.id);
+          <DeckRulesTab
+            rules={rules}
+            types={rows}
+            onChange={(r) => {
+              setRules(r);
+              setError('');
             }}
-          >
-            Add card
-          </Button>
-          <Button variant="outline" disabled={full} onClick={() => setRangeOpen(true)}>
-            Add range
-          </Button>
-        </div>
+          />
+        )}
         {error && (
           <p role="alert" className="m-0 text-[15px] font-bold text-text">
             {error}
@@ -211,7 +272,12 @@ function DeckEditor() {
       </BottomToolbar>
 
       {editingRow && (
-        <LabelSheet row={editingRow} onClose={() => setEditing(null)} onSave={(patch) => change(rows.map((r) => (r.id === editingRow.id ? { ...r, ...patch } : r)))} />
+        <CardSheet
+          row={editingRow}
+          maxCount={Math.min(MAX_COUNT, editingRow.count + roomLeft(rows))}
+          onClose={() => setEditing(null)}
+          onSave={(patch) => change(rows.map((r) => (r.id === editingRow.id ? { ...r, ...patch } : r)))}
+        />
       )}
       {rowMenu && (
         <Sheet title={rowMenu.label ? `Card ${rowMenu.label}` : 'Card with no label'} onClose={() => setRowMenu(null)} closeLabel="Close">
@@ -269,19 +335,55 @@ function DeckEditor() {
   );
 }
 
-/** Edit one card type's label and color. */
-function LabelSheet({ row, onClose, onSave }: { row: CardType; onClose: () => void; onSave: (patch: Pick<CardType, 'label' | 'color'>) => void }) {
+const SHORT_EFFECT: Record<Effect, string> = {
+  give: 'Give',
+  skip: 'Skip',
+  drawN: 'Draw',
+  putOut: 'Put out',
+  shield: 'Shield',
+  drawAgain: 'Again',
+  swap: 'Swap',
+  discard: 'Discard',
+};
+/** A short tag for a card row: "12 pts", "×2", "+4", "Skip", "Draw 2". Empty for a Number worth its label. */
+export function kindTag(t: CardType): string {
+  const k = kindOf(t);
+  if (k === 'modifier') return t.mod ? (t.mod.op === 'times' ? `×${t.mod.n}` : `${t.mod.n < 0 ? '−' : '+'}${Math.abs(t.mod.n)}`) : '';
+  if (k === 'action') return t.action ? (t.action.effect === 'drawN' ? `Draw ${t.action.n ?? 2}` : SHORT_EFFECT[t.action.effect]) : '';
+  return t.points !== undefined && t.points !== pointsOf({ label: t.label }) ? `${t.points} pts` : '';
+}
+
+/** FR-22 AC-2: one card type's properties: label, color, count and kind (Number, Modifier, Action). */
+function CardSheet({ row, maxCount, onClose, onSave }: { row: CardType; maxCount: number; onClose: () => void; onSave: (patch: Partial<CardType>) => void }) {
   const [label, setLabel] = useState(row.label);
   const [color, setColor] = useState<DeckColor>(row.color);
+  const [count, setCount] = useState(row.count);
+  const [kind, setKind] = useState<CardKind>(kindOf(row));
+  // Points stay "from the label" until they're edited.
+  const [points, setPoints] = useState<number | undefined>(row.points);
+  const [mod, setMod] = useState<Modifier>(row.mod ?? defaultMod(row.label));
+  const [action, setAction] = useState<ActionSpec>(normalizeAction(row.action ?? DEFAULT_ACTION));
   const armed = useRef(false);
   const clean = normalizeLabel(label);
   // An empty label may be kept for now (the row then says "Add a label"); Save refuses it.
-  const ok = clean === '' || validLabel(clean);
+  const labelOk = clean === '' || validLabel(clean);
+  const patch: Partial<CardType> = {
+    label: clean,
+    color,
+    count,
+    kind,
+    points: kind === 'number' ? points : row.points,
+    mod: kind === 'modifier' ? mod : row.mod,
+    action: kind === 'action' ? normalizeAction(action) : row.action,
+  };
+  const problem = typeProblem({ ...row, ...patch } as CardType);
+  const ok = labelOk && !problem;
   const done = () => {
     if (!ok) return;
-    onSave({ label: clean, color });
+    onSave(patch);
     onClose();
   };
+  const setEffect = (effect: Effect) => setAction(normalizeAction({ ...action, effect }));
   return (
     <Sheet
       title="Edit card"
@@ -324,42 +426,102 @@ function LabelSheet({ row, onClose, onSave }: { row: CardType; onClose: () => vo
             />
           </label>
         </div>
-        {!ok && <p className="m-0 text-[14px] font-bold text-text-2">Use 1 to {MAX_LABEL} characters.</p>}
+        {!labelOk && <p className="m-0 text-[14px] font-bold text-text-2">Use 1 to {MAX_LABEL} characters.</p>}
         <DeckColorGrid value={color} onChange={setColor} />
+        <div className="flex items-center justify-between gap-3">
+          <NoWrap className="text-[13px] font-bold text-text-2">Count</NoWrap>
+          <Stepper value={count} min={0} max={maxCount} label={`${clean || 'unlabeled'} cards`} onChange={setCount} />
+        </div>
+        <div className="flex flex-col gap-2">
+          <NoWrap className="text-[13px] font-bold text-text-2">Kind (used when the deck has rules)</NoWrap>
+          <Segmented
+            label="Kind"
+            value={kind}
+            onChange={setKind}
+            options={[
+              { value: 'number', label: 'Number' },
+              { value: 'modifier', label: 'Modifier' },
+              { value: 'action', label: 'Action' },
+            ]}
+          />
+        </div>
+        {kind === 'number' && <NumField label="Points" signed value={points ?? pointsOf({ label: clean })} onChange={(n) => setPoints(n)} />}
+        {kind === 'modifier' && (
+          <div className="flex flex-col gap-2">
+            <Segmented
+              label="Modifier"
+              value={mod.op}
+              onChange={(op) => setMod({ op, n: op === 'times' ? 2 : mod.op === 'plus' ? mod.n : 1 })}
+              options={[
+                { value: 'plus', label: '+N' },
+                { value: 'times', label: '×N' },
+              ]}
+            />
+            <NumField label={mod.op === 'plus' ? 'N (−99 to 99)' : 'N (2 to 5)'} signed={mod.op === 'plus'} value={mod.n} onChange={(n) => setMod({ ...mod, n })} />
+          </div>
+        )}
+        {kind === 'action' && (
+          <div className="flex flex-col gap-3">
+            <div role="radiogroup" aria-label="Effect" className="flex flex-col gap-1">
+              <NoWrap className="text-[13px] font-bold text-text-2">Effect</NoWrap>
+              {EFFECTS.map((e) => (
+                <button
+                  key={e}
+                  type="button"
+                  role="radio"
+                  aria-checked={action.effect === e}
+                  onClick={() => setEffect(e)}
+                  className={`flex h-11 items-center justify-between gap-2 rounded-[12px] px-3 text-left text-[15px] ${action.effect === e ? 'bg-surface font-extrabold' : 'font-bold'}`}
+                >
+                  <NoWrap className="min-w-0">{EFFECT_LABEL[e]}</NoWrap>
+                  {action.effect === e && (
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true">
+                      <path d="M5 12l5 5L19 7" />
+                    </svg>
+                  )}
+                </button>
+              ))}
+            </div>
+            {action.effect === 'drawN' && <NumField label="N (1 to 5)" value={action.n ?? NaN} onChange={(n) => setAction({ ...action, n })} />}
+            {alwaysKept(action.effect) ? (
+              <p className="m-0 text-[14px] text-text-2">Always kept: it cancels your next bust by itself.</p>
+            ) : (
+              <div className="flex flex-col gap-2">
+                <NoWrap className="text-[13px] font-bold text-text-2">When drawn</NoWrap>
+                <Segmented
+                  label="When drawn"
+                  value={action.when}
+                  onChange={(when) => setAction({ ...action, when })}
+                  options={[
+                    { value: 'now', label: 'Resolve now' },
+                    { value: 'keep', label: 'Keep' },
+                  ]}
+                />
+              </div>
+            )}
+            {!fixedTarget(action.effect) && (
+              <div className="flex flex-col gap-2">
+                <NoWrap className="text-[13px] font-bold text-text-2">Target</NoWrap>
+                <Segmented
+                  label="Target"
+                  value={action.target}
+                  onChange={(target) => setAction({ ...action, target })}
+                  columns={2}
+                  options={TARGETS.map((t) => ({ value: t, label: TARGET_LABEL[t] }))}
+                />
+              </div>
+            )}
+          </div>
+        )}
+        {problem && (
+          <p role="alert" className="m-0 text-[14px] font-bold text-text">
+            {problem}
+          </p>
+        )}
       </div>
     </Sheet>
   );
 }
-
-/** A whole number field with a ± button (the iPhone number pad has no minus key). */
-function IntField({ label, value, onChange, signed = false }: { label: string; value: string; onChange: (v: string) => void; signed?: boolean }) {
-  return (
-    <label className="flex min-w-0 flex-col gap-1">
-      <NoWrap className="text-[13px] font-bold text-text-2">{label}</NoWrap>
-      <span className="flex gap-1">
-        {signed && (
-          <button
-            type="button"
-            aria-label={`Change the sign of ${label}`}
-            onClick={() => onChange(value.startsWith('−') || value.startsWith('-') ? value.slice(1) : `−${value}`)}
-            className="h-11 w-11 shrink-0 rounded-[14px] bg-surface text-[17px] font-extrabold text-text"
-          >
-            ±
-          </button>
-        )}
-        <input
-          value={value}
-          inputMode="numeric"
-          autoComplete="off"
-          aria-label={label}
-          onChange={(e) => onChange(e.target.value.replace(/[^0-9−-]/g, ''))}
-          className={`${field} tabular min-w-0`}
-        />
-      </span>
-    </label>
-  );
-}
-const toInt = (v: string): number => (v.trim() === '' || v === '−' || v === '-' ? NaN : Number(v.replace('−', '-')));
 
 /** AC-5 Add range: from, to, step, a count each, a prefix or suffix, one color or a palette cycle. */
 function RangeSheet({ rows, onClose, onAdd }: { rows: CardType[]; onClose: () => void; onAdd: (rows: CardType[]) => void }) {

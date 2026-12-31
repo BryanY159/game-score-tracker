@@ -56,8 +56,8 @@ test('build a deck: Add card, two ranges (one cycling colors), edit a label, reo
   // Add card opens its label sheet at once (AC-5a); label it "Wild".
   await page.getByRole('button', { name: 'Add card' }).click();
   const edit = page.getByRole('dialog', { name: 'Edit card' });
-  await expect(edit.getByRole('textbox')).toBeFocused();
-  await edit.getByRole('textbox').fill('Wild');
+  await expect(edit.getByRole('textbox', { name: /^Label/ })).toBeFocused();
+  await edit.getByRole('textbox', { name: /^Label/ }).fill('Wild');
   await edit.getByRole('button', { name: 'Done' }).click();
   await expect(total(page)).toHaveText('16 cards');
   // A count of 0 keeps the row but not the cards.
@@ -120,7 +120,7 @@ test('the 500-card cap: + stops, Add range is off, "500 cards max" shows', async
   await expect(more).toBeDisabled(); // 99 already
   await page.getByRole('button', { name: 'Fewer 1 cards' }).click();
   await page.getByRole('button', { name: 'Add card' }).click(); // 494 + 1
-  await page.getByRole('dialog', { name: 'Edit card' }).getByRole('textbox').fill('Z');
+  await page.getByRole('dialog', { name: 'Edit card' }).getByRole('textbox', { name: /^Label/ }).fill('Z');
   await page.getByRole('button', { name: 'Done' }).click();
   for (let i = 0; i < 5; i++) await page.getByRole('button', { name: 'More Z cards' }).click();
   await expect(total(page)).toHaveText('500 cards');
@@ -169,7 +169,7 @@ test('AC-5a: Add card focuses an empty label, typing replaces, a tapped label is
   await page.getByRole('button', { name: 'New deck' }).click();
   await page.getByRole('button', { name: 'Add card' }).click();
   const edit = page.getByRole('dialog', { name: 'Edit card' });
-  const input = edit.getByRole('textbox');
+  const input = edit.getByRole('textbox', { name: /^Label/ });
   await expect(input).toBeFocused();
   await expect(input).toHaveValue('');
   await expect(input).toHaveAttribute('placeholder', '?');

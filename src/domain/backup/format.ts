@@ -4,8 +4,10 @@ import type { Deck } from '../decks/types';
 /**
  * Bump when the export layout changes; restore refuses files from a newer app.
  * v2 (2026-12-31): adds `decks` (FR-21). A v1 file reads as having no decks.
+ * v3 (2026-12-31): decks may carry card kinds, hand order and rules (FR-22). Older decks read with
+ * the defaults: Number cards, Draw order, no rules.
  */
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 export const APP_ID = 'game-score-tracker';
 
 export interface BackupTables {
@@ -57,6 +59,7 @@ export function parseBackup(text: string): BackupFile {
       }
     }
   }
+  // Decks are restored as they were; reads fill in what older ones leave out (`normalizeDeck`).
   return d as BackupFile;
 }
 
