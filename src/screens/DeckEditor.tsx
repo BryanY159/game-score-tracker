@@ -24,6 +24,7 @@ import {
   defaultMod,
   EFFECT_LABEL,
   fixedTarget,
+  pickTwo,
   kindOf,
   normalizeAction,
   pointsOf,
@@ -657,7 +658,7 @@ function StepEditor({
   const n = i + 1;
   const targets = stepTargetsOffered(step.effect, i);
   const icon = 'flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-bg text-text disabled:opacity-30';
-  const summary = fixedTarget(step.effect) ? stepTag(step) : `${stepTag(step)} · ${STEP_TARGET_LABEL[step.target]}`;
+  const summary = fixedTarget(step.effect) ? stepTag(step) : pickTwo(step.effect) ? `${stepTag(step)} · Any two` : `${stepTag(step)} · ${STEP_TARGET_LABEL[step.target]}`;
   return (
     <div className="flex flex-col gap-2 rounded-[16px] bg-surface p-2" data-step={n}>
       <button
@@ -715,7 +716,13 @@ function StepEditor({
               {AON_WARNING}
             </p>
           )}
-          {!fixedTarget(step.effect) && (
+          {pickTwo(step.effect) && (
+            <div className="flex flex-col gap-1" data-pick-two="">
+              <NoWrap className="text-[13px] font-bold text-text-2">Target</NoWrap>
+              <NoWrap className="text-[16px] font-bold">Pick any two players</NoWrap>
+            </div>
+          )}
+          {!fixedTarget(step.effect) && !pickTwo(step.effect) && (
             <div className="flex flex-col gap-2">
               <NoWrap className="text-[13px] font-bold text-text-2">Target</NoWrap>
               <Segmented

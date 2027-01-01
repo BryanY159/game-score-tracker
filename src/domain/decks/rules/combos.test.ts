@@ -141,7 +141,8 @@ describe('combo cards: the model (AC-2)', () => {
     expect(stepsOf(old)).toEqual([{ effect: 'drawN', n: 3, target: 'next' }]);
     expect(normalizeAction(old)).toEqual(old);
     const t = normalizeType({ id: 's', label: 'S', color: 'red', count: 1, kind: 'action', action: { effect: 'swap', when: 'now', target: 'other', targetOut: true } });
-    expect(t.action).toEqual({ effect: 'swap', when: 'now', target: 'other', targetOut: true });
+    // Swap's saved Target is dropped (2026-12-31); nothing else changes.
+    expect(t.action).toEqual({ effect: 'swap', when: 'now', target: 'any', targetOut: true });
     expect(t.action!.then).toBeUndefined();
   });
   it('Same as step 1 from step 2, Same as step 2 from step 3; Shield never in a combo; Give only last', () => {

@@ -22,7 +22,7 @@ async function tap(page: Page, name: string) {
 }
 const draws = (ids: string[], seats: number[]): RulesAction[] => seats.map((i) => ({ type: 'draw', by: ids[i]! }));
 
-test('Swap: three steps in the Resolving slot; the turn moves on only after the give; Undo reverses it all', async ({ page }) => {
+test('Swap: four steps in the Resolving slot; the turn moves on only after the last card; Undo reverses it all', async ({ page }) => {
   const d = resolveDeck();
   await openApp(page, '#/decks', { decks: [d] });
   // Ann 2, Bo 5, Ann 3, Bo 6; then Ann draws Swap.
@@ -35,12 +35,14 @@ test('Swap: three steps in the Resolving slot; the turn moves on only after the 
   await holdOn(target(page, 'Bo', 'Hold to swap'));
   await expect(step(page, 'Ann')).toHaveText('Tap their card');
   await cards(page, 'Bo').filter({ hasText: '6' }).click();
-  // The give step: still Ann's turn, the Swap card still in the slot.
-  await expect(step(page, 'Ann')).toHaveText('Tap one of yours');
-  await expect(status(page, 'Ann')).toHaveText('Pick a card');
+  // The second player (2026-12-31): still Ann's turn, the Swap card still in the slot; Bo isn't a target again.
+  await expect(step(page, 'Ann')).toHaveText('Hold another player');
+  await expect(target(page, 'Bo', 'Hold to swap')).toHaveCount(0);
   await expect(status(page, 'Bo')).toHaveText('Waiting');
-  await expect(cards(page, 'Ann')).toHaveText(['2', '3', '6']);
+  await expect(cards(page, 'Ann')).toHaveText(['2', '3']);
   await expectLayoutClean(page);
+  await holdOn(target(page, 'Ann', 'Hold to swap'));
+  await expect(step(page, 'Ann')).toHaveText('Tap their card');
   await cards(page, 'Ann').filter({ hasText: '2' }).click();
   await expect(cards(page, 'Ann')).toHaveText(['3', '6']);
   await expect(cards(page, 'Bo')).toHaveText(['5', '2']);
@@ -60,6 +62,7 @@ test('a choice action slides to the discard pile; with Reduce Motion it just dis
   await tap(page, 'Ann');
   await holdOn(target(page, 'Bo', 'Hold to swap'));
   await cards(page, 'Bo').filter({ hasText: '5' }).click();
+  await holdOn(target(page, 'Ann', 'Hold to swap'));
   await cards(page, 'Ann').filter({ hasText: '2' }).click();
   await expect(slot(page, 'Ann')).toHaveAttribute('data-leaving', 'discard');
   await expect(slot(page, 'Ann')).toHaveCount(0);
@@ -69,6 +72,7 @@ test('a choice action slides to the discard pile; with Reduce Motion it just dis
   await tap(page, 'Ann');
   await holdOn(target(page, 'Bo', 'Hold to swap'));
   await cards(page, 'Bo').filter({ hasText: '5' }).click();
+  await holdOn(target(page, 'Ann', 'Hold to swap'));
   await cards(page, 'Ann').filter({ hasText: '2' }).click();
   await expect(slot(page, 'Ann')).toHaveCount(0, { timeout: 100 });
 });
@@ -113,7 +117,9 @@ test('the Target picker offers only the targets that make sense for the effect',
   await page.getByRole('button', { name: 'Edit card Swap' }).first().click();
   const sheet = page.getByRole('dialog', { name: 'Edit card' });
   const targets = sheet.getByRole('radiogroup', { name: 'Target' }).getByRole('radio');
-  await expect(targets).toHaveText(['Another player', 'Next player']);
+  // Swap picks both players at the table (2026-12-31): no Target choice.
+  await expect(sheet.locator('[data-pick-two]')).toContainText('Pick any two players');
+  await expect(targets).toHaveCount(0);
   for (const e of ['Steal a card from a player', 'Give this card']) {
     await sheet.getByRole('radio', { name: e }).click();
     await expect(targets).toHaveText(['Another player', 'Next player']);

@@ -375,7 +375,9 @@ export function TableArea({
         {/* Below the header, so the name and status stay readable. */}
         {overlay && <div className="pointer-events-none absolute inset-x-3 top-[60px] bottom-3">{overlay}</div>}
       </div>
-      {targetLabel && onTarget && <HoldTarget label={`${player.name}: ${targetLabel}`} text={targetLabel} rotation={rotation} onPick={onTarget} />}
+      {targetLabel && onTarget && (
+        <HoldTarget label={`${player.name}: ${targetLabel}`} text={targetLabel} rotation={rotation} onPick={onTarget} away={resolving ? awayFrom(rotation, beside) : null} />
+      )}
     </div>
   );
 }
@@ -384,7 +386,17 @@ export function TableArea({
  * Picking a player (2026-12-31): hold the area for 0.6 s, with the same ring as staying; letting go
  * early cancels, and a tap does nothing. The keyboard (Enter or Space) still picks at once.
  */
-function HoldTarget({ label, text, rotation, onPick }: { label: string; text: string; rotation: Rotation; onPick: () => void }) {
+/**
+ * Where the target's label goes when this area also shows its Resolving slot (2026-12-31): over the
+ * hand, so the slot's step stays readable. The slot is first in the rotated frame (left of the hand,
+ * or above it), so the label goes to the frame's far end, in screen terms.
+ */
+function awayFrom(rotation: Rotation, beside: boolean): string {
+  const ROW: Record<Rotation, string> = { 0: 'justify-end pr-6', 180: 'justify-start pl-6', 90: 'items-end pb-6', 270: 'items-start pt-6' };
+  const COL: Record<Rotation, string> = { 0: 'items-end pb-6', 180: 'items-start pt-6', 90: 'justify-start pl-6', 270: 'justify-end pr-6' };
+  return (beside ? ROW : COL)[rotation];
+}
+function HoldTarget({ label, text, rotation, onPick, away }: { label: string; text: string; rotation: Rotation; onPick: () => void; away?: string | null }) {
   const press = useRef<{ x: number; y: number; id: number; timers: ReturnType<typeof setTimeout>[] } | null>(null);
   const [ring, setRing] = useState<{ x: number; y: number } | null>(null);
   const cancel = () => {
@@ -420,7 +432,7 @@ function HoldTarget({ label, text, rotation, onPick }: { label: string; text: st
       onPointerCancel={cancel}
       onPointerLeave={cancel}
       onContextMenu={(e) => e.preventDefault()}
-      className="absolute inset-0 z-10 flex items-center justify-center rounded-[24px] select-none"
+      className={`absolute inset-0 z-10 flex rounded-[24px] select-none ${away ?? ''} ${away?.startsWith('justify') ? 'items-center' : away ? 'justify-center' : 'items-center justify-center'}`}
       style={{ boxShadow: 'inset 0 0 0 4px var(--color-blue)', touchAction: 'none', WebkitTouchCallout: 'none' }}
     >
       <span className="rounded-full bg-blue px-4 py-2 text-[17px] font-extrabold text-white" style={{ transform: `rotate(${rotation}deg)` }}>

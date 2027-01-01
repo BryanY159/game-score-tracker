@@ -77,11 +77,12 @@ export const RESOLVE_MS = 1000;
 export const RESOLVE_OUT_MS = 300;
 /** What a waiting action needs next. */
 export function pendingStep(p: Pending): string {
-  if (p.kind === 'target') return 'Hold a player';
-  if (p.kind === 'giveBack') return 'Tap one of yours';
+  // Swap (2026-12-31): hold a player, tap their card, hold another player, tap their card.
+  if (p.kind === 'target') return p.swap?.first ? 'Hold another player' : 'Hold a player';
+  if (p.swap) return 'Tap their card';
   return p.from === p.by ? 'Tap your card' : 'Tap their card';
 }
-const pendingEffect = (p: Pending): Effect => (p.kind === 'giveBack' ? 'swap' : p.effect);
+const pendingEffect = (p: Pending): Effect => p.effect;
 /** "Step 2 of 3" for a combo card's step; none for a 1-step card. */
 const stepOf = (steps: number, i = 0): string | undefined => (steps > 1 ? `Step ${i + 1} of ${steps}` : undefined);
 /** Where an action card went once it resolved: into someone's hand, or the discard pile. */
@@ -129,7 +130,8 @@ export function RulesBoard({
   const [arriving, setArriving] = useState<string[]>([]);
   const nameOf = (id: string) => players.find((p) => p.id === id)?.name ?? '';
   // A placed modifier (Goes to) is titled by its label: "+8 · Hold a player".
-  const titleOf = (card: Card, effect: Effect, place?: boolean, i = 0) => (place ? card.label : RESOLVE_TITLE[effect](cardSteps(ix, card)[i]?.n));
+  const titleOf = (card: Card, effect: Effect, place?: boolean, i = 0, oneWay?: boolean) =>
+    place ? card.label : oneWay ? 'Swap · one-way' : RESOLVE_TITLE[effect](cardSteps(ix, card)[i]?.n);
   const ofOf = (card: Card, place?: boolean, i = 0) => (place ? undefined : stepOf(cardSteps(ix, card).length, i));
   const shownOf = (x: Resolved): ResolvingCard => ({
     card: x.card,
@@ -182,7 +184,7 @@ export function RulesBoard({
         p.by,
         {
           card: p.card,
-          title: titleOf(p.card, pendingEffect(p), p.kind === 'target' && p.place, p.i),
+          title: titleOf(p.card, pendingEffect(p), p.kind === 'target' && p.place, p.i, p.swap?.oneWay),
           of: ofOf(p.card, p.kind === 'target' && p.place, p.i),
           step: pendingStep(p),
           badge: numberBadge(typeOf(ix, p.card)),
@@ -222,7 +224,7 @@ export function RulesBoard({
     else if (mode?.kind === 'putOut') act({ type: 'putOut', by, to: id });
   };
   /** Swap and discard: whose cards are being picked, and by whom. */
-  const cardPick = pending?.kind === 'take' ? { area: pending.from, by: pending.by } : pending?.kind === 'giveBack' ? { area: pending.by, by: pending.by } : null;
+  const cardPick = pending?.kind === 'take' ? { area: pending.from, by: pending.by } : null;
   const newest = (id: string): string | null => {
     const l = state.last;
     if (!l || state.pending || l.kind === 'endRound') return null;
@@ -236,7 +238,7 @@ export function RulesBoard({
     if (pending && pending.by === id)
       return {
         card: pending.card,
-        title: titleOf(pending.card, pendingEffect(pending), pending.kind === 'target' && pending.place, pending.i),
+        title: titleOf(pending.card, pendingEffect(pending), pending.kind === 'target' && pending.place, pending.i, pending.swap?.oneWay),
         of: ofOf(pending.card, pending.kind === 'target' && pending.place, pending.i),
         step: pendingStep(pending),
         badge: numberBadge(typeOf(ix, pending.card)),

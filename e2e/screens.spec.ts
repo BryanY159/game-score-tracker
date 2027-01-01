@@ -581,6 +581,53 @@ const SCREENS: Screen[] = [
         ),
     }),
   ),
+  // 2026-12-31: Swap between any two players: each step in the Resolving slot, and the one-way move.
+  ...(
+    [
+      ['table-swap-1', 0],
+      ['table-swap-2', 1],
+      ['table-swap-3', 2],
+      ['table-swap-4', 3],
+    ] as const
+  ).map(
+    ([name, upTo]): Screen => ({
+      name,
+      hash: '#/decks',
+      ready: 'Decks',
+      seed: { decks: [resolveDeck()] },
+      act: async (page: Page) => {
+        await seatTable(
+          page,
+          rulesSession(3, resolveDeck(), {
+            landscape: isLandscape(page),
+            order: ['n2', 'n5', 'n6', 'sw'],
+            actions: (ids) => [0, 1, 2, 0].map((i): RulesAction => ({ type: 'draw', by: ids[i]! })),
+          }),
+        );
+        const area = (n: string) => page.locator(`[data-area="${n}"]`);
+        const hand = (n: string) => area(n).getByRole('group', { name: `${n}'s hand` }).locator('[data-deck-card]');
+        if (upTo >= 1) await holdOn(page.getByRole('button', { name: 'Bo: Hold to swap' }));
+        if (upTo >= 2) await hand('Bo').filter({ hasText: '5' }).click();
+        if (upTo >= 3) await holdOn(page.getByRole('button', { name: 'Christopher: Hold to swap' }));
+        await page.mouse.move(0, 0);
+      },
+    }),
+  ),
+  {
+    name: 'table-swap-one-way',
+    hash: '#/decks',
+    ready: 'Decks',
+    seed: { decks: [resolveDeck()] },
+    act: (page: Page) =>
+      seatTable(
+        page,
+        rulesSession(3, resolveDeck(), {
+          landscape: isLandscape(page),
+          order: ['n2', 'sw'],
+          actions: (ids) => [0, 1].map((i): RulesAction => ({ type: 'draw', by: ids[i]! })),
+        }),
+      ),
+  },
   {
     name: 'card-props-target-swap',
     hash: `#/decks/${NUMBERS.id}/edit`,
