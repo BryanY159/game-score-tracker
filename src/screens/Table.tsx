@@ -225,7 +225,7 @@ function Board({
     return who === id ? (shown(id).at(-1)?.id ?? null) : null;
   };
 
-  // The center pair: one copy facing each long edge (AC-16, AC-17).
+  // The center pair: one copy facing each long edge (AC-17); the end of round shows once (AC-16).
   let side: ((facing: Rotation) => ReactNode) | null = null;
   if (!seats && out)
     side = () => (
@@ -252,6 +252,9 @@ function Board({
     );
   }
   const facings = centerFacings(layout);
+  // 2026-12-31: the end-of-round box (and Undo end round) shows once, facing the next round's starter.
+  const faceOf = (id: string): Rotation => rotations[id] ?? layout.slots.find((sl) => players[sl.seat]!.id === id)?.facing ?? facings[0];
+  const once: Rotation | null = seats ? null : out ? faceOf(nextStarter(state)) : state.last?.kind === 'endRound' ? faceOf(state.starter) : null;
 
   return (
     <div className="pt-safe pb-safe fixed inset-0 flex flex-col bg-bg">
@@ -354,7 +357,11 @@ function Board({
           className="pointer-events-none absolute z-20 flex -translate-x-1/2 -translate-y-1/2 items-center gap-2"
           style={{ left: `${layout.center.x * 100}%`, top: `${layout.center.y * 100}%`, flexDirection: centerColumn(layout) ? 'column' : 'row' }}
         >
-          {side && <Facing rotation={facings[0]}>{side(facings[0])}</Facing>}
+          {side && (
+            <Facing rotation={once ?? facings[0]}>
+              <div {...(once !== null ? { 'data-end-box': '' } : {})}>{side(once ?? facings[0])}</div>
+            </Facing>
+          )}
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -395,7 +402,7 @@ function Board({
               )
             )}
           </div>
-          {side && <Facing rotation={facings[1]}>{side(facings[1])}</Facing>}
+          {side && once === null && <Facing rotation={facings[1]}>{side(facings[1])}</Facing>}
         </div>
       </div>
     </div>

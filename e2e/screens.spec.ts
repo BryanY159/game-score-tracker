@@ -16,7 +16,7 @@ import { TTR_END, TTR_FINAL_ROUND, TTR_FIVE, TTR_MID, TTR_TIE } from './fixtures
 import { STATS_FLIP7, STATS_HISTORY } from './fixtures/stats';
 import { IPAD_FILE } from './fixtures/merge';
 import { ct, DECKS, NEAR_CAP, NUMBERS, RAINBOW, TINY } from './fixtures/decks';
-import { comboDeck, effectsDeck, outDeck, resolveDeck, rulesDeck, rulesSession } from './fixtures/rulesTable';
+import { comboDeck, effectsDeck, m31Deck, outDeck, resolveDeck, rulesDeck, rulesSession } from './fixtures/rulesTable';
 import { layoutsFor } from '../src/domain/decks/seating';
 import { DECK_GAME_ID, DECK_GAMES } from './fixtures/deckGames';
 import type { RulesAction } from '../src/domain/decks/rules/engine';
@@ -731,6 +731,69 @@ const SCREENS: Screen[] = [
       await page.mouse.down();
       await page.waitForTimeout(350);
     },
+  },
+  // M31 (2026-12-31): the bonus choice, a header with Shields and long names, and a bust note with negatives.
+  {
+    name: 'table-bonus-choice',
+    hash: '#/decks',
+    ready: 'Decks',
+    seed: { decks: [m31Deck({ bonus: { n: 3, x: 10 }, bonusTo: 'choice' })] },
+    act: (page: Page) =>
+      seatTable(
+        page,
+        rulesSession(3, m31Deck({ bonus: { n: 3, x: 10 }, bonusTo: 'choice' }), {
+          landscape: isLandscape(page),
+          order: ['n1', 'n2', 'n4', 'n5', 'n2', 'n6', 'n3'],
+          actions: (ids) => [0, 1, 2, 0, 1, 2, 0].map((i): RulesAction => ({ type: 'draw', by: ids[i]! })),
+        }),
+      ),
+  },
+  ...[3, 4].map(
+    (n): Screen => ({
+      name: `table-shields-${n}`,
+      hash: '#/decks',
+      ready: 'Decks',
+      seed: { decks: [m31Deck()] },
+      act: (page: Page) => {
+        const s = rulesSession(n, m31Deck(), {
+          landscape: isLandscape(page),
+          order: ['sh', 'n2', 'n3', 'n4', 'sh', 'n5', 'n6', 'n7'],
+          actions: (ids) => [...ids, ...ids].slice(0, n + 1).map((id): RulesAction => ({ type: 'draw', by: id })),
+        });
+        const names = ['Maximiliana', 'Bartholomew', 'Christopher', 'Evangelina'];
+        return seatTable(page, { ...s, players: s.players.map((p, i) => ({ ...p, name: names[i]! })) });
+      },
+    }),
+  ),
+  {
+    name: 'table-bust-target',
+    hash: '#/decks',
+    ready: 'Decks',
+    seed: { decks: [m31Deck({ negOnBust: true })] },
+    act: (page: Page) =>
+      seatTable(
+        page,
+        rulesSession(3, m31Deck({ negOnBust: true }), {
+          landscape: isLandscape(page),
+          order: ['n4', 'n1', 'n2', 'n5', 'n1', 'n6', 'g5'],
+          actions: (ids) => [0, 1, 2, 0, 1, 2, 0].map((i): RulesAction => ({ type: 'draw', by: ids[i]! })),
+        }),
+      ),
+  },
+  {
+    name: 'table-bust-negative',
+    hash: '#/decks',
+    ready: 'Decks',
+    seed: { decks: [m31Deck({ negOnBust: true })] },
+    act: (page: Page) =>
+      seatTable(
+        page,
+        rulesSession(3, m31Deck({ negOnBust: true }), {
+          landscape: isLandscape(page),
+          order: ['n4', 'n1', 'n2', 'm5', 'n3', 'n5', 'n4'],
+          actions: (ids) => [0, 1, 2, 0, 1, 2, 0].map((i): RulesAction => ({ type: 'draw', by: ids[i]! })),
+        }),
+      ),
   },
   // 2026-12-31: the end-of-round box with the Starts chip, in every layout.
   ...[2, 3, 4].flatMap((n) =>

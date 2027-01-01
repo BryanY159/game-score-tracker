@@ -392,6 +392,7 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
     - Everything else works in every layout, and the session copy (AC-18) keeps the layout and rotations.
 - **AC-9 An area shows:** the emoji circle, the name, a status tag (**Your turn / Waiting / Out / Pick a player**) and the hand in draw order. The newest card is highlighted for about 1 s.
   - **Narrow areas (added 2026-12-31):** if the area's facing width is under about 180 pt, or the name would otherwise truncate beside the status tag, the header stacks the name above the status tag instead (NFR-6).
+  - **A stable header (fixed 2026-12-31):** whether to stack is decided from the unstacked row's own width, measured off-screen from its content (emoji, name, status tag and any Undo in the header), never from the current layout. So the choice can't flip back and forth (a Shield in the info line made small areas flicker). The info line under the header has a fixed height, and the hand never scrolls sideways, so a badge, an emoji or a scrollbar can't change the area's layout either.
   - No card counts appear anywhere.
   - Cards wrap in rows. They shrink to a minimum of 44 pt as the hand grows; past that, the hand scrolls inside the area.
 - **AC-10 Turn order.**
@@ -424,7 +425,8 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
   - Where it sits: under the hand in a tall area. In a short area (4 players on a phone) it takes the status tag's place in the header, since its label already says what happened.
   - Undo restores the exact state before the action: the deck order, hands, statuses and turn. So an undone draw puts that card back on top.
 - **AC-16 End of round.**
-  - When everyone is out, a center box reads "Everyone's out · End round", with a copy facing each side. It never ends automatically.
+  - When everyone is out, a center box reads "Everyone's out · End round". It never ends automatically.
+  - **Shown once (changed 2026-12-31):** the box (the reason, End round, the Starts chip, and later Undo end round) appears **once**, facing the next round's starter, instead of a copy facing each side. It turns to face the new starter when the Starts chip changes. Each area's own round result still faces its player.
   - **Starts chip (added 2026-12-31):** the box also shows **Starts: [Name]** with that player's emoji: the next round's starter (AC-10). Tapping it moves to the next player in turn order, so the group can choose someone else before tapping End round. The pick applies only to the next round. It's a neutral chip, not a player pill; only the emoji disc has the player's color. The session copy (AC-18) keeps the pick. With rules on, the same chip is in the rules box (FR-22 AC-8).
   - **End round** moves every hand to the discard pile, brings everyone back in, and starts the next round with the next starter (AC-10).
   - "Undo end round" shows in the center until the next round's first action. It restores the state before End round, including the Starts pick.
@@ -517,11 +519,13 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
     - **Round total over N.** The total is the projected round score (AC-5).
     - **Drawing a chosen card type** (pick one from the deck's types).
     - **Bust score:** 0 (the default), or keep P% of the round score, rounded down.
+    - **Negative modifiers count on a bust (added 2026-12-31),** labeled **Negatives count on a bust** (the full name doesn't fit at 375 pt, NFR-6): off by default. When on, a bust's round score is its bust score plus every negative +N modifier in the hand, plus any negative Bonus points received (AC-5). With it on, negative cards can also target busted players (AC-6 rule 15).
   - **Round ends** when any one of these happens:
     - **Everyone is out** (always on). Out means stayed, busted or put out.
     - **Someone has N Number cards** (optional).
     - **The deck runs out** (optional). With it on, an empty deck ends the round instead of reshuffling.
   - **Unique numbers bonus** (optional): holding N Number cards with different values gives +X and ends the round at once.
+    - **Bonus goes to (added 2026-12-31):** **Yourself** (the default: +X to the player who reaches it) or **Your choice**: that player picks **Take +X**, or **Give −X** to any other player (AC-7).
   - **Action cards (added 2026-12-31):** **Shields can be stolen**, on by default, applies to Steal and Swap. When off, Shields can't be tapped as the card to take, and a hand of only Shields counts as no cards.
   - **Cards can target out players (added 2026-12-31):** **Off** (the default), **All cards** (every eligible card; shortened from "All eligible cards" so it fits, NFR-6) or **Per card** (each eligible card's own toggle, AC-2).
     - **Eligible cards:** Swap, Steal, Give this card, Make a player draw N, Discard a card from a player, Discard all, and modifiers whose Goes to isn't Drawer. It never applies to Put out, Skip, or effects with no target choice.
@@ -559,6 +563,9 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
   - **Bonus points (added 2026-12-31)** are added after multipliers too, alongside the unique numbers bonus, so they're never multiplied. They don't count toward "Round total over N", since no card arrives. They're **lost on a bust**: the bust rule scores the rest of the hand.
   - **Rounding (added 2026-12-31):** with decimal ×N values, the round total, and the projected total on the table, is rounded **once, at the end**, to the nearest whole number, with halves rounded away from zero (3.5 → 4, −3.5 → −4). So 9 × 0.5 × 0.5 = 2.25 scores 2.
   - **Bust** scores by the bust rule. **Put out** and **stay** keep the round score.
+  - **Negative modifiers count on a bust (added 2026-12-31),** when the deck turns it on (AC-3): a bust's round = its bust score + every negative +N modifier in the hand + the negative Bonus points received. The kept percentage applies to the hand without those negatives, so they count once, in full. Positive modifiers, positive Bonus points and ×N still don't count. A Shield that saves a bust changes nothing (there's no bust). All or nothing losses still score 0; the setting doesn't apply to them. With a 0 bust score and a −5 card, the round is −5.
+  - **Give −X (added 2026-12-31):** the unique numbers bonus given as −X comes off the receiver's round after it's scored by these rules, including a bust's score (and after negatives on a bust). The giver's round has no bonus.
+  - **Below 0 (added 2026-12-31):** round scores and game totals can go below 0.
   - **Modifiers placed on another player (added 2026-12-31)** count in the **recipient's** round, by these same rules and the deck's ×N scope.
   - **Out players (added 2026-12-31):** a stayed or put-out player's round score follows their hand to the round's end, so a card that reaches them (AC-6 rule 14) changes the total they bank.
   - **All or nothing (added 2026-12-31):** a player it resolved on scores the round plus the bonus only if they reach the unique numbers bonus themselves. Every other ending scores 0, whatever the bust score: a bust, being put out (by an action or by hand), another player's bonus, or the deck running out.
@@ -579,8 +586,15 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
      - **Modifiers** (added 2026-12-31) with no valid recipient go to the drawer.
   5. **Skip next turn** is used up when that player's turn would start. If it isn't used, it expires at the end of the round.
   6. **Given, swapped or stolen cards** count toward a bust immediately, for the player who receives them; for a swap, once both cards have changed hands (AC-7). A Shield they hold applies.
+     - **Moving action cards (added 2026-12-31):** an action card that counts as a number moves **as a number**: it counts for its new owner at once, and can bust them; its action doesn't trigger again. An **unused kept action** moves with its action unused, so its new owner can Use it on their turn; if it also counts as a number, it counts as one for them both before and after it's used. A **Shield** keeps working for its new owner. Every move of a Shield (Steal, Swap and a manual Give) follows "Shields can be stolen".
+  15. **Negative cards on busted players (added 2026-12-31),** only with Negative modifiers count on a bust on (AC-3):
+     - A negative +N modifier with any Goes to other than Drawer, and a negative **Bonus points** step, can also target **busted** players (counted with the other valid targets in rules 4 and 14). "Next player" still means the next player who's in.
+     - Nothing else can target a busted player: positive modifiers, positive Bonus points, ×N and every other action. The one exception is Give −X from the unique numbers bonus (AC-7).
+     - The card lowers their round score at once (AC-5), and the player stays bust: it doesn't count toward a bust or the bonus.
+     - In a combo, a negative Bonus points step on **Same as step N** still reaches a player that earlier step busted (it isn't skipped, unlike other steps).
+     - With the setting off, busted players can't be targeted.
   7. **The ×N scope** is the deck setting (AC-3).
-  8. **Reaching the unique numbers bonus mid-chain** ends the round at once, and the rest of the chain is dropped.
+  8. **Reaching the unique numbers bonus mid-chain** ends the round at once, and the rest of the chain is dropped. With **Your choice** (AC-3), the round ends once the choice is made; the player who reached it chooses, even in a forced draw another player caused.
   9. **Only Number cards count** toward duplicates, unique numbers and "N Number cards", plus action cards that also count as numbers (AC-7). Those always compare by their Number value, in either duplicate mode: a 5 badge busts a player holding a 5.
   10. **Put out** keeps the round score. **Bust** scores by the bust rule.
   11. **Kept actions** can be used only on the holder's turn. Shields trigger by themselves.
@@ -609,7 +623,7 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
   - **Discard all (added 2026-12-31):** the target's matching cards (everything, or Number cards only) go to the discard pile, and the player stays in. Shields don't block it; with Everything, Shields are discarded too.
   - **Also counts as a number (added 2026-12-31):** after its action resolves, the card stays in the hand as a number instead of going to the discard pile. It counts toward the total, duplicates, unique numbers and "N cards" (rule 9). A kept card counts as a number from when it lands, until it's used and after. Used, it can't be used again. A Discard all that counts as a number is never discarded by its own effect, so it can be the only card left.
   - **Modifiers with Goes to (added 2026-12-31):** a choice ("Choose any player", "Choose another player") waits for a pick; the card goes into the chosen player's hand. "Next player" places it at once. Bust players are never recipients; with no valid recipient it goes to the drawer. Undo reverses the placement.
-  - **Bonus points (added 2026-12-31):** adds N to the target's round, shown as a note in their area ("+10 bonus"). Busted players can't receive it; out players only where AC-3 allows it.
+  - **Bonus points (added 2026-12-31):** adds N to the target's round, shown as a note in their area ("+10 bonus"). Busted players can't receive it, except negative Bonus points when Negative modifiers count on a bust is on (AC-6 rule 15); out players only where AC-3 allows it. On a busted player only the negative part counts (AC-5).
   - **Combo cards (added 2026-12-31):**
     - **When drawn** applies to the whole card. **Resolve now** runs every step in order when it's drawn; **Keep** holds the card, and **Use** runs every step in order.
     - Each step waits for its own target pick or card pick, if it needs one. Actions drawn during a step (in a Draw N, say) resolve at once, then the remaining steps continue.
@@ -617,6 +631,7 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
     - A step with no valid target uses the usual no-target handling (rule 4) for that step only, then the next step runs. A "Same as step N" step whose player can't be targeted any more has no target.
     - Undo reverses the whole card, every step, as one step (rule 12).
   - **Where the action card goes:** after resolving (every step of a combo), it goes to the discard pile, except Give this card as the last step (it goes to the target), Shield (kept), and cards that also count as numbers (they stay in the hand).
+  - **The unique numbers bonus as Your choice (added 2026-12-31):** the round stops there (nothing else can happen) and the player's area shows **Bonus** with **Take +X** and **Give −X**. Give −X then reads "Pick a player", with **Hold to give −X** on every other player: in, stayed, put out or bust. Take +X adds the bonus as usual (AC-5); Give −X takes X off the chosen player's round after scoring (AC-5). The round ends once the choice is made, and their round result says "−10 from [Name]". Undo reverses the choice and the round ending, back to the choice.
 
 **At the table**
 - **AC-8 Table with rules on.** Everything from FR-21 applies, with these additions.
@@ -624,6 +639,8 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
     - "banked → projected" totals, e.g. "64 → 82", in tabular numerals.
     - The status tag: **Your turn / Waiting / Out / Bust**, plus "Pick a player" while targeting.
     - The bust reason: "Bust · duplicate 5", "Bust · over 30" or "Bust · [label]".
+      - With Negative modifiers count on a bust (AC-3), and a negative in the hand, it ends with the round's score: "Bust · duplicate 5 · −5", on its own line under the totals. It updates when a negative card reaches them (AC-6 rule 15): "Bust · duplicate 5 · −8".
+    - **Busted targets (added 2026-12-31):** with that setting on, a busted area eligible for a negative card shows "Hold to give −5" like any other target.
     - A shield icon, with a count when there's more than one.
     - A modifier note when one applies: "7 ×2 = 14" (the Number cards, the modifiers, then the round score; shortened from "Round 7 ×2 = 14" so it fits 3-player strips at 375 pt, NFR-6). Decimal values show as "7 ×0.5 = 4", already rounded (AC-5).
     - Bonus points (added 2026-12-31): "+10 bonus", until a bust takes it away.
@@ -649,6 +666,7 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
   - **End of round:**
     - It ends when a round-end condition is met, with the existing "End round" box.
     - With rules on, the box first names why: "Everyone's out", "Unique numbers bonus" or "Deck ran out". Under it is the **Starts: [Name]** chip (FR-21 AC-16, added 2026-12-31).
+    - **Shown once (changed 2026-12-31):** the box appears once, facing the next round's starter, and turns when the Starts chip changes (FR-21 AC-16).
     - End round then shows each area's round result, new total and rank, facing its player. Tap **Next round** to continue.
   - **Game end:** at the target score or after the last round, the existing results screen shows.
 - **AC-9 Saving.** Rules games save to History and Stats under the deck's name, with profiles, guests and ties handled as for other games.
@@ -695,7 +713,7 @@ Export and merge include `decks` (schema v2 adds the table; a v1 file restores w
   - `mod?: { op: 'plus' | 'times'; n: number }` (×N may have 2 decimals, 2026-12-31).
   - `action?: { effect, n?, when: 'now' | 'keep', target, then? }`, where `then` holds combo steps 2 and 3 as `{ effect, n?, target, discardWhat?, targetOut? }`, and a step's `target` may also be `'same1'` or `'same2'` (2026-12-31). Missing `then` means a 1-step card.
 - **CardType `color`** becomes `DeckColor` (§6). The 8 existing keys keep their meaning.
-- **Deck** gains `handOrder` and `rules: DeckRules | null`. `useRules` and `allowManual` (default `false`) live inside `rules`.
+- **Deck** gains `handOrder` and `rules: DeckRules | null`. `useRules` and `allowManual` (default `false`) live inside `rules`, with `bonusTo: 'self' | 'choice'` (default `'self'`) and `negOnBust` (default `false`), added 2026-12-31.
 - **Match:**
   - `gameKey` gains `'deck'`.
   - `settings` holds `{ deckId, deckName, rules }`.

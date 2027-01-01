@@ -5,14 +5,16 @@ import { HomeIcon, CancelIcon, UndoIcon } from '../components/Icons';
 import { TableArea, type ResolvingCard } from '../components/TableArea';
 import { StartsChip } from '../components/StartsChip';
 import { useReducedMotion } from '../hooks/useReducedMotion';
-import { centerColumn, centerFacings, gridStyle, slotStyle, tableLayout } from '../domain/decks/seating';
+import { centerColumn, centerFacings, gridStyle, slotStyle, tableLayout, type Rotation } from '../domain/decks/seating';
 import { acceptTap } from '../domain/decks/table';
 import type { TableSession } from '../domain/decks/tableSession';
 import type { Card, CardType } from '../domain/decks/types';
 import { sortHand, type HandOrder } from '../domain/decks/handOrder';
 import {
+  bustRound,
   cardSteps,
   isIn,
+  type BustReason,
   pointsOf,
   nextStarterOf,
   rulesTable,
@@ -28,14 +30,16 @@ import {
 } from '../domain/decks/rules/engine';
 import { bustText } from '../domain/decks/rules/labels';
 import { numberBadge, type DeckRules, type Effect } from '../domain/decks/rules/model';
-import { bustScore, handScore, indexTypes, placements, typeOf } from '../domain/decks/rules/scoring';
+import { handScore, indexTypes, placements, typeOf } from '../domain/decks/rules/scoring';
 import { CloseButton, DEAL_GAP_MS, DeckIcon, Facing, NOTE_MS, Panel, PanelButton } from './Table';
 
 const signed = (n: number) => (n < 0 ? `−${-n}` : `+${n}`);
+/** A total, with a real minus sign below 0 (scores can go negative, 2026-12-31). */
+const minusSign = (n: number) => (n < 0 ? `−${-n}` : String(n));
 /** ×N in a note: "0.5", "−1". */
 const timesText = (n: number) => (n < 0 ? `−${-n}` : String(n));
 
-type Mode = null | { kind: 'lift'; card: string } | { kind: 'menu' } | { kind: 'give'; card: string } | { kind: 'deal'; n: 1 | 2 | 3 } | { kind: 'putOut' };
+type Mode = null | { kind: 'lift'; card: string } | { kind: 'menu' } | { kind: 'give'; card: string } | { kind: 'deal'; n: 1 | 2 | 3 } | { kind: 'putOut' } | { kind: 'bonusGive' };
 
 /** "Hold to …" on a target area (AC-8; a hold since 2026-12-31). */
 export const TARGET_TEXT: Record<Effect, (n?: number) => string> = {
@@ -195,8 +199,11 @@ export function RulesBoard({
   // While earlier actions are still showing, what waits on a choice holds back (AC-8: in order, one at a time).
   const pending = play ? null : state.pending;
   const over = !!state.roundEnd;
-  const picking = !pending && (mode?.kind === 'give' || mode?.kind === 'deal' || mode?.kind === 'putOut');
+  const picking = !pending && (mode?.kind === 'give' || mode?.kind === 'deal' || mode?.kind === 'putOut' || mode?.kind === 'bonusGive');
+  const choice = state.bonusChoice ?? null;
   const target = (id: string): string | undefined => {
+    // The bonus as −X: any other player, whether in, out or bust.
+    if (mode?.kind === 'bonusGive') return choice && id !== choice.by ? `Hold to give −${choice.x}` : undefined;
     if (pending?.kind === 'target') {
       if (!pending.allowed.includes(id)) return undefined;
       return pending.place ? `Hold to give ${pending.card.label}` : TARGET_TEXT[pending.effect](cardSteps(ix, pending.card)[pending.i ?? 0]?.n);
@@ -208,6 +215,7 @@ export function RulesBoard({
   };
   const onTarget = (id: string) => {
     if (pending?.kind === 'target') return act({ type: 'choose', by: pending.by, player: id });
+    if (mode?.kind === 'bonusGive' && choice) return act({ type: 'bonusChoice', by: choice.by, to: id });
     const by = state.active!;
     if (mode?.kind === 'give') act({ type: 'give', by, card: mode.card, to: id });
     else if (mode?.kind === 'deal') act({ type: 'deal', by, n: mode.n, to: id });
@@ -260,6 +268,9 @@ export function RulesBoard({
       </NoWrap>
     );
   const facings = centerFacings(layout);
+  // 2026-12-31: the end-of-round box shows once, facing the next round's starter (it turns with the Starts chip).
+  const faceOf = (id: string): Rotation => rotations[id] ?? layout.slots.find((sl) => players[sl.seat]!.id === id)?.facing ?? facings[0];
+  const once: Rotation | null = over && !state.scored ? faceOf(nextStarterOf(state)) : null;
 
   return (
     <div className="pt-safe pb-safe fixed inset-0 flex flex-col bg-bg">
@@ -272,7 +283,11 @@ export function RulesBoard({
           const st = state.status[id]!;
           const choosing = pending && pending.by === id;
           const status =
-            st === 'bust'
+            choice?.by === id
+              ? mode?.kind === 'bonusGive'
+                ? 'Pick a player'
+                : 'Bonus'
+              : st === 'bust'
               ? 'Bust'
               : st !== 'in'
                 ? 'Out'
@@ -290,16 +305,26 @@ export function RulesBoard({
           const result = state.scored ? state.rounds.at(-1)!.players[id]! : null;
           const banked = state.scored ? state.banked[id]! - result!.score : state.banked[id]!;
           // A bust loses its bonus points (2026-12-31).
-          const round = result ? result.score : st === 'bust' ? bustScore(h.score - pts, rules.bustKeepPct) : h.score;
+          const br = st === 'bust' ? bustRound(state, ix, rules, id) : null;
+          const round = result ? result.score : br ? br.score : h.score;
           const sh = shields(state, ix, id);
           const modNote =
             h.times !== 1 || h.plus !== 0
               ? `${h.numbers}${h.times !== 1 ? ` ×${timesText(h.times)}` : ''}${h.plus ? ` ${signed(h.plus)}` : ''} = ${h.score - state.bonus[id]! - pts}`
               : null;
-          const note = state.bust[id] ? bustText(state.bust[id]!) : modNote;
+          // Negative modifiers count on a bust: the note ends with the round's score, "Bust · duplicate 5 · −5".
+          const bustNote = (b: BustReason, neg: number, score: number) => (neg ? `${bustText(b)} · ${signed(score)}` : bustText(b));
+          const note = state.bust[id] ? bustNote(state.bust[id]!, br?.negative ?? 0, br?.score ?? 0) : modNote;
+          // With its score, the bust note gets its own line (it doesn't fit beside the totals at 375 pt).
+          const ownLine = !!br?.negative && !!state.bust[id];
+          const info2 = ownLine ? (
+            <NoWrap truncate className="min-w-0 tabular text-[14px] font-bold text-text-2" data-bust="">
+              {note}
+            </NoWrap>
+          ) : null;
           const info = (
             <>
-              <NoWrap className="shrink-0 tabular text-[17px] font-extrabold" data-totals="">{`${banked} → ${banked + round}`}</NoWrap>
+              <NoWrap className="shrink-0 tabular text-[17px] font-extrabold" data-totals="">{`${minusSign(banked)} → ${minusSign(banked + round)}`}</NoWrap>
               {state.aon[id] && (
                 <NoWrap className="shrink-0 rounded-full bg-btn px-2 py-0.5 text-[13px] font-extrabold text-btn-text" data-aon="">
                   All or nothing
@@ -315,7 +340,7 @@ export function RulesBoard({
                   {sh > 1 ? `🛡 ${sh}` : '🛡'}
                 </NoWrap>
               )}
-              {note && (
+              {note && !ownLine && (
                 // The last resort (NFR-6): a long note in a narrow strip truncates; the status tag already says Bust.
                 <NoWrap truncate className="min-w-0 tabular text-[14px] font-bold text-text-2" {...(state.bust[id] ? { 'data-bust': '' } : {})}>
                   {note}
@@ -339,7 +364,13 @@ export function RulesBoard({
                     {result.bust ? bustText(result.bust) : result.allOrNothing ? 'All or nothing' : `Round ${state.round}`}
                   </NoWrap>
                   <NoWrap className="tabular text-[24px] leading-none font-extrabold">{signed(result.score)}</NoWrap>
-                  <NoWrap className="tabular text-[15px] font-extrabold">{`Total ${state.banked[id]} · ${state.gameOver && places[id] === 1 ? 'Winner' : ordinal(places[id]!)}`}</NoWrap>
+                  {result.minus ? (
+                    // The unique numbers bonus given as −X (2026-12-31): "−10 from Kylie".
+                    <NoWrap truncate data-user-text="" data-minus="" className="max-w-full tabular text-[14px] font-bold text-text-2">
+                      {`−${result.minus} from ${nameOf(result.minusFrom!)}`}
+                    </NoWrap>
+                  ) : null}
+                  <NoWrap className="tabular text-[15px] font-extrabold">{`Total ${minusSign(state.banked[id]!)} · ${state.gameOver && places[id] === 1 ? 'Winner' : ordinal(places[id]!)}`}</NoWrap>
                   {state.gameOver ? (
                     <button type="button" onClick={onResults} className="mt-1 h-11 shrink-0 rounded-[22px] bg-btn px-5 text-[17px] font-extrabold text-btn-text">
                       <NoWrap>Results</NoWrap>
@@ -355,6 +386,16 @@ export function RulesBoard({
                   )}
                 </div>
               </div>
+            );
+          else if (choice?.by === id && mode?.kind !== 'bonusGive')
+            overlay = (
+              <Panel label="Unique numbers bonus">
+                <NoWrap className="text-[15px] font-extrabold" data-bonus-choice="">
+                  Bonus
+                </NoWrap>
+                <PanelButton onClick={() => act({ type: 'bonusChoice', by: id })}>{`Take +${choice.x}`}</PanelButton>
+                <PanelButton onClick={() => setMode({ kind: 'bonusGive' })}>{`Give −${choice.x}`}</PanelButton>
+              </Panel>
             );
           else if (active && !state.pending && mode?.kind === 'lift') {
             const card = state.hands[id]!.find((c) => c.id === mode.card);
@@ -385,7 +426,7 @@ export function RulesBoard({
                 <CloseButton label="Close the deck menu" onClick={() => setMode(null)} />
               </Panel>
             );
-          const free = active && !mode && !state.pending;
+          const free = active && !mode && !state.pending && !choice;
           // Tapping a card lifts it only where something can be done with it: Use (a kept action), or the manual tools.
           const liftable = (cid: string) => {
             const c = state.hands[id]!.find((x) => x.id === cid);
@@ -414,6 +455,7 @@ export function RulesBoard({
                 active={active}
                 status={status}
                 info={info}
+                info2={info2}
                 hand={sortHand(state.hands[id]!, types, handOrder).filter((x) => !arriving.includes(x.id))}
                 newest={newest(id)}
                 footer={footer}
@@ -439,7 +481,11 @@ export function RulesBoard({
           className="pointer-events-none absolute z-20 flex -translate-x-1/2 -translate-y-1/2 items-center gap-2"
           style={{ left: `${layout.center.x * 100}%`, top: `${layout.center.y * 100}%`, flexDirection: centerColumn(layout) ? 'column' : 'row' }}
         >
-          {side && <Facing rotation={facings[0]}>{side()}</Facing>}
+          {side && (
+            <Facing rotation={once ?? facings[0]}>
+              <div {...(once !== null ? { 'data-end-box': '' } : {})}>{side()}</div>
+            </Facing>
+          )}
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -484,7 +530,7 @@ export function RulesBoard({
               )
             )}
           </div>
-          {side && <Facing rotation={facings[1]}>{side()}</Facing>}
+          {side && once === null && <Facing rotation={facings[1]}>{side()}</Facing>}
         </div>
       </div>
     </div>

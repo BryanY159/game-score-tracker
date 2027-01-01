@@ -53,6 +53,10 @@ export interface PlayerRoundResult {
   allOrNothing?: boolean;
   /** Bonus points received (2026-12-31), after multipliers; lost on a bust. */
   points?: number;
+  /** The unique numbers bonus given as −X (Your choice): taken off after the round is scored. */
+  minus?: number;
+  /** Who gave it. */
+  minusFrom?: string;
 }
 export interface RoundResult {
   number: number;
@@ -134,9 +138,16 @@ export interface RulesCore {
   points?: Record<string, number>;
   /** Combo cards in this chain: who each step went to (null: no one), for the Same as step targets. */
   picks?: Record<string, (string | null)[]>;
+  /** Negative Bonus points received this round, summed (for Negative modifiers count on a bust). */
+  negPoints?: Record<string, number>;
+  /** Unique numbers bonus, Your choice (2026-12-31): who reached it and waits to choose, and X. */
+  bonusChoice?: { by: string; x: number } | null;
+  /** −X given this round, by receiver, with who gave it (the last giver, if more than one). */
+  minus?: Record<string, number>;
+  minusFrom?: Record<string, string>;
 }
 
-export type RulesActionKind = 'draw' | 'stay' | 'use' | 'discard' | 'give' | 'deal' | 'putOut' | 'skip' | 'endRound';
+export type RulesActionKind = 'draw' | 'stay' | 'use' | 'discard' | 'give' | 'deal' | 'putOut' | 'skip' | 'endRound' | 'bonus';
 export interface RulesState extends RulesCore {
   /** AC-6 rule 12: one step, the whole chain with its choices. */
   last: { kind: RulesActionKind; by: string | null; before: RulesCore } | null;
@@ -155,6 +166,8 @@ export type RulesAction =
   | { type: 'endRound' }
   | { type: 'nextRound' }
   | { type: 'setStarter'; id: string }
+  /** The unique numbers bonus choice: Take +X (no `to`), or Give −X to another player. */
+  | { type: 'bonusChoice'; by: string; to?: string }
   | { type: 'undo' };
 
 export interface RulesCtx {
@@ -223,6 +236,22 @@ function nextOther(c: RulesCore, from: string): string | null {
 export function projected(c: RulesCore, ix: TypeIndex, rules: DeckRules, id: string): number {
   return handScore(ix, c.hands[id]!, rules, c.bonus[id]! + pointsOf(c, id)).score;
 }
+/**
+ * A bust's round score (AC-5): the bust rule on the hand (its bonus points lost), plus, where the
+ * deck counts them, every negative +N modifier in the hand and the negative Bonus points received.
+ */
+export function bustRound(c: RulesCore, ix: TypeIndex, rules: DeckRules, id: string): { score: number; negative: number } {
+  // Counted in full, so the kept percentage is of the hand without them (no counting them twice).
+  const hand = rules.negOnBust ? c.hands[id]!.filter((x) => !isNegativeMod(ix, x)) : c.hands[id]!;
+  const h = handScore(ix, hand, rules, c.bonus[id]!);
+  const negative = rules.negOnBust ? negativeMods(ix, c.hands[id]!) + (c.negPoints?.[id] ?? 0) : 0;
+  return { score: bustScore(h.score, rules.bustKeepPct) + negative, negative };
+}
+const isNegativeMod = (ix: TypeIndex, card: Card): boolean => {
+  const t = typeOf(ix, card);
+  return !!t && kindOf(t) === 'modifier' && t.mod?.op === 'plus' && t.mod.n < 0;
+};
+const negativeMods = (ix: TypeIndex, hand: readonly Card[]): number => hand.reduce((sum, card) => (isNegativeMod(ix, card) ? sum + typeOf(ix, card)!.mod!.n : sum), 0);
 /** A player's bonus points this round (the Bonus points effect). */
 export const pointsOf = (c: Pick<RulesCore, 'points'>, id: string): number => c.points?.[id] ?? 0;
 /** A card's steps, if it's an action. */
@@ -313,6 +342,8 @@ function afterCardIn(c0: RulesCore, ctx: RulesCtx, ix: TypeIndex, id: string, ca
     };
   }
   if (r.bonus && distinctNumbers(ix, c.hands[id]!) >= r.bonus.n) {
+    // Your choice: the player who reached it (even in a forced draw on them) chooses; the round ends once they have.
+    if (r.bonusTo === 'choice') return { ...dropQueue(c), pending: null, bonusChoice: { by: id, x: r.bonus.x } };
     c = { ...c, bonus: { ...c.bonus, [id]: r.bonus.x } };
     return endRoundNow(c, 'bonus');
   }
@@ -335,13 +366,15 @@ function spend(c0: RulesCore, ctx: RulesCtx, ix: TypeIndex, owner: string, card:
 export function targetsFor(
   c: RulesCore,
   by: string,
-  a: { effect: Effect; target: Target; targetOut?: boolean } & Partial<Omit<ActionSpec, 'effect' | 'target' | 'targetOut'>>,
+  a: { effect: Effect; target: Target; targetOut?: boolean; negative?: boolean } & Partial<Omit<ActionSpec, 'effect' | 'target' | 'targetOut'>>,
   rules?: DeckRules,
   ix?: TypeIndex,
 ): { choose: string[] } | { one: string } | null {
-  // Cards can target out players (AC-3): stayed and put-out players count as valid; bust players never do.
+  // Cards can target out players (AC-3): stayed and put-out players count as valid; bust players only
+  // for a negative card (+N or Bonus points) when negatives count on a bust (2026-12-31).
   const out = !!rules && targetsOut(rules, a);
-  const valid = (id: string) => isIn(c, id) || (out && isOutNotBust(c, id));
+  const bustOk = !!rules?.negOnBust && !!a.negative;
+  const valid = (id: string) => isIn(c, id) || (out && isOutNotBust(c, id)) || (bustOk && c.status[id] === 'bust');
   // Steal: only another player with a card to take; with none, no one to target (rule 4).
   if (a.effect === 'steal') {
     const has = (id: string) => id !== by && valid(id) && (!rules || !ix ? c.hands[id]!.length > 0 : takeable(c, ix, rules, id).length > 0);
@@ -391,9 +424,12 @@ function applyEffect(c0: RulesCore, ctx: RulesCtx, ix: TypeIndex, by: string, ca
     case 'allOrNothing':
       // More than one on the same player has no extra effect.
       return { ...c, aon: { ...c.aon, [to]: true } };
-    case 'bonus':
-      // Added after multipliers (AC-5); lost if they bust later.
-      return { ...c, points: { ...c.points, [to]: pointsOf(c, to) + (step.n ?? 0) } };
+    case 'bonus': {
+      // Added after multipliers (AC-5); lost if they bust later (a negative one may still count).
+      const n = step.n ?? 0;
+      c = { ...c, points: { ...c.points, [to]: pointsOf(c, to) + n } };
+      return n < 0 ? { ...c, negPoints: { ...c.negPoints, [to]: (c.negPoints?.[to] ?? 0) + n } } : c;
+    }
     case 'discardAll': {
       // Shields don't block it; with "Everything" they go too. The player stays in.
       const what = step.discardWhat ?? 'all';
@@ -420,15 +456,20 @@ function applyEffect(c0: RulesCore, ctx: RulesCtx, ix: TypeIndex, by: string, ca
 
 /** Who a step goes to: the usual targeting, or the player an earlier step went to (Same as step N). */
 function stepTargets(c: RulesCore, ctx: RulesCtx, ix: TypeIndex, by: string, card: Card, s: Step): { choose: string[] } | { one: string } | 'skip' | null {
-  if (s.target !== 'same1' && s.target !== 'same2') return targetsFor(c, by, { ...s, target: s.target }, ctx.rules, ix);
+  const negative = negativeStep(s);
+  if (s.target !== 'same1' && s.target !== 'same2') return targetsFor(c, by, { ...s, target: s.target, negative }, ctx.rules, ix);
   const p = c.picks?.[card.id]?.[s.target === 'same1' ? 0 : 1] ?? null;
-  // A step that busted its player skips the later steps on that same player.
-  if (p && c.status[p] === 'bust') return 'skip';
+  // A step that busted its player skips the later steps on that same player; a negative Bonus
+  // points step still reaches them when negatives count on a bust.
+  if (p && c.status[p] === 'bust') return negative && ctx.rules.negOnBust ? { one: p } : 'skip';
   const ok = p && (isIn(c, p) || (targetsOut(ctx.rules, s) && isOutNotBust(c, p))) && !(needsOther(s.effect) && p === by);
   if (!ok) return null;
   if (s.effect === 'steal' && !takeable(c, ix, ctx.rules, p).length) return null;
   return { one: p };
 }
+
+/** A negative Bonus points step: may reach a busted player when negatives count on a bust. */
+const negativeStep = (s: Step): boolean => s.effect === 'bonus' && (s.n ?? 0) < 0;
 
 /**
  * Run step `i` of an action card (2026-12-31 combos). What comes after it is queued first: the next
@@ -469,7 +510,9 @@ function resolveAction(c0: RulesCore, ctx: RulesCtx, ix: TypeIndex, by: string, 
  */
 function placeModifier(c0: RulesCore, ctx: RulesCtx, ix: TypeIndex, by: string, card: Card, a: ActionSpec): RulesCore {
   const c = c0;
-  const tg = targetsFor(c, by, a, ctx.rules, ix);
+  const t = typeOf(ix, card);
+  const negative = t?.mod?.op === 'plus' && t.mod.n < 0;
+  const tg = targetsFor(c, by, { ...a, negative }, ctx.rules, ix);
   const give = (to: string) => afterCardIn(setHand(c, to, [...c.hands[to]!, card]), ctx, ix, to, card, false);
   if (!tg) return give(by);
   if ('one' in tg) return shown(give(tg.one), { by, card, effect: 'give', to: tg.one, place: true });
@@ -479,7 +522,7 @@ function placeModifier(c0: RulesCore, ctx: RulesCtx, ix: TypeIndex, by: string, 
 /** Work through the chain until it's done or waits on a choice. */
 function run(c0: RulesCore, ctx: RulesCtx, ix: TypeIndex): RulesCore {
   let c = c0;
-  while (c.queue.length && !c.pending && !c.roundEnd) {
+  while (c.queue.length && !c.pending && !c.roundEnd && !c.bonusChoice) {
     const [task, ...rest] = c.queue;
     c = { ...c, queue: rest };
     if (task!.t === 'spend') {
@@ -562,6 +605,8 @@ function finishChain(c0: RulesCore, ctx: RulesCtx): RulesCore {
   let c = c0;
   const ch = c.chain;
   c = { ...dropQueue(c), chain: null };
+  // The bonus choice ends the round: no turn passes, no other ending.
+  if (c.bonusChoice) return c;
   const active = c.active;
   if (ch && active) {
     const passes = (ch.origin === 'draw' && ctx.rules.turns === 'one') || !isIn(c, active);
@@ -599,11 +644,17 @@ export function roundResult(c: RulesCore, ctx: RulesCtx, reason: RoundEndReason)
       const h = handScore(ix, c.hands[id]!, ctx.rules, c.bonus[id]! + pts);
       const aon = !!c.aon[id];
       // All or nothing: only reaching the bonus yourself scores (the round plus the bonus); anything else is 0.
-      // A bust loses its bonus points; the bust rule scores the rest.
-      const score = aon ? (c.bonus[id]! > 0 ? h.score : 0) : c.status[id] === 'bust' ? bustScore(h.score - pts, ctx.rules.bustKeepPct) : h.score;
+      // A bust loses its bonus points; the bust rule scores the rest. A −X given comes off after that (below 0 too).
+      const minus = c.minus?.[id] ?? 0;
+      const scored = aon ? (c.bonus[id]! > 0 ? h.score : 0) : c.status[id] === 'bust' ? bustRound(c, ix, ctx.rules, id).score : h.score;
+      const score = scored - minus;
       const out: PlayerRoundResult = { ...h, score, bonus: c.bonus[id]!, status: c.status[id]!, bust: c.bust[id]!, manual: c.manual[id]! };
       if (aon) out.allOrNothing = true;
       if (pts) out.points = pts;
+      if (minus) {
+        out.minus = minus;
+        out.minusFrom = c.minusFrom![id]!;
+      }
       return [id, out];
     }),
   );
@@ -653,6 +704,10 @@ export function rulesTable(state: RulesState, action: RulesAction, ctx: RulesCtx
       aon: per(s, () => false),
       points: per(s, () => 0),
       picks: {},
+      bonusChoice: null,
+      negPoints: {},
+      minus: {},
+      minusFrom: {},
       spent: [],
       active: starter,
       starter,
@@ -668,6 +723,21 @@ export function rulesTable(state: RulesState, action: RulesAction, ctx: RulesCtx
     };
   }
   if (state.roundEnd) return state;
+
+  if (action.type === 'bonusChoice') {
+    const b = state.bonusChoice;
+    if (!b || action.by !== b.by) return state;
+    let c: RulesCore = { ...before, bonusChoice: null, notes: [], resolved: [], lastBy: b.by };
+    if (action.to !== undefined) {
+      // Give −X: to any other player, whether in, stayed, put out or bust.
+      if (action.to === b.by || !c.seats.includes(action.to)) return state;
+      c = { ...c, minus: { ...c.minus, [action.to]: (c.minus?.[action.to] ?? 0) + b.x }, minusFrom: { ...c.minusFrom, [action.to]: b.by } };
+    } else c = { ...c, bonus: { ...c.bonus, [b.by]: b.x } };
+    // Its own Undo step: back to the choice.
+    return done(endRoundNow(c, 'bonus'), 'bonus', b.by);
+  }
+  // While the bonus choice waits, nothing else happens.
+  if (state.bonusChoice) return state;
 
   if (action.type === 'choose') {
     const p = state.pending;
@@ -770,6 +840,8 @@ export function rulesTable(state: RulesState, action: RulesAction, ctx: RulesCtx
     case 'give': {
       const card = before.hands[by]!.find((x) => x.id === action.card);
       if (!card || action.to === by || !isIn(before, action.to)) return state;
+      // Moving a Shield follows "Shields can be stolen" (2026-12-31), like Steal and Swap.
+      if (!r.stealShields && isShield(ix, card)) return state;
       let c = begin(
         setHand(
           before,
@@ -818,4 +890,5 @@ export const RULES_UNDO_LABEL: Record<RulesActionKind, string> = {
   putOut: 'Undo put out',
   skip: 'Undo skip',
   endRound: 'Undo end round',
+  bonus: 'Undo bonus',
 };

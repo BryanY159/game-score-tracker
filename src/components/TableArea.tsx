@@ -85,6 +85,7 @@ export function TableArea({
   targetLabel,
   onTarget,
   info,
+  info2,
   picking = false,
   badgeOf,
   pickable,
@@ -112,6 +113,8 @@ export function TableArea({
   onTarget?: () => void;
   /** FR-22 AC-8: lines under the header (totals, bust reason, shields, the modifier note). */
   info?: ReactNode;
+  /** A second info row, under the first (a bust note with its score, 2026-12-31). */
+  info2?: ReactNode;
   /** FR-22: this area's cards are being picked (swap, discard): they're outlined as targets. */
   picking?: boolean;
   /** FR-22: the corner badge of a card that also counts as a number. */
@@ -159,15 +162,22 @@ export function TableArea({
   // A short area (4 players on a phone) can't spare a row for Undo: it takes the status tag's place,
   // which its label already explains ("Undo out"). Tall areas keep both.
   const inHeader = !!footer && h < SHORT_AREA;
-  // Also stacked when the name would otherwise truncate (a long name beside a status and Undo),
-  // until the area gets wider than when that happened.
+  // Also stacked when the name would otherwise truncate (a long name beside a status and Undo).
+  // 2026-12-31 flutter fix: the choice comes from the unstacked row's own width, measured off-screen
+  // from its content alone, so the choice can't change what it's based on (no back and forth).
   const nameRef = useRef<HTMLSpanElement>(null);
-  const [stackBelow, setStackBelow] = useState(0);
-  const narrow = w > 0 && (w < NARROW_AREA || w < stackBelow);
+  const measureRef = useRef<HTMLDivElement>(null);
+  const footRef = useRef<HTMLSpanElement>(null);
+  const [need, setNeed] = useState(0);
   useLayoutEffect(() => {
-    const el = nameRef.current;
-    if (!narrow && el && el.scrollWidth > el.clientWidth + 1) setStackBelow(w + 1);
-  }, [narrow, w, status, footer, player.name]);
+    const m = measureRef.current;
+    if (!m) return;
+    // Layout widths, in the rotated frame's own terms.
+    const footW = inHeader && footRef.current ? footRef.current.offsetWidth + 8 : 0;
+    const next = Math.ceil(m.scrollWidth + footW + 24);
+    if (next !== need) setNeed(next);
+  }, [player.name, status, inHeader, footer, need]);
+  const narrow = w > 0 && (w < NARROW_AREA || need > w);
   const scale = handScale(hand.length, handSize.w - 2 * HAND_PAD, handSize.h - 2 * HAND_PAD);
   // The Resolving slot sits beside the hand when there's room across, else above it. Its card is a
   // little larger than the hand's, but never taller than the room it has: the hand always keeps its space.
@@ -199,6 +209,14 @@ export function TableArea({
     <NoWrap ref={nameRef} truncate className={`min-w-0 font-extrabold ${narrow ? 'max-w-full text-[17px]' : 'text-[19px]'}`}>
       {player.name}
     </NoWrap>
+  );
+  // The unstacked header row, measured off-screen (never shown, never read out).
+  const measurer = (
+    <div ref={measureRef} aria-hidden="true" className="invisible pointer-events-none absolute top-0 left-0 flex w-max items-center gap-2 whitespace-nowrap" data-measure="">
+      <span className="h-10 w-10 shrink-0" />
+      <span className="text-[19px] font-extrabold">{player.name}</span>
+      {status && !inHeader && <span className="rounded-full px-2.5 py-1 text-[13px] font-extrabold">{status}</span>}
+    </div>
   );
   const statusEl =
     status &&
@@ -286,18 +304,33 @@ export function TableArea({
           {inHeader && (
             <>
               <span className="flex-1" />
-              {footer}
+              <span ref={footRef} className="flex shrink-0">
+                {footer}
+              </span>
             </>
           )}
         </div>
+        {measurer}
         {info && (
-          <div className="-mt-1 flex min-w-0 items-center gap-2" data-info="">
+          // A fixed height: a Shield's emoji or a badge can't make this row (and the hand under it) jump.
+          <div className="-mt-1 flex h-6 min-w-0 shrink-0 items-center gap-2 overflow-hidden leading-none" data-info="">
             {info}
+          </div>
+        )}
+        {info2 && (
+          <div className="-mt-1 flex h-6 min-w-0 shrink-0 items-center gap-2 overflow-hidden leading-none" data-info2="">
+            {info2}
           </div>
         )}
         <div ref={handWrap} className={`flex min-h-0 min-w-0 flex-1 gap-2 ${beside ? 'flex-row' : 'flex-col'}`}>
           {resolving && <ResolvingSlot r={resolving} cardW={slotW} />}
-          <div ref={handBox} className="relative min-h-0 min-w-0 flex-1 overflow-y-auto" aria-label={`${player.name}'s hand`} role="group">
+          {/* Never sideways: a scrollbar coming and going can't resize the hand (2026-12-31 flutter fix). */}
+          <div
+            ref={handBox}
+            className="relative min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            aria-label={`${player.name}'s hand`}
+            role="group"
+          >
             <div className="flex flex-wrap content-start" style={{ gap: CARD.gap * scale, padding: HAND_PAD }}>
               {hand.map((c) => {
                 const lifted = c.id === liftedId;

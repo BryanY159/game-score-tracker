@@ -131,8 +131,9 @@ test('a full round with 3 players: draw, deal out of turn, skip, discard, give, 
   await expect(status(page, 'Ann')).toHaveText('Your turn');
   await hold(page, 'Ann');
   const endRound = page.getByRole('button', { name: 'End round' });
-  await expect(endRound).toHaveCount(2);
-  await expect(page.locator('[data-facing]')).toHaveCount(2);
+  // Shown once, facing the next starter (FR-21 AC-16, 2026-12-31).
+  await expect(endRound).toHaveCount(1);
+  await expect(page.locator('[data-facing]')).toHaveCount(1);
   await expectLayoutClean(page);
   await page.waitForTimeout(500);
   await expect(status(page, 'Ann')).toHaveText('Out');
@@ -140,10 +141,10 @@ test('a full round with 3 players: draw, deal out of turn, skip, discard, give, 
   // Round 2 starts with the player after round 1's starter (Ann → Bo); every hand went to the discard pile.
   await expect(status(page, 'Bo')).toHaveText('Your turn');
   for (const name of ['Ann', 'Bo', 'Christopher']) await expect(cards(page, name)).toHaveCount(0);
-  await page.getByRole('button', { name: 'Undo end round' }).first().click();
-  await expect(endRound).toHaveCount(2);
+  await page.getByRole('button', { name: 'Undo end round' }).click();
+  await expect(endRound).toHaveCount(1);
   await expect.poll(() => count(page, 'Ann')).toBe(2);
-  await endRound.last().click();
+  await endRound.click();
   await expect(status(page, 'Bo')).toHaveText('Your turn');
   // The first action of the new round clears Undo end round; the reshuffled pile deals again.
   await tap(page, 'Bo');
