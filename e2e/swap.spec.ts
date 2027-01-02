@@ -25,8 +25,9 @@ const draws = (ids: string[], seats: number[]): RulesAction[] => seats.map((i) =
 test('a swap between two other players; the drawer keeps their hand; the same player can not be picked twice', async ({ page }) => {
   const d = resolveDeck();
   await openApp(page, '#/decks', { decks: [d] });
-  // Ann 2, Bo 5, Christopher 6; then Ann draws Swap.
-  await seatTable(page, rulesSession(3, d, { order: ['n2', 'n5', 'n6', 'sw'], actions: (ids) => draws(ids, [0, 1, 2]) }));
+  // Ann 2 and 3, Bo 5 and 4, Christopher 6 and 7; then Ann draws Swap. Two cards each, so every
+  // step is a real choice (a one-card hand is picked automatically: M39).
+  await seatTable(page, rulesSession(3, d, { order: ['n2', 'n5', 'n6', 'n3', 'n4', 'n7', 'sw'], actions: (ids) => draws(ids, [0, 1, 2, 0, 1, 2]) }));
   await tap(page, 'Ann');
   await expect(title(page, 'Ann')).toHaveText('Swap');
   await expect(step(page, 'Ann')).toHaveText('Hold a player');
@@ -42,9 +43,9 @@ test('a swap between two other players; the drawer keeps their hand; the same pl
   await holdOn(target(page, 'Christopher'));
   await expect(step(page, 'Ann')).toHaveText('Tap their card');
   await cards(page, 'Christopher').filter({ hasText: '6' }).click();
-  await expect(cards(page, 'Bo')).toHaveText(['6']);
-  await expect(cards(page, 'Christopher')).toHaveText(['5']);
-  await expect(cards(page, 'Ann')).toHaveText(['2']);
+  await expect(cards(page, 'Bo')).toHaveText(['4', '6']);
+  await expect(cards(page, 'Christopher')).toHaveText(['7', '5']);
+  await expect(cards(page, 'Ann')).toHaveText(['2', '3']);
   await expect(slot(page, 'Ann')).toHaveCount(0);
 });
 
@@ -54,13 +55,13 @@ test('a one-way swap: only one player has cards, so a card moves to an empty han
   // Ann draws a 2; then Bo draws Swap: only Ann has a card.
   await seatTable(page, rulesSession(3, d, { order: ['n2', 'sw'], actions: (ids) => draws(ids, [0]) }));
   await tap(page, 'Bo');
-  await expect(title(page, 'Bo')).toHaveText('Swap · one-way');
-  await expect(step(page, 'Bo')).toHaveText('Hold a player');
+  // Ann is the only player to take from, and the 2 her only card: both picked automatically (M39).
+  await expect(title(page, 'Bo')).toHaveText('Swap');
+  await expect(step(page, 'Bo')).toHaveText("Ann's 2");
   await expect(target(page, 'Bo')).toHaveCount(0);
   await expect(target(page, 'Christopher')).toHaveCount(0);
   await expectLayoutClean(page);
-  await holdOn(target(page, 'Ann'));
-  await cards(page, 'Ann').filter({ hasText: '2' }).click();
+  await expect(title(page, 'Bo')).toHaveText('Swap · one-way');
   await expect(step(page, 'Bo')).toHaveText('Hold another player');
   await expect(target(page, 'Ann')).toHaveCount(0);
   await holdOn(target(page, 'Christopher'));

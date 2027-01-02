@@ -176,3 +176,20 @@ export const M31_TYPES: CardType[] = [
 export function m31Deck(r: Partial<DeckRules> = {}, id = '00000000-0000-4000-9000-000000000025'): Deck {
   return { ...deck(id, 'Choice test', M31_TYPES), rules: rulesOn(r) };
 }
+
+/**
+ * Auto-resolve (2027-01-02): a Discard, a Give and a Steal on another player, and a kept Steal.
+ * Generic synthetic cards, based on no existing game.
+ */
+export const AUTO_TYPES: CardType[] = [
+  ...[1, 2, 3, 4, 5, 6, 7].map(n),
+  { id: 'dc', label: 'Dump', color: 'pink', count: 1, kind: 'action', action: { effect: 'discard', when: 'now', target: 'other' } },
+  { id: 'gv', label: 'Gift', color: 'gold', count: 1, kind: 'action', action: { effect: 'give', when: 'now', target: 'other' } },
+  { id: 'st', label: 'Grab', color: 'purple', count: 1, kind: 'action', action: { effect: 'steal', when: 'now', target: 'other' } },
+  { id: 'sk', label: 'Nab', color: 'red', count: 1, kind: 'action', action: { effect: 'steal', when: 'keep', target: 'other' } },
+  { id: 'sw', label: 'Swap', color: 'lime', count: 1, kind: 'action', action: { effect: 'swap', when: 'now', target: 'any' } },
+  { id: 'hp', label: 'Hop', color: 'sky', count: 1, kind: 'action', action: { effect: 'skip', when: 'now', target: 'other' } },
+];
+export function autoDeck(r: Partial<DeckRules> = {}, id = '00000000-0000-4000-9000-000000000026'): Deck {
+  return { ...deck(id, 'Auto test', AUTO_TYPES), rules: rulesOn(r) };
+}

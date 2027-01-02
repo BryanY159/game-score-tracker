@@ -44,6 +44,9 @@ export interface ResolvingCard {
 }
 
 /** Largest scale (down to the 44 pt minimum) at which `n` cards fit in `w × h`; past that the hand scrolls. */
+/** The widest status tag an area shows (FR-21, FR-22): the stacked/row choice allows for it. */
+const WIDEST_STATUS = 'Pick a player';
+
 export function handScale(n: number, w: number, h: number): number {
   if (!n || w <= 0 || h <= 0) return 1;
   for (let s = 1; s > CARD.min; s -= 0.025) {
@@ -249,7 +252,18 @@ export function TableArea({
     <div ref={measureRef} aria-hidden="true" className="invisible pointer-events-none absolute top-0 left-0 flex w-max items-center gap-2 whitespace-nowrap" data-measure="">
       <span className="h-10 w-10 shrink-0" />
       <span className="text-[19px] font-extrabold">{player.name}</span>
-      {status && !inHeader && <span className="rounded-full px-2.5 py-1 text-[13px] font-extrabold">{status}</span>}
+      {/* 2027-01-02 flicker fix: as wide as the widest status the area can show, not the one showing,
+          so a status change (Pick a player → Your turn while an automatic pick shows) can't switch
+          the area between stacked and row. */}
+      {status && !inHeader && (
+        <span className="grid">
+          {[status, WIDEST_STATUS].map((t, i) => (
+            <span key={i} className="rounded-full px-2.5 py-1 text-[13px] font-extrabold [grid-area:1/1]">
+              {t}
+            </span>
+          ))}
+        </span>
+      )}
     </div>
   );
   const statusEl =

@@ -460,7 +460,7 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
   - The screen stays awake during table play (Screen Wake Lock, re-requested when the app returns to the foreground).
   - Reduce Motion turns deal and flip animations into instant changes.
   - Tap targets are at least 44 pt, cards included.
-  - **Layout stability (added 2027-01-02):** after any action, an area settles at once. Its layout choices (name stacked over status, Undo in the header, the Resolving slot beside or above the hand, the regret chip's place) switch at most once, the area keeps its size, and its hand doesn't keep resizing; no ResizeObserver loop errors. Every choice is made from a measurement the choice can't change. A seeded stress test checks this in every layout for 2–4 players, with long names, at 375×667 and 390×844 in WebKit and Chromium (NFR-7).
+  - **Layout stability (added 2027-01-02):** after any action, an area settles at once. Its layout choices (name stacked over status, Undo in the header, the Resolving slot beside or above the hand, the regret chip's place) switch at most once, the area keeps its size, and its hand doesn't keep resizing; no ResizeObserver loop errors. Every choice is made from a measurement the choice can't change. The name-over-status choice allows for the widest status tag ("Pick a player"), so a status change alone never switches it. A seeded stress test checks this in every layout for 2–4 players, with long names, at 375×667 and 390×844 in WebKit and Chromium (NFR-7).
   - **Layout debug (added 2027-01-02):** Settings › **Advanced** › **Layout debug**, off by default and kept on this device only (not in backups). When on, every table area has a dashed outline, and a small log in the top corner lists each area's layout switches and resizes, newest last.
 - **AC-20 Hand order (added 2026-12-31).**
   - **The setting:** a deck setting on the Cards tab, under the name. The options are:
@@ -613,6 +613,7 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
      - "Next player" with no one else in also falls back to the drawer.
      - **Out players (added 2026-12-31):** these rules are unchanged, but count stayed and put-out players as valid targets when Cards can target out players applies to the card (AC-3). "Next player" still means the next player in turn order who isn't out.
      - **Modifiers** (added 2026-12-31) with no valid recipient go to the drawer.
+     - **Discard** (added 2027-01-02) only offers players who have a card to discard; with none, the usual fallback to the drawer (if they have a card), else no one.
   5. **Skip next turn** is used up when that player's turn would start. If it isn't used, it expires at the end of the round.
   6. **Given, swapped or stolen cards** count toward a bust immediately, for the player who receives them; for a swap, once both cards have changed hands (AC-7), so either player can bust from a duplicate. A Shield they hold applies.
      - **Moving action cards (added 2026-12-31):** an action card that counts as a number moves **as a number**: it counts for its new owner at once, and can bust them; its action doesn't trigger again. An **unused kept action** moves with its action unused, so its new owner can Use it on their turn; if it also counts as a number, it counts as one for them both before and after it's used. A **Shield** keeps working for its new owner. Every move of a Shield (Steal, Swap and a manual Give) follows "Shields can be stolen".
@@ -849,6 +850,16 @@ The cards keep these colors in dark mode, like real cards. The selected ring and
 - **Status tags** (both modes): Out `#3A5A8C` and Bust `#B91C1C`, with white text (6.9:1 and 6.5:1).
 - **Contrast** (WCAG AA): the note colors on their tints are 7.5 (out, light), 7.7 (out, dark), 6.2 (bust, light) and 7.5:1 (bust, dark); the Text color is 11.5:1 or more on every tint. No note color needed adjusting. Secondary text in a tinted area takes the note color, since `#5F6470` on `area-bust-bg` is only 4.47:1.
 - **Danger** (added 2027-01-02, Delete game): `danger` is `area-bust-note` reused, not a new color: `#9B1C1C` on the light background (8.2:1) and `#FCA5A5` on the dark one (10.4:1). It's used for outlined text and borders only, never as a fill.
+
+- **AC-11 Auto-resolve (added 2027-01-02).** An action with no real choice goes on by itself. Whatever it did shows in the Resolving slot (AC-8) under the card's title for about **1.5 s** (the other no-choice actions keep their 1 s), then the card goes where it goes, and the chain continues.
+  - **No valid option:** the card shows with why, then goes to the discard pile: "Discard · No cards to discard", "Steal · No one to steal from", "Swap · No swap possible", or "No one to target" for other effects. The center "No one to target" note isn't shown as well.
+  - **Exactly one valid player:** picked automatically: "Give · To Kylie". This applies to every player choice: action targets, a modifier's Goes to, and each Swap player.
+  - **Exactly one valid card** (Steal, Swap, Discard a card): picked automatically: "Steal · Kylie's 7" (or "Your 7").
+  - **Partly automatic:** when the only valid player has several cards, it goes straight to "Tap their card", with nothing shown first. Swap makes each of its steps that has a single option.
+  - **Fallback to the drawer** (rule 4) applies automatically, shown as "Skip · No one else · you".
+  - **Unique numbers bonus, Your choice:** with no other player to give −X to, +X is taken automatically, with the note "Bonus taken · no one to give to". (The table needs 2 players, and −X can go to any other player, so this only arises without another seat.)
+  - **Kept cards:** when no step of a kept action has a valid option right now, its **Use** shows disabled, with why underneath ("No one to steal from", "No cards to discard", "No swap possible", "No one to target"). Use is refused in the engine too.
+  - **Unchanged:** tap to take (Draw N, Draw again) stays manual, one tap per card, even when its player was picked automatically. Combos apply these rules step by step. Reduce Motion: no slide, same timing. Undo reverses it with the action that started it (rule 12). The slot keeps its size, so areas don't change layout (FR-21 AC-19).
 
 ### Deck card palette (FR-21, FR-22; added 2026-12-31)
 

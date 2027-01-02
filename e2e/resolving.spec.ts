@@ -25,8 +25,9 @@ const draws = (ids: string[], seats: number[]): RulesAction[] => seats.map((i) =
 test('Swap: four steps in the Resolving slot; the turn moves on only after the last card; Undo reverses it all', async ({ page }) => {
   const d = resolveDeck();
   await openApp(page, '#/decks', { decks: [d] });
-  // Ann 2, Bo 5, Ann 3, Bo 6; then Ann draws Swap.
-  await seatTable(page, rulesSession(2, d, { order: ['n2', 'n5', 'n3', 'n6', 'sw'], actions: (ids) => draws(ids, [0, 1, 0, 1]) }));
+  // Ann 2, Bo 5, Christopher 7, Ann 3, Bo 6, Christopher 1; then Ann draws Swap. Three players with
+  // cards, so each step is a real choice (with two, the second player is picked automatically: M39).
+  await seatTable(page, rulesSession(3, d, { order: ['n2', 'n5', 'n7', 'n3', 'n6', 'n1', 'sw'], actions: (ids) => draws(ids, [0, 1, 2, 0, 1, 2]) }));
   await tap(page, 'Ann');
   await expect(slot(page, 'Ann')).toHaveAttribute('data-resolving', 'Swap');
   await expect(slot(page, 'Ann').locator('[data-resolving-title]')).toHaveText('Swap');
@@ -58,11 +59,12 @@ test('a choice action slides to the discard pile; with Reduce Motion it just dis
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   const d = resolveDeck();
   await openApp(page, '#/decks', { decks: [d] });
-  await seatTable(page, rulesSession(2, d, { order: ['n2', 'n5', 'sw'], actions: (ids) => draws(ids, [0, 1]) }));
+  // Two cards each, so the cards are real choices; Ann, the only second player, is picked automatically (M39).
+  await seatTable(page, rulesSession(2, d, { order: ['n2', 'n5', 'n3', 'n6', 'sw'], actions: (ids) => draws(ids, [0, 1, 0, 1]) }));
   await tap(page, 'Ann');
   await holdOn(target(page, 'Bo', 'Hold to swap'));
   await cards(page, 'Bo').filter({ hasText: '5' }).click();
-  await holdOn(target(page, 'Ann', 'Hold to swap'));
+  await expect(step(page, 'Ann')).toHaveText('Tap their card');
   await cards(page, 'Ann').filter({ hasText: '2' }).click();
   await expect(slot(page, 'Ann')).toHaveAttribute('data-leaving', 'discard');
   await expect(slot(page, 'Ann')).toHaveCount(0);
@@ -72,7 +74,7 @@ test('a choice action slides to the discard pile; with Reduce Motion it just dis
   await tap(page, 'Ann');
   await holdOn(target(page, 'Bo', 'Hold to swap'));
   await cards(page, 'Bo').filter({ hasText: '5' }).click();
-  await holdOn(target(page, 'Ann', 'Hold to swap'));
+  await expect(step(page, 'Ann')).toHaveText('Tap their card');
   await cards(page, 'Ann').filter({ hasText: '2' }).click();
   await expect(slot(page, 'Ann')).toHaveCount(0, { timeout: 100 });
 });

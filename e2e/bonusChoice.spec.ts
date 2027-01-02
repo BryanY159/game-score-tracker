@@ -86,7 +86,7 @@ test('stealing an unused kept action, then using it', async ({ page }) => {
   await expect(cards(page, 'Bo')).toHaveText(['Kick']);
   await tapEmpty(page, 'Ann');
   await holdOn(target(page, 'Bo', 'Hold to steal'));
-  await cards(page, 'Bo').filter({ hasText: 'Kick' }).click();
+  // Kick is Bo's only card: taken automatically (M39).
   await expect(cards(page, 'Ann')).toHaveText(['1', 'Kick']);
   await tapEmpty(page, 'Bo');
   await tapEmpty(page, 'Christopher');

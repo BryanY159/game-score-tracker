@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Card, CardType } from '../types';
 import { NOTE, rulesTable, shields, startRules, usable, type RulesAction, type RulesState } from './engine';
+import { AUTO, autos } from './testing';
 import { DEFAULT_RULES, normalizeDeck, stepTargetsOffered, type ActionSpec, type DeckRules } from './model';
 import { indexTypes } from './scoring';
 
@@ -50,7 +51,7 @@ function table(deck: string[], rules: Partial<DeckRules> = {}, hands: Record<str
 }
 const draw = (by: string): RulesAction => ({ type: 'draw', by });
 const hold = (player: string): RulesAction => ({ type: 'choose', by: 'a', player });
-const tap = (t: RulesState, from: string, label: string): RulesAction => ({ type: 'choose', by: 'a', card: t.hands[from]!.find((x) => x.label === label)!.id });
+const tap = (t: RulesState, from: string, label: string): RulesAction => ({ type: 'choose', by: 'a', card: t.hands[from]!.find((x) => x.label === label)?.id ?? AUTO });
 const labels = (t: RulesState, id: string) => t.hands[id]!.map((x) => x.label);
 /** Pick `p1`, tap `l1`, pick `p2`, tap `l2`. */
 function swap(m: ReturnType<typeof table>, t: RulesState, p1: string, l1: string, p2: string, l2?: string) {
@@ -87,14 +88,16 @@ describe('Swap between any two players', () => {
     let t = m.go(m.s, draw('a'), hold('b'));
     t = m.go(t, tap(t, 'b', '2'));
     expect(m.go(t, hold('b'))).toBe(t);
-    // An empty hand isn't a second player while a two-card swap is possible.
-    expect(t.pending).toMatchObject({ allowed: ['a'] });
+    // An empty hand isn't a second player while a two-card swap is possible: only a, with one card (both automatic).
+    expect(autos(t)).toEqual(['card:a:1']);
+    expect(labels(t, 'a')).toEqual(['2']);
+    expect(labels(t, 'b')).toEqual(['3', '1']);
   });
   it('out players: only where the card may target them; bust players never', () => {
     const hands = { a: ['n1'], b: ['n2'], c: ['n3'] };
     const off = table(['swapout'], { outTargets: 'off' }, hands, { b: 'stayed', c: 'bust' });
     // Only a has cards and can be picked: a one-way move to d (in, empty).
-    expect(off.go(off.s, draw('a')).pending).toMatchObject({ allowed: ['a'], swap: { oneWay: true } });
+    expect(autos(off.go(off.s, draw('a')))).toEqual(['card:a:1', 'player:d']);
     const on = table(['swapout'], { outTargets: 'perCard' }, hands, { b: 'stayed', c: 'bust' });
     expect(on.go(on.s, draw('a')).pending).toMatchObject({ allowed: ['a', 'b'], swap: {} });
     const all = table(['swap'], { outTargets: 'all' }, hands, { b: 'putOut', c: 'bust' });
@@ -119,7 +122,8 @@ describe('Swap between any two players', () => {
   it('one-way when no two-card swap is possible: a card moves to an empty hand', () => {
     const m = table(['swap'], {}, { c: ['n5', 'n6'] });
     let t = m.go(m.s, draw('a'));
-    expect(t.pending).toMatchObject({ kind: 'target', allowed: ['c'], swap: { oneWay: true } });
+    // Only c has cards: picked automatically, straight to c's cards.
+    expect(t.pending).toMatchObject({ kind: 'take', from: 'c', swap: { oneWay: true } });
     t = m.go(t, hold('c'));
     t = m.go(t, tap(t, 'c', '6'));
     expect(t.pending).toMatchObject({ kind: 'target', allowed: ['a', 'b', 'd'] });

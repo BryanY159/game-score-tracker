@@ -1,6 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openApp } from './helpers/app';
-import { holdOn } from './helpers/hold';
 import { expectLayoutClean } from './helpers/noWrap';
 import type { RulesAction } from '../src/domain/decks/rules/engine';
 import { emptyPoint, seatTable } from './fixtures/table';
@@ -102,7 +101,8 @@ test('Draw 2 with tap to take: a duplicate partway stops the rest; Undo reverses
   // Ann 1, Bo 4; Ann's D2 on Bo: 5, then another 4 busts him.
   await seatTable(page, rulesSession(2, d, { order: ['n1', 'n4', 'd2', 'n5', 'n4', 'n6'], actions: draws }));
   await tap(page, 'Ann');
-  await holdOn(page.getByRole('button', { name: 'Bo: Hold to make draw 2' }));
+  // Bo is the only other player: picked automatically (M39); the draws still wait on his taps.
+  await expect(area(page, 'Ann').locator('[data-resolving-step]')).toHaveText('To Bo');
   await expect(area(page, 'Bo').locator('[data-tap-draw]')).toHaveText('Tap to draw · 2 left');
   await tap(page, 'Bo');
   await tap(page, 'Bo');

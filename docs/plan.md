@@ -791,6 +791,7 @@ One PR after M28, merged once CI passes. The spec changes are FR-22 AC-2, AC-3, 
 | FR-22 AC-7 (tap to take), AC-3 and AC-10 (regret tracker) | M36 |
 | FR-21 AC-19 (layout stability, Layout debug), NFR-7 (stress test) | M37 |
 | FR-13 AC-3 (delete games) | M38 |
+| FR-22 AC-11 (auto-resolve), AC-6 rule 4 (Discard targets) | M39 |
 
 ### M30 · ×N range, combo cards, Bonus points, hold to pick, tap anywhere to draw (2026-12-31)
 - **Model** (`rules/model.ts`): `Step`, `StepTarget` ('same1', 'same2'), `ActionSpec.then` (steps 2 and 3; step 1 stays in the card's own fields, so older cards are 1-step cards unchanged), `stepsOf`/`withSteps`, `stepTargetsOffered`, `stepEffects` (no Shield in a combo, Give this card only last), `normalizeStep`. The `bonus` effect (n −99 to 99). ×N is −5 to 5 with 2 decimals (`timesLabel`, `timesOfLabel`).
@@ -856,3 +857,10 @@ One PR after M28, merged once CI passes. The spec changes are FR-22 AC-2, AC-3, 
 - **UI:** `Button` variant `danger` and `ConfirmDialog danger`; MatchDetail's Delete game (page and iPad pane); History's Select mode (checkbox rows, Select all within the filter, Delete (N)); a global `ToastHost` with Undo (`components/Toast.tsx`, `screens/deleteGames.ts`).
 - **Tests:** deleteGames.test.ts (stats, head to head, the regret tracker and the Frequent order without deleted games; undo; an older backup's merge doesn't restore; the delete travels in a backup; an undone delete wins). Playwright deleteGames.spec.ts (single delete with Keep, bulk delete with Select all under a filter, Undo, the toast's 5 s).
 - **Screenshots:** history-select, history-delete-confirm, history-deleted-toast.
+
+### M39 · Auto-resolve actions with no real choice (2027-01-02)
+- **Engine:** `Resolved.auto` ('player' | 'card' | 'none' | 'fallback') with `why` and `took`. `run()` ends with `autoChoose`: a waiting choice with one valid option (`onlyChoice`) makes itself through `applyChoice` (the old choose handler's body), shown unless the card then waits on a card from that player. `keptBlocked` says why a kept card has no valid use; Use is refused then. Discard targets need a card. The bonus choice takes +X with no other seat.
+- **Table:** the slot's step text for each case, `AUTO_MS` 1500 for auto items, the center no-target notes dropped, a disabled Use with its reason.
+- **Tests:** autoResolve.test.ts (every case, combos, tap to take unchanged, Undo). Older tests whose setups had a single option now check the automatic pick. Playwright autoResolve.spec.ts (Discard with nothing to discard, Give to the only eligible player, Steal from a one-card hand with Undo, a disabled Use).
+- **Screenshots:** `table-auto-{n}-{layout}` for every 2–4 player layout, and `table-use-blocked`.
+- **Flicker fix (CI stress, seed 619617290):** the status hidden while an automatic pick shows switched a long-named area between stacked and row; TableArea's measurer now allows for the widest status. Regression test in flickerFixes.spec.ts (390×844).

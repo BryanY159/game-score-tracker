@@ -4,7 +4,7 @@ import type { Card, CardType } from '../types';
 import { CHAIN_CAP, NOTE, projected, rulesTable, shields, startRules, targetsFor, type RulesAction, type RulesState } from './engine';
 import { DEFAULT_RULES, type ActionSpec, type DeckRules, type Effect, type Target } from './model';
 import { gameEnd, handScore, indexTypes, placements } from './scoring';
-import { takeAll } from './testing';
+import { takeAll, autos } from './testing';
 
 /** Synthetic generic cards only (CLAUDE.md): numbers, +N/×N modifiers and one type per effect. */
 const num = (n: number, label = String(n)): CardType => ({ id: `n${label}`, label, color: 'blue', count: 1, kind: 'number', points: n });
@@ -332,7 +332,8 @@ describe('effects × targets (AC-7)', () => {
   it('another player excludes the drawer and anyone out', () => {
     const { s, go } = table(['give'], {});
     const t = go({ ...s, status: { a: 'in', b: 'bust', c: 'in' } }, draw('a'));
-    expect(t.pending).toMatchObject({ allowed: ['c'] });
+    // The only valid player: picked automatically (2027-01-02).
+    expect(autos(t)).toEqual(['player:c']);
   });
   it('Skip on the next player', () => {
     const { s, go } = table(['skipnext', 'n1'], {});

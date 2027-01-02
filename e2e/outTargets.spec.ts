@@ -64,7 +64,8 @@ for (const [mode, card] of [
     await expectLayoutClean(page);
     await holdOn(target(page, 'Bo', 'Hold to swap'));
     await cards(page, 'Bo').filter({ hasText: '7' }).click();
-    await holdOn(target(page, 'Ann', 'Hold to swap'));
+    // Ann is the only second player: picked automatically (M39), straight to her cards.
+    await expect(area(page, 'Ann').locator('[data-resolving-step]')).toHaveText('Tap their card');
     await cards(page, 'Ann').filter({ hasText: '5' }).click();
     // Bo now holds two 5s: a bust, though he had stayed.
     await expect(status(page, 'Bo')).toHaveText('Bust');
