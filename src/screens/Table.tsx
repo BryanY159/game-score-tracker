@@ -329,6 +329,7 @@ function Board({
                 rotation={rotations[p.id] ?? slot.facing}
                 active={active}
                 status={seats ? undefined : status}
+                tone={!seats && state.out[p.id] ? 'out' : null}
                 hand={sortHand(shown(p.id), types, handOrder)}
                 newest={newest(p.id)}
                 footer={footer}

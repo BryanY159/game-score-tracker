@@ -3,6 +3,7 @@ import { COLOR_HEX } from '../domain/colors';
 import type { Rotation } from '../domain/decks/seating';
 import type { TablePlayer } from '../domain/decks/tableSession';
 import type { Card } from '../domain/decks/types';
+import { areaLook, type AreaTone } from './areaTone';
 import { DeckCard } from './DeckCard';
 import { NoWrap } from './NoWrap';
 
@@ -90,6 +91,7 @@ export function TableArea({
   badgeOf,
   pickable,
   resolving,
+  tone,
 }: {
   player: TablePlayer;
   rotation: Rotation;
@@ -123,7 +125,10 @@ export function TableArea({
   pickable?: (c: Card) => boolean;
   /** FR-22 AC-8: the Resolving slot, beside the hand (or above it in a narrow area). */
   resolving?: ResolvingCard | null;
+  /** 2027-01-02: the player is out (stayed or put out) or busted: the area is tinted (see areaLook). */
+  tone?: AreaTone | null;
 }) {
+  const look = areaLook(tone, active);
   const cell = useRef<HTMLDivElement>(null);
   const handBox = useRef<HTMLDivElement>(null);
   const handWrap = useRef<HTMLDivElement>(null);
@@ -227,7 +232,7 @@ export function TableArea({
     ) : (
       <NoWrap
         data-status=""
-        className={`shrink-0 rounded-full font-extrabold ${narrow ? 'px-2 py-0.5 text-[12px]' : 'px-2.5 py-1 text-[13px]'} ${active ? 'bg-btn text-btn-text' : 'bg-bg text-text'}`}
+        className={`shrink-0 rounded-full font-extrabold ${narrow ? 'px-2 py-0.5 text-[12px]' : 'px-2.5 py-1 text-[13px]'} ${look.tag}`}
       >
         {status}
       </NoWrap>
@@ -245,12 +250,16 @@ export function TableArea({
       <div
         ref={inner}
         data-rotation={rotation}
-        className="absolute top-1/2 left-1/2 flex flex-col gap-2 p-3 select-none"
+        {...(tone ? { 'data-tone': tone } : {})}
+        className="absolute top-1/2 left-1/2 flex flex-col gap-2 p-3 transition-[background-color] duration-150 select-none"
         style={{
           width: w,
           height: h,
           transform: `translate(-50%, -50%) rotate(${rotation}deg)`,
-          background: active ? 'var(--table-active)' : 'var(--table-idle)',
+          background: look.background,
+          // Tailwind's text-text-2 reads --color-text-2, which resolves at the root: set both here.
+          ['--text-2' as string]: look.note,
+          ['--color-text-2' as string]: look.note,
           touchAction: 'none',
           WebkitTouchCallout: 'none',
         }}
@@ -331,7 +340,11 @@ export function TableArea({
             aria-label={`${player.name}'s hand`}
             role="group"
           >
-            <div className="flex flex-wrap content-start" style={{ gap: CARD.gap * scale, padding: HAND_PAD }}>
+            <div
+              className="flex flex-wrap content-start transition-opacity duration-150"
+              data-hand-cards=""
+              style={{ gap: CARD.gap * scale, padding: HAND_PAD, opacity: look.handOpacity }}
+            >
               {hand.map((c) => {
                 const lifted = c.id === liftedId;
                 const canPick = picking && (!pickable || pickable(c));
@@ -375,6 +388,13 @@ export function TableArea({
         {/* Below the header, so the name and status stay readable. */}
         {overlay && <div className="pointer-events-none absolute inset-x-3 top-[60px] bottom-3">{overlay}</div>}
       </div>
+      {/* The out and bust border, inset 1.5 pt; the targeting ring and label draw over it. */}
+      <div
+        aria-hidden="true"
+        data-tone-border=""
+        className="pointer-events-none absolute inset-0 rounded-[24px] transition-[box-shadow] duration-150"
+        style={{ boxShadow: look.border ? `inset 0 0 0 1.5px ${look.border}` : 'none' }}
+      />
       {targetLabel && onTarget && (
         <HoldTarget label={`${player.name}: ${targetLabel}`} text={targetLabel} rotation={rotation} onPick={onTarget} away={resolving ? awayFrom(rotation, beside) : null} />
       )}

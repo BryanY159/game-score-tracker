@@ -394,6 +394,13 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
   - **Narrow areas (added 2026-12-31):** if the area's facing width is under about 180 pt, or the name would otherwise truncate beside the status tag, the header stacks the name above the status tag instead (NFR-6).
   - **A stable header (fixed 2026-12-31):** whether to stack is decided from the unstacked row's own width, measured off-screen from its content (emoji, name, status tag and any Undo in the header), never from the current layout. So the choice can't flip back and forth (a Shield in the info line made small areas flicker). The info line under the header has a fixed height, and the hand never scrolls sideways, so a badge, an emoji or a scrollbar can't change the area's layout either.
   - No card counts appear anywhere.
+  - **Out and bust tints (added 2027-01-02):** so it's obvious who's done for the round.
+    - **Out** (stayed or put out): the area's background is `area-out-bg`, with a 1.5 pt inset `area-out-border`. The status tag is Out on `#3A5A8C`; the "banked →" totals (FR-22) use `area-out-note`.
+    - **Bust** (FR-22): the background is `area-bust-bg`, with a 1.5 pt inset `area-bust-border`; the hand's cards drop to 55% opacity. The status tag is Bust on `#B91C1C`; the bust note ("Bust · duplicate 5") uses `area-bust-note`.
+    - Secondary text in a tinted area uses its note color. Active (lighter background, white ring) and waiting (plain) areas are unchanged.
+    - Rules off or on: Out tints in both; a bust only happens with rules on.
+    - When an out or busted player is a valid target, the targeting ring and "Hold to …" label draw over the tint.
+    - The tint fades in or out over about 150 ms (instant with Reduce Motion). It clears when a new round starts, and Undo restores the previous state. Every layout, both themes, iPad landscape.
   - Cards wrap in rows. They shrink to a minimum of 44 pt as the hand grows; past that, the hand scrolls inside the area.
 - **AC-10 Turn order.**
   - Clockwise from the starting player, skipping players who are out.
@@ -644,6 +651,7 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
   - **Area header:**
     - "banked → projected" totals, e.g. "64 → 82", in tabular numerals.
     - The status tag: **Your turn / Waiting / Out / Bust**, plus "Pick a player" while targeting.
+    - **Tints (added 2027-01-02):** an Out area is tinted blue and a Bust area red, with its cards faded, as in FR-21 AC-9.
     - The bust reason: "Bust · duplicate 5", "Bust · over 30" or "Bust · [label]".
       - With Negative modifiers count on a bust (AC-3), and a negative in the hand, it ends with the round's score: "Bust · duplicate 5 · −5", on its own line under the totals. It updates when a negative card reaches them (AC-6 rule 15): "Bust · duplicate 5 · −8".
     - **Busted targets (added 2026-12-31):** with that setting on, a busted area eligible for a negative card shows "Hold to give −5" like any other target.
@@ -790,6 +798,20 @@ What goes in `details` depends on the game:
 | ÷2 and minus cards (With a Vengeance only) | coral `#E0674E`, border `#B84A33`, white numerals with the dark outline |
 
 The cards keep these colors in dark mode, like real cards. The selected ring and ✓ badge use the Text color: `#1F2430` in light mode, as in the mockup, and light in dark mode so they stay visible on the dark panel.
+
+**Table area tints (FR-21 AC-9, FR-22 AC-8; added 2027-01-02):**
+
+| Token | Light | Dark |
+| --- | --- | --- |
+| `area-out-bg` | `#D5E3F7` | `#1B3354` |
+| `area-out-border` | `#8DAEE0` | `#34578C` |
+| `area-out-note` | `#2B4470` | `#B9CAE6` |
+| `area-bust-bg` | `#F8D8DB` | `#4A1C21` |
+| `area-bust-border` | `#E0949B` | `#7A2D34` |
+| `area-bust-note` | `#9B1C1C` | `#FCA5A5` |
+
+- **Status tags** (both modes): Out `#3A5A8C` and Bust `#B91C1C`, with white text (6.9:1 and 6.5:1).
+- **Contrast** (WCAG AA): the note colors on their tints are 7.5 (out, light), 7.7 (out, dark), 6.2 (bust, light) and 7.5:1 (bust, dark); the Text color is 11.5:1 or more on every tint. No note color needed adjusting. Secondary text in a tinted area takes the note color, since `#5F6470` on `area-bust-bg` is only 4.47:1.
 
 ### Deck card palette (FR-21, FR-22; added 2026-12-31)
 
