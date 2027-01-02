@@ -863,3 +863,4 @@ One PR after M28, merged once CI passes. The spec changes are FR-22 AC-2, AC-3, 
 - **Table:** the slot's step text for each case, `AUTO_MS` 1500 for auto items, the center no-target notes dropped, a disabled Use with its reason.
 - **Tests:** autoResolve.test.ts (every case, combos, tap to take unchanged, Undo). Older tests whose setups had a single option now check the automatic pick. Playwright autoResolve.spec.ts (Discard with nothing to discard, Give to the only eligible player, Steal from a one-card hand with Undo, a disabled Use).
 - **Screenshots:** `table-auto-{n}-{layout}` for every 2–4 player layout, and `table-use-blocked`.
+- **Flicker fix (CI stress, seed 619617290):** the status hidden while an automatic pick shows switched a long-named area between stacked and row; TableArea's measurer now allows for the widest status. Regression test in flickerFixes.spec.ts (390×844).

@@ -187,6 +187,8 @@ export const AUTO_TYPES: CardType[] = [
   { id: 'gv', label: 'Gift', color: 'gold', count: 1, kind: 'action', action: { effect: 'give', when: 'now', target: 'other' } },
   { id: 'st', label: 'Grab', color: 'purple', count: 1, kind: 'action', action: { effect: 'steal', when: 'now', target: 'other' } },
   { id: 'sk', label: 'Nab', color: 'red', count: 1, kind: 'action', action: { effect: 'steal', when: 'keep', target: 'other' } },
+  { id: 'sw', label: 'Swap', color: 'lime', count: 1, kind: 'action', action: { effect: 'swap', when: 'now', target: 'any' } },
+  { id: 'hp', label: 'Hop', color: 'sky', count: 1, kind: 'action', action: { effect: 'skip', when: 'now', target: 'other' } },
 ];
 export function autoDeck(r: Partial<DeckRules> = {}, id = '00000000-0000-4000-9000-000000000026'): Deck {
   return { ...deck(id, 'Auto test', AUTO_TYPES), rules: rulesOn(r) };
