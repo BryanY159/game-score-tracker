@@ -7,7 +7,8 @@ import { Sheet } from '../components/Sheet';
 import { db } from '../db/schema';
 import { loadStats } from '../db/repos/stats';
 import { COLOR_HEX } from '../domain/colors';
-import { busiestPair, gameSpecific, headToHead, overall, perGame, TARGET_STAT_GAMES, winTrend, type GameRecord } from '../domain/stats';
+import { busiestPair, gameSpecific, headToHead, isDeckStat, overall, perGame, TARGET_STAT_GAMES, winTrend, type GameRecord } from '../domain/stats';
+import { regretSection } from '../domain/regretStats';
 import { flip7Sections, type StatRow, type StatSection } from '../domain/flip7Stats';
 import { signed } from '../domain/targets';
 import type { Player } from '../domain/types';
@@ -34,6 +35,7 @@ export function Stats() {
             <div className="flex flex-col gap-5">
               <HeadToHead records={records} players={players} tab={tab} profile={profile} />
               {(tab === 'flip7' || tab === 'flip7Vengeance') && <Sections sections={flip7Sections(records, tab, players, minGames)} profile={profile} />}
+              {isDeckStat(tab) && <Sections sections={regretSection(records, tab, players)} profile={profile} />}
               {tab && tab !== 'flip7' && tab !== 'flip7Vengeance' && <GameRecords records={records} tab={tab} eligible={new Set(perGame(records, tab, players, minGames).filter((s) => s.eligible).map((s) => s.playerId))} profile={profile} />}
             </div>
           </div>

@@ -70,15 +70,30 @@ test('the Starts chip picks someone else for the next round; Undo end round brin
   await expect(status(page, 'Christopher')).toHaveText('Your turn');
 });
 
-test('a Draw 3 deals all 3 cards, one at a time; the turn passes once', async ({ page }) => {
+test('a Draw 3 is taken by three taps on the drawing player’s own area; the turn passes once', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   const d = outDeck();
   await openApp(page, '#/decks', { decks: [d] });
   await seatTable(page, rulesSession(3, d, { order: ['d3', 'n1', 'n2', 'n3', 'n4'] }));
   await tap(page, 'Ann');
   await holdOn(page.getByRole('button', { name: 'Bo: Hold to make draw 3' }));
-  // Paced: not all three at once.
-  await expect(cards(page, 'Bo')).not.toHaveCount(3, { timeout: 100 });
+  // Tap to take (2027-01-02): nothing is dealt until Bo taps; the Resolving slot shows the action.
+  const pill = area(page, 'Bo').locator('[data-tap-draw]');
+  await expect(pill).toHaveText('Tap to draw · 3 left');
+  await expect(area(page, 'Ann').locator('[data-resolving-step]')).toHaveText('Tap to draw · 3 left');
+  await expect(cards(page, 'Bo')).toHaveCount(0);
+  // Other areas don't respond.
+  await tap(page, 'Ann');
+  await tap(page, 'Christopher');
+  await expect(cards(page, 'Bo')).toHaveCount(0);
+  await expect(cards(page, 'Ann')).toHaveCount(0);
+  await tap(page, 'Bo');
+  await expect(cards(page, 'Bo')).toHaveText(['1']);
+  await expect(pill).toHaveText('Tap to draw · 2 left');
+  await tap(page, 'Bo');
+  await expect(pill).toHaveText('Tap to draw · 1 left');
+  await tap(page, 'Bo');
+  await expect(pill).toHaveCount(0);
   await expect(cards(page, 'Bo')).toHaveText(['1', '2', '3']);
   await expect(status(page, 'Bo')).toHaveText('Your turn');
   await expect(cards(page, 'Ann')).toHaveCount(0);

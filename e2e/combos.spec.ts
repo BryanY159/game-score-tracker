@@ -78,6 +78,10 @@ test('"Draw 2, then put that player out": Step 2 of 2 in the Resolving slot; one
   await expect(slot.locator('[data-resolving-of]')).toHaveText('Step 1 of 2');
   await expect(slot.locator('[data-resolving-step]')).toHaveText('Hold a player');
   await holdOn(target(page, 'Bo', 'Hold to make draw 2'));
+  // Tap to take (2027-01-02): Bo taps for each card.
+  await expect(slot.locator('[data-resolving-step]')).toHaveText('Tap to draw · 2 left');
+  await tapEmpty(page, 'Bo');
+  await tapEmpty(page, 'Bo');
   await expect(cards(page, 'Bo')).toHaveText(['1', '2']);
   await expect(slot.locator('[data-resolving-of]')).toHaveText('Step 2 of 2');
   await expect(slot.locator('[data-resolving-title]')).toHaveText('Put out');
@@ -131,6 +135,9 @@ test('picking a player is a hold: a tap does nothing, letting go early cancels, 
   // The drawer's own area isn't a target here, and holding it never means stay.
   await expect(target(page, 'Ann', 'Hold to make draw 2')).toHaveCount(0);
   await holdOn(bo);
+  await expect(area(page, 'Bo').locator('[data-tap-draw]')).toHaveText('Tap to draw · 2 left');
+  await tapEmpty(page, 'Bo');
+  await tapEmpty(page, 'Bo');
   await expect(cards(page, 'Bo')).toHaveText(['1', '2']);
 });
 

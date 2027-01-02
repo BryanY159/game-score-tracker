@@ -3,6 +3,7 @@ import type { Card, CardType } from '../types';
 import { bustRound, roundResult, rulesTable, shields, startRules, usable, type RulesAction, type RulesState } from './engine';
 import { DEFAULT_RULES, type ActionSpec, type DeckRules } from './model';
 import { indexTypes } from './scoring';
+import { takeAll } from './testing';
 
 /**
  * 2026-12-31 (M31): the unique numbers bonus as a choice (FR-22 AC-3, AC-5, AC-7), and moving
@@ -69,7 +70,8 @@ function table(deck: string[], rules: Partial<DeckRules> = {}, hands: Record<str
     status: { ...s.status, ...status } as RulesState['status'],
     ...extra,
   };
-  const go = (st: RulesState, ...as: RulesAction[]) => as.reduce((x, a) => rulesTable(x, a, ctx), st);
+  // Forced draws are taken by tapping (2027-01-02); these tests take them all at once.
+  const go = (st: RulesState, ...as: RulesAction[]) => as.reduce((x, a) => takeAll(rulesTable(x, a, ctx), ctx), st);
   return { s, go, ctx };
 }
 const draw = (by: string): RulesAction => ({ type: 'draw', by });

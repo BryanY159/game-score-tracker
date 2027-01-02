@@ -4,6 +4,7 @@ import type { Card, CardType } from '../types';
 import { CHAIN_CAP, NOTE, projected, rulesTable, shields, startRules, targetsFor, type RulesAction, type RulesState } from './engine';
 import { DEFAULT_RULES, type ActionSpec, type DeckRules, type Effect, type Target } from './model';
 import { gameEnd, handScore, indexTypes, placements } from './scoring';
+import { takeAll } from './testing';
 
 /** Synthetic generic cards only (CLAUDE.md): numbers, +N/×N modifiers and one type per effect. */
 const num = (n: number, label = String(n)): CardType => ({ id: `n${label}`, label, color: 'blue', count: 1, kind: 'number', points: n });
@@ -50,7 +51,8 @@ function table(deck: string[], rules: Partial<DeckRules> = {}, hands: Record<str
   const ctx = { types: TYPES, rules: R(rules) };
   let s = startRules(TYPES, seats, seats[0]!, 7);
   s = { ...s, deck: deck.map(c), hands: { ...s.hands, ...Object.fromEntries(Object.entries(hands).map(([id, h]) => [id, h.map(c)])) } };
-  const go = (st: RulesState, ...as: RulesAction[]) => as.reduce((x, a) => rulesTable(x, a, ctx), st);
+  // Forced draws are taken by tapping (2027-01-02); these tests take them all at once.
+  const go = (st: RulesState, ...as: RulesAction[]) => as.reduce((x, a) => takeAll(rulesTable(x, a, ctx), ctx), st);
   return { s, go, ctx };
 }
 const labels = (s: RulesState, id: string) => s.hands[id]!.map((x) => x.label);
@@ -198,13 +200,15 @@ describe('interaction rules (AC-6)', () => {
     expect(t.deck.map((x) => x.label)).toEqual(['7']);
   });
   it('3: each Shield cancels one bust; the card and the Shield go to the discard pile; a forced draw continues', () => {
-    const { s, go } = table(['draw3self', 'n2', 'n2', 'n7'], {}, { a: ['shield', 'shield'] });
-    const t = go(s, draw('a'));
+    const { s, ctx } = table(['draw3self', 'n2', 'n2', 'n7'], {}, { a: ['shield', 'shield'] });
+    // Taken one tap at a time (2027-01-02): the second tap busts, and the Shield saves it.
+    const two = [draw('a'), { type: 'tapDraw', by: 'a' }, { type: 'tapDraw', by: 'a' }].reduce((x: RulesState, y) => rulesTable(x, y as RulesAction, ctx), s);
+    expect(two.notes).toContain(NOTE.shield);
+    const t = takeAll(two, ctx);
     expect(t.status.a).toBe('in');
     expect(shields(t, IX, 'a')).toBe(1);
     expect(labels(t, 'a')).toEqual(['SHIE', '2', '7']);
     expect(t.discard.map((x) => x.label)).toEqual(['2', 'SHIE', 'DRAW']); // Draw N's card goes once its draws are done
-    expect(t.notes).toContain(NOTE.shield);
   });
   it("3: a Shield is always kept and can't be used by hand", () => {
     const { s, go } = table(['shield'], {});

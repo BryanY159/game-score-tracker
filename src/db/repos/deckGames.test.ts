@@ -11,6 +11,7 @@ import { outcomeFor } from '../../games/outcome';
 import { gameOf } from '../../games/registry';
 import { manualLine } from '../../games/deck';
 import { gameSpecific, statGames } from '../../domain/stats';
+import { regretSection } from '../../domain/regretStats';
 
 /** FR-22 AC-9 (M26): rules games saved to History and Stats. Synthetic players and decks only. */
 
@@ -137,5 +138,34 @@ describe('saveDeckGame', () => {
       ['Lowest bust rate', '0%'],
       ['Rounds per game, on average', '2'],
     ]);
+  });
+
+  it('the regret tracker: each round saves its tally; the game totals go to details and the Stats section (2027-01-02)', async () => {
+    const find = async (name: string) => (await db.players.toArray()).find((p) => p.name === name);
+    await game();
+    const ann = (await find('Ann'))!;
+    const bo = (await find('Bo'))!;
+    const rounds: RoundResult[] = [
+      { number: 1, reason: 'allOut', players: { [ann.id]: pr(5, { regret: { good: 1, regret: 1, missed: 6, bonuses: 0 } }), [bo.id]: pr(4, { regret: { good: 2, regret: 0, missed: 0, bonuses: 0 } }), 'guest-x': pr(1) } },
+      { number: 2, reason: 'allOut', players: { [ann.id]: pr(5, { regret: { good: 0, regret: 2, missed: 9, bonuses: 1 } }), [bo.id]: pr(4), 'guest-x': pr(1) } },
+    ];
+    const { id } = await game({ rounds, deckId: 'deck-r' });
+    const b = (await getMatchBundle(db, id))!;
+    expect(b.rounds[0]!.entries.find((e) => e.playerId === ann.id)!.raw.regret).toEqual({ good: 1, regret: 1, missed: 6, bonuses: 0 });
+    expect(b.rounds[1]!.entries.find((e) => e.playerId === bo.id)!.raw.regret).toBeUndefined();
+    expect(b.seats[0]!.mp.details).toEqual({ busts: 0, regret: { good: 1, regret: 3, missed: 15, bonuses: 1 } });
+    expect(b.seats[2]!.mp.details).toEqual({ busts: 0 });
+    const { records, players } = await loadStats(db);
+    const [sec] = regretSection(records, 'deck:deck-r', players);
+    expect(sec!.title).toBe('Regret tracker');
+    const row = (rid: string) => sec!.rows.find((x) => x.id === rid)!;
+    const all = (rid: string) => row(rid).all!.map((v) => [players.find((p) => p.id === v.playerId)!.name, v.value]);
+    expect(all('goodCalls')).toEqual([['Bo', '2'], ['Ann', '1']]);
+    expect(all('regrets')).toEqual([['Bo', '0'], ['Ann', '3']]);
+    expect(all('regretRate')).toEqual([['Bo', '0%'], ['Ann', '75%']]);
+    expect(all('missed')).toEqual([['Bo', '0'], ['Ann', '15']]);
+    expect(all('bonusesMissed')).toEqual([['Bo', '0'], ['Ann', '1']]);
+    // Only the deck's own games, and only players with a verdict.
+    expect(regretSection(records, 'deck:deck-1', players)).toEqual([]);
   });
 });

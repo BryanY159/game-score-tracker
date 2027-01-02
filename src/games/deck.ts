@@ -7,6 +7,7 @@ import type { ManualEntry } from '../domain/decks/rules/engine';
 import { num } from '../domain/targets';
 import type { Outcome } from './outcome';
 import type { TableSnapshot } from './playAgain';
+import { sumTally, type RegretTally } from '../domain/decks/rules/regret';
 
 /** FR-22 AC-9: a deck game's snapshot, so later edits to the deck don't change it. */
 export interface DeckSettings {
@@ -48,6 +49,8 @@ export interface DeckRoundRaw {
   bust: { kind: string; label?: string; n?: number } | null;
   status: string;
   manual: ManualEntry[];
+  /** The regret tracker's verdicts revealed that round (2027-01-02). */
+  regret?: RegretTally;
 }
 
 /** Totals from the confirmed rounds; the winner rule from the snapshot. A tie for first is a shared win. */
@@ -56,11 +59,14 @@ export function deckOutcome(b: MatchBundle): Outcome {
   const confirmed = b.rounds.filter((r) => r.confirmed).sort((x, y) => x.number - y.number);
   const totals = Object.fromEntries(b.seats.map((s) => [s.player.id, 0]));
   const busts = Object.fromEntries(b.seats.map((s) => [s.player.id, 0]));
+  const regret: Record<string, RegretTally> = {};
   for (const r of confirmed)
     for (const e of r.entries) {
       if (!(e.playerId in totals)) continue;
       totals[e.playerId]! += e.score;
       if (e.flags.includes('bust')) busts[e.playerId]!++;
+      const t = (e.raw as Partial<DeckRoundRaw> | undefined)?.regret;
+      if (t) regret[e.playerId] = sumTally(regret[e.playerId], t);
     }
   const place = placements(rules, totals);
   const rows = [...b.seats]
@@ -82,7 +88,7 @@ export function deckOutcome(b: MatchBundle): Outcome {
       finalScore: totals[r.seat.player.id]!,
       marginPastTarget: null,
       isWinner: r.isWinner,
-      details: { busts: busts[r.seat.player.id]! },
+      details: { busts: busts[r.seat.player.id]!, ...(regret[r.seat.player.id] ? { regret: regret[r.seat.player.id] } : {}) },
     })),
   };
 }
