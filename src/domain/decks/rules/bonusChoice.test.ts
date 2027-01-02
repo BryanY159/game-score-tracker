@@ -294,3 +294,53 @@ describe('negative cards can target busted players (AC-6, AC-7)', () => {
     expect(roundResult(u, off.ctx, 'allOut').players.b!.score).toBe(0);
   });
 });
+
+// 2027-01-02 bug: All or nothing scored 0 when the unique bonus was given away as −X.
+describe('All or nothing with the unique bonus choice (AC-3, AC-5)', () => {
+  const aonTable = (bStatus?: RulesState['status'][string]) =>
+    table(['n3'], CHOICE, { a: ['n1', 'n2'], b: ['n4'] }, bStatus ? { b: bStatus } : {}, { aon: { a: true, b: false, c: false } });
+  it('Take +X: the All or nothing win scores the round total + X', () => {
+    const { s, go, ctx } = aonTable();
+    const t = go(s, draw('a'), { type: 'bonusChoice', by: 'a' });
+    expect(roundResult(t, ctx, 'bonus').players.a).toMatchObject({ score: 16, allOrNothing: true, aonWon: true });
+  });
+  it('Give −X: the All or nothing win scores the round total, and the receiver gets −X', () => {
+    const { s, go, ctx } = aonTable();
+    const t = go(s, draw('a'), { type: 'bonusChoice', by: 'a', to: 'b' });
+    const res = roundResult(t, ctx, 'bonus');
+    expect(res.players.a).toMatchObject({ score: 6, allOrNothing: true, aonWon: true, gave: { x: 10, to: 'b' } });
+    expect(res.players.b).toMatchObject({ score: 4 - 10, minus: 10, minusFrom: 'a' });
+  });
+  it('Give −X to a busted player: still the win; their bust score minus X', () => {
+    const { s, go, ctx } = aonTable('bust');
+    const t = go(s, draw('a'), { type: 'bonusChoice', by: 'a', to: 'b' });
+    const res = roundResult(t, ctx, 'bonus');
+    expect(res.players.a!.score).toBe(6);
+    expect(res.players.b!.score).toBe(-10);
+  });
+  it('any other All or nothing ending still scores 0', () => {
+    // b reaches the bonus; a (All or nothing) didn't.
+    const { s, go, ctx } = table(['n3'], CHOICE, { a: ['n5', 'n6'], b: ['n1', 'n2'] }, {}, { aon: { a: true, b: false, c: false }, active: 'b' });
+    const t = go(s, draw('b'), { type: 'bonusChoice', by: 'b', to: 'c' });
+    expect(roundResult(t, ctx, 'bonus').players.a).toMatchObject({ score: 0, allOrNothing: true });
+    expect(roundResult(t, ctx, 'bonus').players.a!.aonWon).toBeUndefined();
+  });
+  it('a player without All or nothing choosing Give is unchanged', () => {
+    const { s, go, ctx } = table(['n3'], CHOICE, { a: ['n1', 'n2'], b: ['n4'] });
+    const res = roundResult(go(s, draw('a'), { type: 'bonusChoice', by: 'a', to: 'b' }), ctx, 'bonus');
+    expect(res.players.a!.score).toBe(6);
+    expect(res.players.a!.allOrNothing).toBeUndefined();
+    expect(res.players.a!.aonWon).toBeUndefined();
+    expect(res.players.b!.score).toBe(-6);
+  });
+  it('Undo goes back to the choice, then Take scores the win instead', () => {
+    const { s, go, ctx } = aonTable();
+    let t = go(s, draw('a'), { type: 'bonusChoice', by: 'a', to: 'b' });
+    t = go(t, { type: 'undo' });
+    expect(t.bonusChoice).toEqual({ by: 'a', x: 10 });
+    expect(t.bonusBy ?? null).toBeNull();
+    t = go(t, { type: 'bonusChoice', by: 'a' });
+    expect(roundResult(t, ctx, 'bonus').players.a!.score).toBe(16);
+    expect(roundResult(t, ctx, 'bonus').players.b!.score).toBe(4);
+  });
+});

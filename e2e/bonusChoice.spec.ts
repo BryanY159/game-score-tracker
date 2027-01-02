@@ -4,7 +4,7 @@ import { holdOn } from './helpers/hold';
 import { expectLayoutClean } from './helpers/noWrap';
 import type { RulesAction } from '../src/domain/decks/rules/engine';
 import { seatTable, tableSession } from './fixtures/table';
-import { m31Deck, rulesSession } from './fixtures/rulesTable';
+import { effectsDeck, m31Deck, rulesSession } from './fixtures/rulesTable';
 import type { TableAction } from '../src/domain/decks/table';
 
 /**
@@ -118,4 +118,34 @@ test('a −3 modifier given to a busted player lowers their score', async ({ pag
   await expect(cards(page, 'Bo')).toHaveText(['1', '1', '−3']);
   await expect(area(page, 'Bo').locator('[data-bust]')).toHaveText('Bust · duplicate 1 · −3');
   await expect(totals(page, 'Bo')).toHaveText('0 → −3');
+});
+
+// 2027-01-02 bug: All or nothing scored 0 when the unique bonus was given away.
+test('All or nothing won by giving −10: Ann scores her cards, Bo gets −10', async ({ page }) => {
+  const d = effectsDeck({ bonus: { n: 3, x: 10 }, bonusTo: 'choice' });
+  await openApp(page, '#/decks', { decks: [d] });
+  // Ann: All or nothing, then 1 and 2; Bo: 6 and 5, then stays. Ann draws 3: three different numbers.
+  await seatTable(
+    page,
+    rulesSession(2, d, {
+      order: ['an', 'n6', 'n1', 'n5', 'n2', 'n3'],
+      actions: (ids) => [...draws(ids, [0, 1, 0, 1, 0]), { type: 'stay', by: ids[1]! }],
+    }),
+  );
+  await expect(area(page, 'Ann').locator('[data-aon]')).toBeVisible();
+  await tapEmpty(page, 'Ann');
+  await expect(status(page, 'Ann')).toHaveText('Bonus');
+  await area(page, 'Ann').getByRole('button', { name: 'Give −10' }).click();
+  await holdOn(target(page, 'Bo', 'Hold to give −10'));
+  await box(page).getByRole('button', { name: 'End round' }).click();
+  const ann = area(page, 'Ann').locator('[data-round-result]');
+  const bo = area(page, 'Bo').locator('[data-round-result]');
+  await expect(ann.locator('[data-result-title]')).toHaveText('All or nothing · won');
+  await expect(ann.locator('[data-gave]')).toHaveText('Gave −10 to Bo');
+  await expect(ann).toContainText('+6');
+  await expect(ann).toContainText('Total 6');
+  await expect(bo.locator('[data-minus]')).toHaveText('−10 from Ann');
+  await expect(bo).toContainText('+1');
+  await expect(bo).toContainText('Total 1');
+  await expectLayoutClean(page);
 });

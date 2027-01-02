@@ -362,10 +362,16 @@ export function RulesBoard({
             overlay = (
               <div className="absolute inset-0 flex items-center justify-center" data-round-result="">
                 <div className="pointer-events-auto flex flex-col items-center gap-0.5 rounded-[20px] bg-bg px-4 py-2 shadow-[0_0_0_1.5px_var(--border)]">
-                  <NoWrap className="text-[14px] font-bold text-text-2">
-                    {result.bust ? bustText(result.bust) : result.allOrNothing ? 'All or nothing' : `Round ${state.round}`}
+                  <NoWrap className="text-[14px] font-bold text-text-2" data-result-title="">
+                    {result.bust ? bustText(result.bust) : result.allOrNothing ? (result.aonWon ? 'All or nothing · won' : 'All or nothing') : `Round ${state.round}`}
                   </NoWrap>
                   <NoWrap className="tabular text-[24px] leading-none font-extrabold">{signed(result.score)}</NoWrap>
+                  {result.gave ? (
+                    // 2027-01-02: the bonus given away, "gave −10 to Kylie" (its own line: it doesn't fit beside the title in a strip).
+                    <NoWrap truncate data-user-text="" data-gave="" className="max-w-full tabular text-[14px] font-bold text-text-2">
+                      {`Gave −${result.gave.x} to ${nameOf(result.gave.to)}`}
+                    </NoWrap>
+                  ) : null}
                   {result.minus ? (
                     // The unique numbers bonus given as −X (2026-12-31): "−10 from Kylie".
                     <NoWrap truncate data-user-text="" data-minus="" className="max-w-full tabular text-[14px] font-bold text-text-2">
