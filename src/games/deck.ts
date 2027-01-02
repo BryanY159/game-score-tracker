@@ -6,17 +6,20 @@ import { placements } from '../domain/decks/rules/scoring';
 import type { ManualEntry } from '../domain/decks/rules/engine';
 import { num } from '../domain/targets';
 import type { Outcome } from './outcome';
+import type { TableSnapshot } from './playAgain';
 
 /** FR-22 AC-9: a deck game's snapshot, so later edits to the deck don't change it. */
 export interface DeckSettings {
   deckId: string;
   deckName: string;
   rules: DeckRules;
+  /** 2027-01-02: the table's layout, rotations and first seat, kept for Play again (FR-12 AC-3). */
+  table?: TableSnapshot;
 }
 
 export function deckSettings(m: Pick<Match, 'settings'>): DeckSettings {
   const s = m.settings as Partial<DeckSettings>;
-  return { deckId: s.deckId ?? '', deckName: s.deckName ?? 'Deck', rules: { ...DEFAULT_RULES, ...(s.rules ?? {}) } };
+  return { deckId: s.deckId ?? '', deckName: s.deckName ?? 'Deck', rules: { ...DEFAULT_RULES, ...(s.rules ?? {}) }, ...(s.table ? { table: s.table } : {}) };
 }
 
 /** A game definition made from the snapshot. Never listed in the game picker. */

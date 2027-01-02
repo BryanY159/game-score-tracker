@@ -26,6 +26,8 @@ export interface TableSession {
   state: TableState;
   /** FR-22: a deck with rules on plays this state instead (`state` is then unused). */
   rules?: RulesState;
+  /** Who went first in the first round (Play again: the next player goes first, FR-12 AC-3). */
+  firstStarter?: string;
   /** When play started, for the saved game's length (FR-22 AC-9). */
   startedAt?: number;
 }

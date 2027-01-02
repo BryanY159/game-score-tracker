@@ -37,7 +37,7 @@ test('play a full Parcheesi game', async ({ page }) => {
   await page.getByRole('button', { name: 'Edit scores' }).click();
   await expect(page.getByRole('heading', { name: 'Parcheesi' })).toBeVisible();
   await page.getByRole('button', { name: 'See results' }).click();
-  await page.getByRole('button', { name: 'Finalize' }).click();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
 
   await expect(page.getByRole('heading', { name: 'Game Night' })).toBeVisible();
   await expect(page.getByText('In progress')).toHaveCount(0);

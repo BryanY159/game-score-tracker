@@ -250,3 +250,11 @@ export const CHOICE_EIGHT = flip7Game(
 export const CHOICE_TWO_FLIPS = flip7Game(three, [[60, -10, 30]], [c7({ cards: [1, 2, 3, 4, 5, 6, 7] }), c7({ cards: [4] }), c7({ cards: [0, 2, 4, 6, 8, 10, 12] })], {
   settings: { edition: 'vengeance', brutal: true },
 });
+
+/** Finished Results screens for 2 and 8 players (FR-12 AC-3, 2027-01-02): Alex wins; Drew wins. */
+export const RESULTS_TWO = flip7Game(four.slice(0, 2), [
+  [100, 80],
+  [110, 70],
+  [50, 60],
+], null);
+export const RESULTS_EIGHT = flip7Game(eight, [eight.map(() => 100), eight.map((_, i) => 50 + i * 10)], null);

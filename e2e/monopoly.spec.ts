@@ -52,7 +52,7 @@ test('play to the last player standing (FR-10 AC-1, AC-2)', async ({ page }) => 
   await bankrupt('Jordan').click();
   await expect(page.getByRole('heading', { name: 'Alex wins' })).toBeVisible();
   await expect(page.getByText('Last one standing')).toBeVisible();
-  await page.getByRole('button', { name: 'Finalize' }).click();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
   expect(await finished(page)).toEqual({
     status: 'finished',
     endedEarly: false,
@@ -85,7 +85,7 @@ test('end early by net worth, with a drag to reorder (FR-10 AC-3, AC-4)', async 
   await expect(page.getByRole('heading', { name: 'Sam wins' })).toBeVisible();
   await expect(page.getByText('Ended early · highest net worth')).toBeVisible();
   await expect(page.getByText('$3,200').first()).toBeVisible(); // Results in dollars (FR-10 AC-3)
-  await page.getByRole('button', { name: 'Finalize' }).click();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
   expect(await finished(page)).toEqual({
     status: 'finished',
     endedEarly: true,
@@ -109,7 +109,7 @@ test('a net-worth tie opens the tie screen: shared win (FR-11 AC-3)', async ({ p
   await tie.getByRole('button', { name: 'Shared win' }).click();
   await expect(page.getByRole('heading', { name: 'Shared win' })).toBeVisible();
   await expect(page.getByText('Alex and Sam', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Finalize' }).click();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
   const r = await finished(page);
   expect(r.seats.map((s) => [s[0], s[1], s[2]])).toEqual([
     ['Alex', 1, true],
@@ -143,7 +143,7 @@ test('edit a finished Monopoly game from History', async ({ page }) => {
   await startMonopoly(page);
   await page.getByRole('listitem').filter({ hasText: 'Sam' }).getByRole('button', { name: 'Bankrupt' }).click();
   await page.getByRole('listitem').filter({ hasText: 'Jordan' }).getByRole('button', { name: 'Bankrupt' }).click();
-  await page.getByRole('button', { name: 'Finalize' }).click();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
   await page.getByRole('link', { name: 'History' }).click();
   await page.getByRole('main').getByRole('listitem').first().getByRole('button').click();
   await page.getByRole('button', { name: 'Edit scores' }).click();

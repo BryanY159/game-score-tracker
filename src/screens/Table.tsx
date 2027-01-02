@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { getMatchBundle, type MatchBundle } from '../db/repos/matches';
+import { tableReplay, type TableReplay } from '../games/playAgain';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { GameHeader } from '../components/GameChrome';
 import { CancelIcon, HomeIcon } from '../components/Icons';
@@ -15,7 +18,7 @@ import { centerColumn, centerFacings, defaultRotations, gridStyle, layoutFor, re
 import { randomSeed } from '../domain/decks/shuffle';
 import { acceptTap, canTarget, everyoneOut, nextStarter, noCardsLeft, startTable, table, UNDO_LABEL, type TableAction } from '../domain/decks/table';
 import { StartsChip } from '../components/StartsChip';
-import { clearSession, loadSession, saveSession, type TableSession } from '../domain/decks/tableSession';
+import { clearSession, loadSession, saveSession, type TablePlayer, type TableSession } from '../domain/decks/tableSession';
 import type { CardType } from '../domain/decks/types';
 import { sortHand, type HandOrder } from '../domain/decks/handOrder';
 import { TableSetup } from './TableSetup';
@@ -30,25 +33,79 @@ import { startRules } from '../domain/decks/rules/engine';
 export function TableRoute() {
   const { deckId } = useParams();
   const deck = useDeck(deckId);
-  if (deck === undefined) return null;
+  // FR-12 AC-3 (2027-01-02): Results' Play again (?again=<matchId>) and Change setup (&setup=1).
+  const [params] = useSearchParams();
+  const againId = params.get('again');
+  const again = useLiveQuery(async () => (againId ? ((await getMatchBundle(db, againId)) ?? null) : null), [againId]);
+  if (deck === undefined || (againId && again === undefined)) return null;
   if (deck === null)
     return (
       <div className="mx-auto w-full max-w-3xl">
         <GameHeader title="Deck not found" backTo="/decks" />
       </div>
     );
-  return <TableScreen key={deckId} deckId={deckId!} name={deck.name} types={deck.cards} handOrder={deck.handOrder} rules={usesRules(deck) ? rulesOf(deck) : null} />;
+  const from = again && again.match.gameKey === 'deck' ? again : null;
+  return (
+    <TableScreen
+      key={deckId}
+      deckId={deckId!}
+      name={deck.name}
+      types={deck.cards}
+      handOrder={deck.handOrder}
+      rules={usesRules(deck) ? rulesOf(deck) : null}
+      again={from ? { bundle: from, setup: params.get('setup') === '1' } : null}
+    />
+  );
 }
 
-function TableScreen({ deckId, name, types, handOrder, rules }: { deckId: string; name: string; types: CardType[]; handOrder: HandOrder; rules: DeckRules | null }) {
+function TableScreen({
+  deckId,
+  name,
+  types,
+  handOrder,
+  rules,
+  again,
+}: {
+  deckId: string;
+  name: string;
+  types: CardType[];
+  handOrder: HandOrder;
+  rules: DeckRules | null;
+  again: { bundle: MatchBundle; setup: boolean } | null;
+}) {
   const navigate = useNavigate();
   const landscape = useLandscape();
+  // Play again: the next seat goes first. Change setup: the same first player, then Seats.
+  const [replay] = useState<TableReplay | null>(() => (again ? tableReplay(again.bundle, !again.setup) : null));
+  const start = (players: TablePlayer[], starter: string, phase: TableSession['phase'], layout?: LayoutId, rots?: Record<string, Rotation>): TableSession => {
+    const id = layout ?? rememberedLayout(players.length);
+    const ids = players.map((p) => p.id);
+    const rotations = rots ?? defaultRotations(tableLayout(players.length, landscape, id), ids);
+    const seed = randomSeed();
+    return {
+      v: 1,
+      deckId,
+      players,
+      rotations,
+      layout: id,
+      phase,
+      firstStarter: starter,
+      state: startTable(types, ids, starter, seed),
+      ...(rules ? { rules: startRules(types, ids, starter, seed), startedAt: Date.now() } : {}),
+    };
+  };
   // AC-18: an iOS reload brings the table back from this session's copy.
   const [session, setSession] = useState<TableSession | null>(() => {
+    if (replay && !again!.setup && replay.players.length >= 2) return start(replay.players, replay.starter, 'play', replay.layout, replay.rotations);
     const s = loadSession(deckId);
     // A copy from before the deck's rules were turned on or off starts over.
     return s && !!s.rules === !!rules ? s : null;
   });
+  // Once started (or set up), the address drops ?again so a reload uses the session copy.
+  useEffect(() => {
+    if (again) navigate(`/decks/${deckId}/table`, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [leaving, setLeaving] = useState(false);
   useWakeLock(!!session);
   useEffect(() => {
@@ -59,22 +116,12 @@ function TableScreen({ deckId, name, types, handOrder, rules }: { deckId: string
     return (
       <TableSetup
         deckName={name}
+        initial={replay ? { players: replay.players, starter: replay.starter } : undefined}
         onBack={() => navigate('/decks')}
         onDone={(players, starter) => {
-          const id = rememberedLayout(players.length);
-          const ids = players.map((p) => p.id);
-          const rotations = defaultRotations(tableLayout(players.length, landscape, id), ids);
-          const seed = randomSeed();
-          setSession({
-            v: 1,
-            deckId,
-            players,
-            rotations,
-            layout: id,
-            phase: 'seats',
-            state: startTable(types, ids, starter, seed),
-            ...(rules ? { rules: startRules(types, ids, starter, seed), startedAt: Date.now() } : {}),
-          });
+          // Change setup with the same players in the same seats: the layout and rotations carry over.
+          const same = !!replay && players.length === replay.players.length && players.every((p, i) => p.id === replay.players[i]!.id);
+          setSession(start(players, starter, 'seats', same ? replay.layout : undefined, same ? replay.rotations : undefined));
         }}
       />
     );
@@ -95,6 +142,12 @@ function TableScreen({ deckId, name, types, handOrder, rules }: { deckId: string
       startedAt: session.startedAt ?? Date.now(),
       endedAt: Date.now(),
       endedEarly,
+      // Kept for Play again (FR-12 AC-3): the layout, each seat's rotation and who went first.
+      table: {
+        layout: layoutFor(session.players.length, session.layout),
+        rotations: session.players.map((p) => session.rotations[p.id] ?? 0),
+        firstSeat: Math.max(0, session.players.findIndex((p) => p.id === (session.firstStarter ?? session.players[0]!.id))),
+      },
     });
     clearSession();
     navigate(`/play/${id}/results`, { replace: true });
@@ -260,7 +313,7 @@ function Board({
     <div className="pt-safe pb-safe fixed inset-0 flex flex-col bg-bg">
       <h1 className="sr-only">{seats ? 'Seats' : 'Table'}</h1>
       {seats && <LayoutPicker players={players.length} landscape={landscape} value={layoutId} onChange={pickLayout} />}
-      <div className="relative grid min-h-0 flex-1 gap-2 p-2" style={gridStyle(layout)}>
+      <div className="relative grid min-h-0 flex-1 gap-2 p-2" style={gridStyle(layout)} data-table-layout={layoutId}>
         {layout.slots.map((slot) => {
           const p = players[slot.seat]!;
           const active = !seats && state.active === p.id;

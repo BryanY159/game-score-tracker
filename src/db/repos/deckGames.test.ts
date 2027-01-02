@@ -3,6 +3,7 @@ import { ScoreDb } from '../schema';
 import { createPlayer } from './players';
 import { getMatchBundle, listRecentFinished } from './matches';
 import { saveDeckGame, type DeckGameInput } from './deckGames';
+import { tableReplay } from '../../games/playAgain';
 import { loadStats } from './stats';
 import { DEFAULT_RULES } from '../../domain/decks/rules/model';
 import type { PlayerRoundResult, RoundResult } from '../../domain/decks/rules/engine';
@@ -95,6 +96,18 @@ describe('saveDeckGame', () => {
     expect(o.roundCount).toBe(2);
     expect(o.subtitle).toBe('21 points · highest wins');
     expect((await listRecentFinished(db)).map((x) => x.match.id)).toEqual([id]);
+  });
+
+  it('keeps the table layout, rotations and first seat for Play again (2027-01-02)', async () => {
+    const table = { layout: 'around' as const, rotations: [0, 90, 180] as (0 | 90 | 180 | 270)[], firstSeat: 1 };
+    const { id } = await game({ table });
+    const b = (await getMatchBundle(db, id))!;
+    expect(b.match.settings).toEqual({ deckId: 'deck-1', deckName: 'Night deck', rules, table });
+    // Play again: the seat after the first goes first, the guest as their guest profile.
+    const r = tableReplay(b, true)!;
+    expect(r.starter).toBe(b.seats[2]!.player.id);
+    expect(r.players[2]!.id).toBe(b.seats[2]!.player.id);
+    expect(r.rotations).toEqual(Object.fromEntries(b.seats.map((st, i) => [st.player.id, table.rotations[i]])));
   });
 
   it('lowest wins, from the snapshot; ended early is kept', async () => {

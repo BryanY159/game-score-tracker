@@ -20,10 +20,21 @@ export const TABLE_MAX = 4;
  * FR-21 AC-7: pick 2–4 players (saved profiles or guests) and who goes first. Seats are
  * clockwise in the order added. Guests exist only for this table: nothing is saved.
  */
-export function TableSetup({ deckName, onBack, onDone }: { deckName: string; onBack: () => void; onDone: (players: TablePlayer[], starter: string) => void }) {
+export function TableSetup({
+  deckName,
+  onBack,
+  onDone,
+  initial,
+}: {
+  deckName: string;
+  onBack: () => void;
+  onDone: (players: TablePlayer[], starter: string) => void;
+  /** Change setup (FR-12 AC-3): the last game's players, seats and first player, all editable. */
+  initial?: { players: TablePlayer[]; starter: string };
+}) {
   const saved = useLiveQuery(() => listPlayersFrequent(db), []);
-  const [players, setPlayers] = useState<TablePlayer[]>([]);
-  const [starter, setStarter] = useState<string | null>(null);
+  const [players, setPlayers] = useState<TablePlayer[]>(() => initial?.players.slice(0, TABLE_MAX) ?? []);
+  const [starter, setStarter] = useState<string | null>(initial?.starter ?? null);
   const [guestOpen, setGuestOpen] = useState(false);
   const full = players.length >= TABLE_MAX;
   const first = starter && players.some((p) => p.id === starter) ? starter : (players[0]?.id ?? null);

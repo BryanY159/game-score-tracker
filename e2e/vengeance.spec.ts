@@ -119,7 +119,7 @@ test('Brutal: a Flip 7 is chosen at Confirm round; negative totals use "−"; a 
 test('a finished Vengeance Brutal game shows its tags and round breakdown in History', async ({ page }) => {
   await openApp(page, `#/play/${VENG_BRUTAL_DONE.matches[0]!.id}/results`, VENG_BRUTAL_DONE);
   await expect(page.getByLabel('With a Vengeance edition, Brutal Mode')).toBeVisible();
-  await page.getByRole('button', { name: 'Finalize' }).click();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Game Night' })).toBeVisible(); // saved, back Home
   await page.goto(`./#/history/${VENG_BRUTAL_DONE.matches[0]!.id}`);
   await expect(page.getByLabel('With a Vengeance edition, Brutal Mode')).toHaveText('Vengeance · Brutal');

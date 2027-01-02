@@ -52,7 +52,7 @@ test('a full game on the card selector: bust, toggling a card, Flip 7 (FR-8)', a
   await confirm.click();
 
   await expect(page.getByRole('heading', { name: 'Alex wins' })).toBeVisible();
-  await page.getByRole('button', { name: 'Finalize' }).click();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
   const saved = await page.evaluate(async () => {
     const req = indexedDB.open('game-score-tracker');
     const dbh: IDBDatabase = await new Promise((r) => (req.onsuccess = () => r(req.result)));
@@ -272,7 +272,7 @@ test('an old Flip 7 game without an edition plays as Classic', async ({ page }) 
 test('a Flipmas game shows its tag in Results and History', async ({ page }) => {
   await openApp(page, `#/play/${FLIP7_FLIPMAS_DONE.matches[0]!.id}/results`, FLIP7_FLIPMAS_DONE);
   await expect(page.getByLabel('12 Days of Flipmas edition')).toBeVisible();
-  await page.getByRole('button', { name: 'Finalize' }).click();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
   await page.goto('./#/history');
   await page.getByRole('main').getByRole('listitem').first().getByRole('button').click();
   await expect(page.getByRole('heading', { name: 'Flip 7' })).toBeVisible();

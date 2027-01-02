@@ -1,16 +1,17 @@
 import { FlipmasTag } from '../games/flip7/FlipmasTag';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import { BottomToolbar } from '../components/BottomToolbar';
-import { GameScreen, PrimaryToolButton, ToolButton } from '../components/GameChrome';
-import { CheckIcon, PencilIcon, PlayIcon } from '../components/Icons';
+import { GameScreen, PrimaryToolButton } from '../components/GameChrome';
+import { CheckIcon, PencilIcon, PlayIcon, SettingsIcon } from '../components/Icons';
 import { key, useShortcuts } from '../hooks/useShortcuts';
 import { NoWrap } from '../components/NoWrap';
 import { Avatar } from '../components/PlayerPill';
 import { Podium, type PodiumEntry } from '../components/Podium';
 import { db } from '../db/schema';
-import { appendEvent, finalizeMatch, getMatchBundle, type MatchBundle } from '../db/repos/matches';
+import { appendEvent, createMatch, finalizeMatch, getMatchBundle, type MatchBundle } from '../db/repos/matches';
+import { playAgainLineup, playAgainSettings } from '../games/playAgain';
 import { TieScreen, type TieDecision } from '../components/TieScreen';
 import { Button } from '../components/Button';
 import { COLOR_HEX } from '../domain/colors';
@@ -44,6 +45,7 @@ function ResultsView({ bundle }: { bundle: MatchBundle }) {
   useShortcuts('Results', [{ keys: 'P', label: 'Play again (finalizes this game first)', match: key('p'), enabled: ready, run: () => void playAgain() }]);
   if (!outcome.complete) return <Navigate to={`/play/${match.id}`} replace />;
   const tied = outcome.tie;
+  const busy = saving || tied.length > 0;
   const isRounds = gameOf(match).template === 'rounds';
   const handicapped = isRounds ? seats.filter((s) => s.mp.target !== null && s.mp.target !== game.defaultTarget) : [];
 
@@ -70,13 +72,26 @@ function ResultsView({ bundle }: { bundle: MatchBundle }) {
     }));
   const rest = outcome.rows.slice(podium.length);
 
+  /** Done: finalize, then Home. */
   async function finalize() {
     await save();
     navigate('/', { replace: true });
   }
 
-  /** FR-12 AC-3: finalize, then open setup pre-filled from this game. */
+  /**
+   * FR-12 AC-3 (2027-01-02): finalize, then start the next game at once: same players, seats and
+   * options, with the next player first. Too few players left (deleted since): Change setup instead.
+   */
   async function playAgain() {
+    await save();
+    const lineup = playAgainLineup(bundle);
+    if (!lineup) return navigate(`/new/${match.gameKey}?from=${match.id}`, { replace: true });
+    const next = await createMatch(db, match.gameKey, lineup, playAgainSettings(bundle));
+    navigate(`/play/${next.id}`, { replace: true });
+  }
+
+  /** Change setup: finalize, then open setup pre-filled from this game (the old Play again). */
+  async function changeSetup() {
     await save();
     navigate(`/new/${match.gameKey}?from=${match.id}`, { replace: true });
   }
@@ -92,7 +107,18 @@ function ResultsView({ bundle }: { bundle: MatchBundle }) {
 
   return (
     <GameScreen>
-      <header className="pt-safe flex flex-col items-center gap-0.5 px-5 pt-8 text-center">
+      <header className="pt-safe relative flex flex-col items-center gap-0.5 px-5 pt-8 text-center">
+        {/* Edit scores moved here from the toolbar (2027-01-02), which now holds the three Results buttons. */}
+        <button
+          type="button"
+          aria-label="Edit scores"
+          disabled={saving}
+          onClick={() => navigate(match.gameKey === 'ticketToRide' ? `/play/${match.id}/final` : `/play/${match.id}`)}
+          className="absolute top-[max(8px,env(safe-area-inset-top))] right-2 flex h-11 items-center gap-1 rounded-[22px] px-3 text-[15px] font-bold text-text disabled:opacity-35"
+        >
+          <PencilIcon width={18} height={18} />
+          <NoWrap>Edit</NoWrap>
+        </button>
         <div className="flex items-center gap-2">
           <NoWrap className="text-[15px] text-text-2">{game.name} · Final results</NoWrap>
           <FlipmasTag match={match} />
@@ -146,21 +172,7 @@ function ResultsView({ bundle }: { bundle: MatchBundle }) {
           </div>
         )}
       </main>
-      <BottomToolbar>
-        <ToolButton
-          icon={<PencilIcon />}
-          // "Edit" fits beside Play again and Finalize at 375 px (NFR-6); the full name stays for screen readers.
-          label="Edit"
-          aria-label="Edit scores"
-          onClick={() => navigate(match.gameKey === 'ticketToRide' ? `/play/${match.id}/final` : `/play/${match.id}`)}
-        />
-        <PrimaryToolButton icon={<PlayIcon />} className="!bg-surface !text-text" disabled={saving || tied.length > 0} onClick={playAgain}>
-          Play again
-        </PrimaryToolButton>
-        <PrimaryToolButton icon={<CheckIcon />} disabled={saving || tied.length > 0} onClick={finalize}>
-          Finalize
-        </PrimaryToolButton>
-      </BottomToolbar>
+      <ResultsActions disabled={busy} onPlayAgain={playAgain} onChangeSetup={changeSetup} onDone={finalize} />
       {tied.length > 0 && tieOpen && (
         <TieScreen
           tied={tied}
@@ -239,15 +251,51 @@ function DeckResults({ bundle }: { bundle: MatchBundle }) {
           {`Saved to History. ${seats.length} players.`}
         </p>
       </main>
-      <BottomToolbar>
-        <PrimaryToolButton icon={<PlayIcon />} className="!bg-surface !text-text" onClick={() => navigate(`/decks/${deckId}/table`, { replace: true })}>
+      {/* FR-12 AC-3: the table again with the same players, layout and rotations (next player first), or its setup. */}
+      <ResultsActions
+        onPlayAgain={() => navigate(`/decks/${deckId}/table?again=${match.id}`, { replace: true })}
+        onChangeSetup={() => navigate(`/decks/${deckId}/table?again=${match.id}&setup=1`, { replace: true })}
+        onDone={() => navigate('/', { replace: true })}
+      />
+    </GameScreen>
+  );
+}
+
+/**
+ * FR-12 AC-3 (2027-01-02): Play again, full width, with Change setup and Done side by side under it.
+ * All at least 44 pt, none wrapping (NFR-6).
+ */
+function ResultsActions({ disabled = false, onPlayAgain, onChangeSetup, onDone }: { disabled?: boolean; onPlayAgain: () => void; onChangeSetup: () => void; onDone: () => void }) {
+  return (
+    <BottomToolbar>
+      <div className="flex min-w-0 flex-1 flex-col gap-2" data-results-actions="">
+        <PrimaryToolButton icon={<PlayIcon />} className="w-full !flex-none" disabled={disabled} onClick={onPlayAgain}>
           Play again
         </PrimaryToolButton>
-        <PrimaryToolButton icon={<CheckIcon />} onClick={() => navigate('/', { replace: true })}>
-          Done
-        </PrimaryToolButton>
-      </BottomToolbar>
-    </GameScreen>
+        <div className="flex gap-2">
+          <SecondaryButton icon={<SettingsIcon width={18} height={18} />} disabled={disabled} onClick={onChangeSetup}>
+            Change setup
+          </SecondaryButton>
+          <SecondaryButton icon={<CheckIcon width={18} height={18} />} disabled={disabled} onClick={onDone}>
+            Done
+          </SecondaryButton>
+        </div>
+      </div>
+    </BottomToolbar>
+  );
+}
+
+function SecondaryButton({ icon, children, disabled, onClick }: { icon: ReactNode; children: string; disabled: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className="flex h-12 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-2xl bg-surface px-3 text-[16px] font-extrabold text-text disabled:opacity-40"
+    >
+      {icon}
+      <NoWrap>{children}</NoWrap>
+    </button>
   );
 }
 

@@ -5,7 +5,7 @@ import { HomeIcon, CancelIcon, UndoIcon } from '../components/Icons';
 import { TableArea, type ResolvingCard } from '../components/TableArea';
 import { StartsChip } from '../components/StartsChip';
 import { useReducedMotion } from '../hooks/useReducedMotion';
-import { centerColumn, centerFacings, gridStyle, slotStyle, tableLayout, type Rotation } from '../domain/decks/seating';
+import { centerColumn, centerFacings, gridStyle, layoutFor, slotStyle, tableLayout, type Rotation } from '../domain/decks/seating';
 import { acceptTap } from '../domain/decks/table';
 import type { TableSession } from '../domain/decks/tableSession';
 import type { Card, CardType } from '../domain/decks/types';
@@ -277,7 +277,7 @@ export function RulesBoard({
   return (
     <div className="pt-safe pb-safe fixed inset-0 flex flex-col bg-bg">
       <h1 className="sr-only">Table</h1>
-      <div className="relative grid flex-1 gap-2 p-2" style={gridStyle(layout)}>
+      <div className="relative grid flex-1 gap-2 p-2" style={gridStyle(layout)} data-table-layout={layoutFor(players.length, session.layout)}>
         {layout.slots.map((slot) => {
           const p = players[slot.seat]!;
           const id = p.id;
