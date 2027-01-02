@@ -1,13 +1,15 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import { NoWrap } from './NoWrap';
 
-type Variant = 'primary' | 'secondary' | 'outline';
+type Variant = 'primary' | 'secondary' | 'outline' | 'danger';
 
 const VARIANTS: Record<Variant, string> = {
   // Buttons are neutral charcoal and never look like a player pill (CLAUDE.md).
   primary: 'bg-btn text-btn-text',
   secondary: 'bg-surface text-text',
   outline: 'border-[1.5px] border-text text-text bg-transparent',
+  // Outlined red text, never a filled color, so it can't look like a player pill.
+  danger: 'border-[1.5px] border-danger text-danger bg-transparent',
 };
 
 export function Button({

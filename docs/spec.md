@@ -214,6 +214,12 @@ Each profile has a name, an emoji, a color from the profile palette, and a hide-
 
 - AC-1: History lists finished games, newest first, and can be filtered by game and by player. Games are grouped as This week (the last 7 days), Earlier in <month>, then <Month Year>. The player filter lists saved players who appear in history, deleted ones included.
 - AC-2: Each game's detail screen shows players, scores, the game's score breakdown, length and handicap targets.
+- AC-3 Delete games (added 2027-01-02):
+  - **One game:** every game's detail screen (every game, table and deck games included, and History's side pane on iPad) ends with a **Delete game** button in the danger style: outlined, with red text and border (`--color-danger`, the bust note's red in each mode), never a filled color, so it can't look like a player pill. It asks "**Delete this game?** It'll be removed from History and Stats." (**Keep** / **Delete**), then goes back to History.
+  - **Several games:** History's header has **Select**. In select mode each game row is a checkbox (a tap checks it instead of opening it), and a bar under the filters has **Select all** (or **Select none** when all are checked) and **Delete (N)**; the header button reads **Cancel**. **Select all** checks only the games the current filter shows, and only shown games are deleted. One confirmation: "**Delete N games?** They'll be removed from History and Stats."
+  - **Undo:** after a delete, a toast "**Deleted N games**" (or "1 game") with **Undo** shows for about 5 s, above the tab bar, and survives going back to History. Undo brings the games back everywhere.
+  - **Stats** update at once without deleted games: win rates, head to head, streaks and records, the regret tracker and the Frequent player order (FR-2 AC-5).
+  - **Backups and merge:** a delete is the existing soft delete (NFR-5): the game stays in the database with `deletedAt` set, so a backup carries it as deleted (never as a visible game) and a merge keeps it deleted, since the delete is newer than any copy made before it; a merge into another device deletes it there too. Undo clears `deletedAt` with a newer `updatedAt`, so it also wins over a backup that carried the delete.
 
 ### FR-14 Stats
 
@@ -842,6 +848,7 @@ The cards keep these colors in dark mode, like real cards. The selected ring and
 
 - **Status tags** (both modes): Out `#3A5A8C` and Bust `#B91C1C`, with white text (6.9:1 and 6.5:1).
 - **Contrast** (WCAG AA): the note colors on their tints are 7.5 (out, light), 7.7 (out, dark), 6.2 (bust, light) and 7.5:1 (bust, dark); the Text color is 11.5:1 or more on every tint. No note color needed adjusting. Secondary text in a tinted area takes the note color, since `#5F6470` on `area-bust-bg` is only 4.47:1.
+- **Danger** (added 2027-01-02, Delete game): `danger` is `area-bust-note` reused, not a new color: `#9B1C1C` on the light background (8.2:1) and `#FCA5A5` on the dark one (10.4:1). It's used for outlined text and borders only, never as a fill.
 
 ### Deck card palette (FR-21, FR-22; added 2026-12-31)
 

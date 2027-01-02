@@ -790,6 +790,7 @@ One PR after M28, merged once CI passes. The spec changes are FR-22 AC-2, AC-3, 
 | FR-12 AC-3, FR-3 AC-6 (Results buttons), FR-21 AC-5 (counts) | M35 |
 | FR-22 AC-7 (tap to take), AC-3 and AC-10 (regret tracker) | M36 |
 | FR-21 AC-19 (layout stability, Layout debug), NFR-7 (stress test) | M37 |
+| FR-13 AC-3 (delete games) | M38 |
 
 ### M30 · ×N range, combo cards, Bonus points, hold to pick, tap anywhere to draw (2026-12-31)
 - **Model** (`rules/model.ts`): `Step`, `StepTarget` ('same1', 'same2'), `ActionSpec.then` (steps 2 and 3; step 1 stays in the card's own fields, so older cards are 1-step cards unchanged), `stepsOf`/`withSteps`, `stepTargetsOffered`, `stepEffects` (no Shield in a combo, Give this card only last), `normalizeStep`. The `bonus` effect (n −99 to 99). ×N is −5 to 5 with 2 decimals (`timesLabel`, `timesOfLabel`).
@@ -849,3 +850,9 @@ One PR after M28, merged once CI passes. The spec changes are FR-22 AC-2, AC-3, 
 - **Fix:** the Resolving slot's card was sized from the hand's scale, which depends on the hand box the slot narrows (beside) or shortens (above): a 1 px loop for as long as the slot showed. It's now sized from the hand row's whole box (`wrapScale`). Regression tests replay both seeds (`flickerFixes.spec.ts`).
 - **Layout debug** (`src/debug/layoutDebug.ts`, `LayoutDebugOverlay`): Settings › Advanced toggle (localStorage); TableArea outlines itself and logs switches and resizes.
 - **Screenshots:** settings-advanced, table-layout-debug (every size, light and dark).
+
+### M38 · Delete games from History (2027-01-02)
+- **Data:** `deleteMatches` and `restoreMatches` in `db/repos/matches.ts` (soft delete, and undo with a newer `updatedAt`). Stats, History, detail and the Frequent order already skip deleted matches.
+- **UI:** `Button` variant `danger` and `ConfirmDialog danger`; MatchDetail's Delete game (page and iPad pane); History's Select mode (checkbox rows, Select all within the filter, Delete (N)); a global `ToastHost` with Undo (`components/Toast.tsx`, `screens/deleteGames.ts`).
+- **Tests:** deleteGames.test.ts (stats, head to head, the regret tracker and the Frequent order without deleted games; undo; an older backup's merge doesn't restore; the delete travels in a backup; an undone delete wins). Playwright deleteGames.spec.ts (single delete with Keep, bulk delete with Select all under a filter, Undo, the toast's 5 s).
+- **Screenshots:** history-select, history-delete-confirm, history-deleted-toast.

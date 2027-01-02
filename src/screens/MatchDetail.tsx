@@ -3,6 +3,9 @@ import { sumLine } from '../games/flip7/EntryPanel';
 import { num } from '../domain/targets';
 import { FlipmasTag } from '../games/flip7/FlipmasTag';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { useState } from 'react';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { deleteGames } from './deleteGames';
 import { useNavigate, useParams } from 'react-router-dom';
 import { BottomToolbar } from '../components/BottomToolbar';
 import { Button } from '../components/Button';
@@ -47,7 +50,7 @@ export function MatchDetail() {
     <GameScreen>
       <GameHeader title={game.name} sub={date} backTo="/history" trailing={<FlipmasTag match={match} />} />
       <main className="flex flex-1 flex-col gap-4 px-4 pb-6">
-        <DetailContent bundle={bundle} />
+        <DetailContent bundle={bundle} onDeleted={() => navigate('/history', { replace: true })} />
       </main>
       {/* FR-22 AC-9: a deck game's rounds come from play, so it can't be edited. */}
       {match.gameKey !== 'deck' && (
@@ -62,9 +65,10 @@ export function MatchDetail() {
 }
 
 /** The players and tiles of a finished game: the page above, and History's side pane in landscape. */
-function DetailContent({ bundle }: { bundle: MatchBundle }) {
+function DetailContent({ bundle, onDeleted }: { bundle: MatchBundle; onDeleted: () => void }) {
   const { match } = bundle;
   const game = gameOf(match);
+  const [confirm, setConfirm] = useState(false);
   return (
     <>
         <ul className="m-0 flex list-none flex-col gap-2 p-0" aria-label="Players">
@@ -109,6 +113,24 @@ function DetailContent({ bundle }: { bundle: MatchBundle }) {
         </div>
       <VengeanceRounds bundle={bundle} />
       <DeckRounds bundle={bundle} />
+      {/* 2027-01-02: every game can be deleted, table and deck games included. */}
+      <Button variant="danger" className="mt-2 w-full" onClick={() => setConfirm(true)}>
+        Delete game
+      </Button>
+      {confirm && (
+        <ConfirmDialog
+          danger
+          title="Delete this game?"
+          body="It'll be removed from History and Stats."
+          confirmLabel="Delete"
+          onCancel={() => setConfirm(false)}
+          onConfirm={async () => {
+            setConfirm(false);
+            await deleteGames([match.id]);
+            onDeleted();
+          }}
+        />
+      )}
     </>
   );
 }
@@ -139,7 +161,7 @@ export function MatchDetailPanel({ matchId }: { matchId: string }) {
           </Button>
         )}
       </div>
-      <DetailContent bundle={bundle} />
+      <DetailContent bundle={bundle} onDeleted={() => {}} />
     </section>
   );
 }

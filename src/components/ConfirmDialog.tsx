@@ -8,7 +8,9 @@ export function ConfirmDialog({
   confirmLabel,
   onConfirm,
   onCancel,
+  danger = false,
 }: {
+  danger?: boolean;
   title: string;
   body: string;
   confirmLabel: string;
@@ -31,7 +33,7 @@ export function ConfirmDialog({
           <Button variant="secondary" className="flex-1" onClick={onCancel}>
             Keep
           </Button>
-          <Button className="flex-1" onClick={onConfirm} autoFocus>
+          <Button variant={danger ? 'danger' : 'primary'} className="flex-1" onClick={onConfirm} autoFocus>
             {confirmLabel}
           </Button>
         </div>

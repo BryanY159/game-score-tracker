@@ -887,6 +887,40 @@ const SCREENS: Screen[] = [
         }),
       ),
   })),
+  // 2027-01-02 (M38): delete games: History's select mode, its confirm, and the Undo toast.
+  {
+    name: 'history-select',
+    hash: '#/history',
+    ready: 'History',
+    seed: HISTORY,
+    act: async (page: Page) => {
+      await page.getByRole('button', { name: 'Select', exact: true }).click();
+      await page.getByRole('checkbox').nth(0).click();
+      await page.getByRole('checkbox').nth(2).click();
+    },
+  },
+  {
+    name: 'history-delete-confirm',
+    hash: '#/history',
+    ready: 'History',
+    seed: HISTORY,
+    act: async (page: Page) => {
+      await page.getByRole('button', { name: 'Select', exact: true }).click();
+      await page.getByRole('button', { name: 'Select all' }).click();
+      await page.getByRole('button', { name: 'Delete (5)' }).click();
+    },
+  },
+  {
+    name: 'history-deleted-toast',
+    hash: `#/history/${HISTORY.matches[3]!.id}`,
+    ready: 'Parcheesi',
+    seed: HISTORY,
+    act: async (page: Page) => {
+      await page.getByRole('button', { name: 'Delete game' }).click();
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
+      await page.locator('[data-toast]').waitFor();
+    },
+  },
   // 2027-01-02 (M37): Layout debug (Settings › Advanced): outlined areas and the on-screen log.
   {
     name: 'settings-advanced',
