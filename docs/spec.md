@@ -550,7 +550,7 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
     - **Someone has N Number cards** (optional).
     - **The deck runs out** (optional). With it on, an empty deck ends the round instead of reshuffling.
   - **Unique numbers bonus** (optional): holding N Number cards with different values gives +X and ends the round at once.
-    - **Bonus goes to (added 2026-12-31):** **Yourself** (the default: +X to the player who reaches it) or **Your choice**: that player picks **Take +X**, or **Give −X** to any other player (AC-7).
+    - **Bonus goes to (added 2026-12-31):** **Yourself** (the default: +X to the player who reaches it) or **Your choice**: that player picks **Take +X**, or **Give −X** to any other player, whether in, stayed, put out or bust (AC-7). The choice is always offered when the table has at least one other player; +X is taken automatically only when there is no other player at all (AC-11).
   - **Stays: Regret tracker (added 2027-01-02):** a toggle, **on by default when the deck busts on a duplicate Number**, otherwise off (a deck that never set it follows its duplicate rule). See AC-10.
   - **Action cards (added 2026-12-31):** **Shields can be stolen**, on by default, applies to Steal and Swap. When off, Shields can't be tapped as the card to take, and a hand of only Shields counts as no cards.
   - **Cards can target out players (added 2026-12-31):** **Off** (the default), **All cards** (every eligible card; shortened from "All eligible cards" so it fits, NFR-6) or **Per card** (each eligible card's own toggle, AC-2).
@@ -857,7 +857,7 @@ The cards keep these colors in dark mode, like real cards. The selected ring and
   - **Exactly one valid card** (Steal, Swap, Discard a card): picked automatically: "Steal · Kylie's 7" (or "Your 7").
   - **Partly automatic:** when the only valid player has several cards, it goes straight to "Tap their card", with nothing shown first. Swap makes each of its steps that has a single option.
   - **Fallback to the drawer** (rule 4) applies automatically, shown as "Skip · No one else · you".
-  - **Unique numbers bonus, Your choice:** with no other player to give −X to, +X is taken automatically, with the note "Bonus taken · no one to give to". (The table needs 2 players, and −X can go to any other player, so this only arises without another seat.)
+  - **Unique numbers bonus, Your choice (confirmed 2027-01-02):** Give −X can go to any other player, whether in, stayed, put out or bust, so the choice is always offered when there is at least one other player, even if every other player is out. +X is taken automatically, with the note "Bonus taken · no one to give to", only when there is no other player at all (the table needs 2 players, so this never arises in normal play).
   - **Kept cards:** when no step of a kept action has a valid option right now, its **Use** shows disabled, with why underneath ("No one to steal from", "No cards to discard", "No swap possible", "No one to target"). Use is refused in the engine too.
   - **Unchanged:** tap to take (Draw N, Draw again) stays manual, one tap per card, even when its player was picked automatically. Combos apply these rules step by step. Reduce Motion: no slide, same timing. Undo reverses it with the action that started it (rule 12). The slot keeps its size, so areas don't change layout (FR-21 AC-19).
 
