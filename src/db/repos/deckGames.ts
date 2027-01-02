@@ -6,6 +6,7 @@ import type { RoundResult } from '../../domain/decks/rules/engine';
 import type { DeckRules } from '../../domain/decks/rules/model';
 import type { DeckRoundRaw, DeckSettings } from '../../games/deck';
 import { deckOutcome } from '../../games/deck';
+import type { TableSnapshot } from '../../games/playAgain';
 import { createMatch, finalizeMatch, getMatchBundle } from './matches';
 
 export interface DeckGameInput {
@@ -18,6 +19,8 @@ export interface DeckGameInput {
   startedAt: number;
   endedAt: number;
   endedEarly: boolean;
+  /** The table's layout, rotations and first seat, for Play again (2027-01-02). */
+  table?: TableSnapshot;
 }
 
 /**
@@ -25,7 +28,7 @@ export interface DeckGameInput {
  * snapshot. Guests become guest profiles, as in other games. Returns the match id.
  */
 export async function saveDeckGame(db: ScoreDb, g: DeckGameInput): Promise<string> {
-  const settings: DeckSettings = { deckId: g.deckId, deckName: g.deckName, rules: g.rules };
+  const settings: DeckSettings = { deckId: g.deckId, deckName: g.deckName, rules: g.rules, ...(g.table ? { table: g.table } : {}) };
   const guest = (id: string) => id.startsWith('guest-');
   return db.transaction('rw', [db.matches, db.matchPlayers, db.players, db.rounds, db.turnLogs], async () => {
     const match = await createMatch(

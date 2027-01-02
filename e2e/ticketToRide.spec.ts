@@ -59,7 +59,7 @@ test('a full game: routes, the final round, an edited turn, end-of-game scoring 
   await page.getByRole('button', { name: 'See results' }).click();
 
   await expect(page.getByRole('heading', { name: 'Alex wins' })).toBeVisible();
-  await page.getByRole('button', { name: 'Finalize' }).click();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Game Night' })).toBeVisible();
 
   // AC-8: the turn log is gone; the breakdown is kept.

@@ -11,7 +11,7 @@ import { NOW } from './fixtures/matches';
 import { MONOPOLY_EIGHT, MONOPOLY_MID, MONOPOLY_SHARED } from './fixtures/monopoly';
 import { BLITZ_DONE, BLITZ_EIGHT, BLITZ_HANDICAP, BLITZ_MID, BLITZ_TIE } from './fixtures/dutchBlitz';
 import { FLIP7_FLIPMAS_EIGHT, FLIP7_FLIPMAS_TWO, FLIP7_LEAD, PAST_CLASSIC, PROJ_BRUTAL, PROJ_EIGHT, PROJ_TWO, CHOICE_THREE, CHOICE_EIGHT } from './fixtures/flip7';
-import { PILL_MIX_THREE, PILL_MIX_TWO, VENG_BRUTAL_EIGHT, VENG_THREE } from './fixtures/flip7';
+import { PILL_MIX_THREE, PILL_MIX_TWO, VENG_BRUTAL_EIGHT, VENG_THREE, RESULTS_EIGHT, RESULTS_TWO } from './fixtures/flip7';
 import { FLIP7_CARDS, FLIP7_FLIPMAS, FLIP7_FLIPMAS_DONE, FLIP7_NEAR, FLIP7_NEAR_EIGHT, FLIP7_THREE, FLIP7_THREE_NEAR, FLIP7_DONE, FLIP7_EIGHT, FLIP7_MID, FLIP7_TIE } from './fixtures/flip7';
 import { TTR_END, TTR_FINAL_ROUND, TTR_FIVE, TTR_MID, TTR_TIE } from './fixtures/ticketToRide';
 import { STATS_FLIP7, STATS_HISTORY } from './fixtures/stats';
@@ -467,6 +467,9 @@ const SCREENS: Screen[] = [
     act: (page: Page) => seatTable(page, tableSession(3, { landscape: isLandscape(page), deckId: NUMBERS.id, types: NUMBERS.cards, actions: draws(5) })),
   },
   // FR-22 AC-9 (M26): deck games in Results, History and Stats.
+  // FR-12 AC-3 (2027-01-02): Play again, with Change setup and Done under it; 2 and 8 players.
+  { name: 'results-2', hash: `#/play/${RESULTS_TWO.matches[0]!.id}/results`, ready: 'Alex wins', seed: RESULTS_TWO },
+  { name: 'results-8', hash: `#/play/${RESULTS_EIGHT.matches[0]!.id}/results`, ready: 'Drew wins', seed: RESULTS_EIGHT },
   { name: 'results-deck-game', hash: `#/play/${DECK_GAME_ID}/results`, ready: 'Alex wins', seed: DECK_GAMES },
   { name: 'history-deck-game', hash: `#/history/${DECK_GAME_ID}`, ready: 'Night deck', seed: DECK_GAMES },
   {

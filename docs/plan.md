@@ -787,6 +787,7 @@ One PR after M28, merged once CI passes. The spec changes are FR-22 AC-2, AC-3, 
 | FR-22 AC-2, AC-6, AC-7, AC-8 (Swap between any two players) | M32 |
 | §6 (area tints), FR-21 AC-9, FR-22 AC-8 (out and bust tints) | M33 |
 | FR-22 AC-5, AC-7, AC-8 (All or nothing with Give −X) | M34 |
+| FR-12 AC-3, FR-3 AC-6 (Results buttons), FR-21 AC-5 (counts) | M35 |
 
 ### M30 · ×N range, combo cards, Bonus points, hold to pick, tap anywhere to draw (2026-12-31)
 - **Model** (`rules/model.ts`): `Step`, `StepTarget` ('same1', 'same2'), `ActionSpec.then` (steps 2 and 3; step 1 stays in the card's own fields, so older cards are 1-step cards unchanged), `stepsOf`/`withSteps`, `stepTargetsOffered`, `stepEffects` (no Shield in a combo, Give this card only last), `normalizeStep`. The `bonus` effect (n −99 to 99). ×N is −5 to 5 with 2 decimals (`timesLabel`, `timesOfLabel`).
@@ -824,3 +825,10 @@ One PR after M28, merged once CI passes. The spec changes are FR-22 AC-2, AC-3, 
 - **Engine:** `bonusBy` records who reached the unique numbers bonus (Yourself, Take or Give); cleared each round. An All or nothing player scores their round (+X if they took it) when `bonusBy` is them; anything else is still 0. The result adds `aonWon` and `gave { x, to }`.
 - **Table:** the round result reads "All or nothing · won", and the giver's shows "Gave −10 to [Name]".
 - **Tests:** bonusChoice.test.ts (Take and Give wins, Give to a busted player, other endings still 0, a non-All or nothing Give unchanged, Undo). Playwright bonusChoice.spec.ts (an All or nothing round won by giving −10, both players' scores).
+
+### M35 · Results screen buttons and deck editor counts (2027-01-02)
+- **Results** (`Results.tsx`): `ResultsActions` (Play again full width; Change setup and Done under it), on both the game and deck-game results. Edit moved to the header. Play again finalizes and creates the next match from `playAgainLineup` (seats rotated by one, colors, targets) and `playAgainSettings` (Flip 7's edition); too few players left opens Change setup. Change setup is the old Play again.
+- **Table games:** `saveDeckGame` stores `settings.table` (layout, rotations by seat, first seat). `tableReplay` rebuilds the players (guests as their profiles), starter, layout and rotations. `/decks/:id/table?again=<match>` starts play at once; `&setup=1` opens `TableSetup` with `initial` players, then Seats with the layout and rotations if the seats are unchanged. `TableSession.firstStarter` records the first player.
+- **Counts:** `Stepper` gains `typeable` (tap the count to type it) and `scrollSafe` (via `HoldButton`: step on lift without moving, not during or just after a finger or wheel scroll, a still hold to repeat). The deck editor uses both.
+- **Tests:** playAgain.test.ts (next player first, options, deleted players, guests, table replay), deckGames.test.ts (the snapshot). Playwright: playAgain.spec.ts (Play again and Change setup for every game, Done), playAgainTable.spec.ts (layout and rotations kept, next player first, Change setup, Done), deckCounts.spec.ts (typing, move-then-lift, a touch scroll from a stepper, a tap right after a scroll, hold to repeat). Existing specs use Done in place of Finalize.
+- **Screenshots:** results-2, results-8.

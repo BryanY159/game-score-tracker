@@ -59,7 +59,7 @@ Each profile has a name, an emoji, a color from the profile palette, and a hide-
 - AC-4: Starting a game starts its timer.
 - AC-5: Flip 7 setup has an **Edition** choice: **Classic** or **12 Days of Flipmas** (added 2026-12-18). It defaults to the edition of the most recently started Flip 7 game (not cancelled), and to Classic the first time. The edition is saved with the game (`Match.settings.edition`); games saved without one load and play as Classic.
 - AC-5a (added 2026-12-25): the Edition choice has a third option, **With a Vengeance**. The three are a short vertical list, since they don't fit side by side at 375 px (NFR-6). Choosing Vengeance shows a **Brutal Mode** switch, off by default, remembered with the edition, and hidden for the other editions. Both are saved with the game (`Match.settings.edition: 'vengeance'`, `Match.settings.brutal`). Play shows the tag **Vengeance** or **Vengeance · Brutal** under the one-line header.
-- AC-6: Setup can be pre-filled from a finished game (via **Play again**, FR-12 AC-3). It uses the same players in the same turn order, with the same first player. Guests reuse their guest profiles, and players deleted since are skipped. It keeps the same player colors (or piece colors), the same per-player targets in Flip 7 and Dutch Blitz, and the same Flip 7 edition. Everything stays editable, and Start works right away. Nothing is created until Start: Back from a pre-filled setup goes Home and creates no game.
+- AC-6: Setup can be pre-filled from a finished game (via **Change setup**, FR-12 AC-3; it was Play again until 2027-01-02). It uses the same players in the same turn order, with the same first player. Guests reuse their guest profiles, and players deleted since are skipped. It keeps the same player colors (or piece colors), the same per-player targets in Flip 7 and Dutch Blitz, and the same Flip 7 edition. Everything stays editable, and Start works right away. Nothing is created until Start: Back from a pre-filled setup goes Home and creates no game.
 - AC-7: The list of saved players to add is in the Frequent order (FR-2 AC-5). Players already added keep their turn order.
 
 ### FR-4 Player colors
@@ -203,7 +203,12 @@ Each profile has a name, an emoji, a color from the profile palette, and a hide-
 
 - AC-1: The results screen shows an animated podium in player colors, final scores, and margins past target where they apply. Results are always in standings order, even for Flip 7, whose play screen keeps seat order (FR-8 AC-14).
 - AC-2: Finalize saves the game to history and marks it finished. A finished game can still be edited from History. The edit changes it in place: changes are a draft until Save, the game stays finished, and its length doesn't change.
-- AC-3: Results has **Play again** beside Finalize (added 2026-12-19). It finalizes the game the same way, then opens that game's setup pre-filled from it (FR-3 AC-6). Like Finalize, it's unavailable until any tie is settled.
+- AC-3 (changed 2027-01-02): Results has three buttons, for every game including table games (FR-22). Like the old Finalize, each is unavailable until any tie is settled, and each finalizes the game first (a table game is already saved).
+  - **Play again:** the large button, full width. It **starts the next game at once** with the same players, seat order and options: Flip 7's edition (and Brutal Mode), each player's target and colors; for a table game, the same deck and rules, the layout and every area's rotation. **The next player in seat order goes first** (the seats rotate by one; a table game keeps its seats and starts with the player after the last game's first). Guests reuse their guest profiles, and players deleted since are skipped (a table then picks its layout again). If too few players are left, it opens Change setup instead. P on a keyboard (FR-20).
+  - **Change setup:** opens the setup pre-filled, waiting for changes and Start (FR-3 AC-6). It keeps the same first player. For a table game, the table setup lists the same players in the same seats with the same first player; if the seats are unchanged, Seats opens with the same layout and rotations.
+  - **Done:** goes Home.
+  - **Layout:** Change setup and Done sit side by side under Play again. All three are at least 44 pt and never wrap (NFR-6). **Edit** (scores) moved to the header's top right.
+  - **Fixed 2027-01-02:** replaying a table game kept no players. Both buttons keep them. A table game's snapshot (§5 `settings.table`) stores its layout, rotations by seat and first seat.
 
 ### FR-13 History
 
@@ -357,6 +362,10 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
     - The label field gets focus right away, so the iPhone keyboard opens.
     - Tapping an existing label selects all of its text, so typing replaces it.
   - **Saving:** a card type with an empty label can't be saved. Its row shows "Add a label" in red text, and Save points to the first such row.
+  - **Counts (added 2027-01-02):** on the Cards tab and in the card sheet.
+    - **Tap the count to type it:** a number field on the numeric keypad, with the current value selected. It saves on blur or Done, clamped to 0–99 (and to the 500-card cap). Only digits are accepted; an empty field changes nothing.
+    - **Scroll-safe steppers:** + and − step only when the finger lifts without moving more than about 8 points. Taps are ignored while the list is scrolling and for about 250 ms after it stops (scrolls by a finger or wheel and their momentum; the app's own scrolling doesn't count). Nothing happens on the press itself.
+    - **Hold to repeat:** as FR-18, but it starts only after a still hold of about 400 ms, with the first step at that moment. Other steppers (Settings) are unchanged.
   - **Color:** comes from the **deck card palette** (§6), shown as a 6-column grid of swatches. Each swatch is at least 44 pt, with a check on the selected one.
     - Add card uses the next palette color.
     - Add range "Cycle colors" steps through the 20 hue colors in palette order.
@@ -733,7 +742,7 @@ Export and merge include `decks` (schema v2 adds the table; a v1 file restores w
 - **Deck** gains `handOrder` and `rules: DeckRules | null`. `useRules` and `allowManual` (default `false`) live inside `rules`, with `bonusTo: 'self' | 'choice'` (default `'self'`) and `negOnBust` (default `false`), added 2026-12-31.
 - **Match:**
   - `gameKey` gains `'deck'`.
-  - `settings` holds `{ deckId, deckName, rules }`.
+  - `settings` holds `{ deckId, deckName, rules, table? }`. `table` (added 2027-01-02, for Play again): `{ layout, rotations (by seat), firstSeat }`.
   - Rounds are stored as Round entries, with per-player round scores and `raw` details (bust reason, numbers, modifiers).
 - **Backups:** SCHEMA_VERSION 3. An older file restores with the defaults (no rules, draw order, kind number).
 

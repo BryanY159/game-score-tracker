@@ -229,6 +229,8 @@ function DeckEditor() {
                         min={0}
                         max={Math.min(MAX_COUNT, r.count + roomLeft(rows))}
                         label={`${r.label || 'unlabeled'} cards`}
+                        typeable
+                        scrollSafe
                         onChange={(v) => change(setCount(rows, r.id, v))}
                       />
                       <IconButton label={r.label ? `More for card ${r.label}` : 'More for card with no label'} onClick={() => setRowMenu(r)}>
@@ -509,7 +511,7 @@ function CardSheet({
         <DeckColorGrid value={color} onChange={setColor} />
         <div className="flex items-center justify-between gap-3">
           <NoWrap className="text-[13px] font-bold text-text-2">Count</NoWrap>
-          <Stepper value={count} min={0} max={maxCount} label={`${clean || 'unlabeled'} cards`} onChange={setCount} />
+          <Stepper value={count} min={0} max={maxCount} label={`${clean || 'unlabeled'} cards`} typeable scrollSafe onChange={setCount} />
         </div>
         <div className="flex flex-col gap-2">
           <NoWrap className="text-[13px] font-bold text-text-2">Kind (used when the deck has rules)</NoWrap>

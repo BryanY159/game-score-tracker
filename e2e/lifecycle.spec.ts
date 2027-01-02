@@ -51,7 +51,7 @@ test('a finalized game shows under Recent games', async ({ page }) => {
   await openApp(page, `#/play/${id}`, PARCHEESI_MID);
   for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'More pawns home for Jordan' }).click();
   for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'More pawns home for Sam' }).click();
-  await page.getByRole('button', { name: 'Finalize' }).click();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
   await expect(page.getByText('Recent games')).toBeVisible();
   await expect(page.getByText('Riley won · 4 players')).toBeVisible();
   await expect(page.getByText('Today')).toBeVisible();

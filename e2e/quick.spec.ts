@@ -19,7 +19,7 @@ test('triple doublets: count, undo, save, and show in History (FR-6 AC-6)', asyn
   await page.getByLabel('triple doublets for Jordan', { exact: true }).fill('3');
   for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'More pawns home for Jordan' }).click();
   for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'More pawns home for Sam' }).click();
-  await page.getByRole('button', { name: 'Finalize' }).click();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
   await page.getByRole('link', { name: 'History' }).click();
   await page.getByRole('main').getByRole('listitem').first().getByRole('button').click();
   const rows = page.getByRole('list', { name: 'Players' }).getByRole('listitem');

@@ -10,7 +10,10 @@ import { MONOPOLY_SHARED } from './fixtures/monopoly';
 import { COLOR_HEX } from '../src/domain/colors';
 import type { PlayerColor } from '../src/domain/types';
 
-/** FR-12 AC-3, FR-3 AC-6: Play again finalizes, then opens setup pre-filled from that game. */
+/**
+ * FR-12 AC-3, FR-3 AC-6: Change setup (the old Play again) finalizes, then opens setup pre-filled
+ * from that game. Play again (2027-01-02) starts the next game at once, the next player first.
+ */
 
 type Fixture = typeof PARCHEESI_DONE & { rounds?: unknown[]; turnLogs?: unknown[] };
 type Row = { name: string; color: string; target: string | null; sub: string };
@@ -59,10 +62,10 @@ const cases: { game: string; key: string; fixture: Fixture; heading: string }[] 
 ];
 
 for (const c of cases) {
-  test(`Play again: ${c.game} — same players, order, first player, colors and settings`, async ({ page }) => {
+  test(`Change setup: ${c.game} — same players, order, first player, colors and settings`, async ({ page }) => {
     const m = c.fixture.matches[0]!;
     await openApp(page, `#/play/${m.id}/results`, c.fixture);
-    await page.getByRole('button', { name: 'Play again' }).click();
+    await page.getByRole('button', { name: 'Change setup' }).click();
     await expect(page.getByRole('heading', { name: c.heading })).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`#/new/${c.key}\\?from=${m.id}$`));
 
@@ -89,7 +92,7 @@ for (const c of cases) {
 test('a player can be reordered before Start, and the new order is used', async ({ page }) => {
   const m = PARCHEESI_DONE.matches[0]!;
   await openApp(page, `#/play/${m.id}/results`, PARCHEESI_DONE);
-  await page.getByRole('button', { name: 'Play again' }).click();
+  await page.getByRole('button', { name: 'Change setup' }).click();
   expect((await lineup(page)).map((r) => r.name)).toEqual(['Alex', 'Sam', 'Jordan', 'Riley']);
   // Keyboard drag: Riley up one place.
   const grip = page.getByRole('button', { name: 'Drag Riley to reorder' });
@@ -115,7 +118,7 @@ test('a deleted player is skipped, and a guest is reused', async ({ page }) => {
     ),
   };
   await openApp(page, `#/play/${m.id}/results`, seed);
-  await page.getByRole('button', { name: 'Play again' }).click();
+  await page.getByRole('button', { name: 'Change setup' }).click();
   expect((await lineup(page)).map((r) => r.name)).toEqual(['Alex', 'Jordan', 'Riley']);
   await page.getByRole('button', { name: 'Start game' }).click();
   const s = await started(page);
@@ -133,7 +136,7 @@ test('a deleted player is skipped, and a guest is reused', async ({ page }) => {
 test('backing out of the pre-filled setup creates no game; the finished game is in History', async ({ page }) => {
   const m = PARCHEESI_DONE.matches[0]!;
   await openApp(page, `#/play/${m.id}/results`, PARCHEESI_DONE);
-  await page.getByRole('button', { name: 'Play again' }).click();
+  await page.getByRole('button', { name: 'Change setup' }).click();
   await expect(page.getByRole('heading', { name: 'Parcheesi setup' })).toBeVisible();
   await page.getByRole('button', { name: 'Back' }).click();
   await expect(page.getByRole('heading', { name: 'Game Night' })).toBeVisible(); // Home
@@ -150,7 +153,7 @@ test('Play again is unavailable until a tie is settled, then P starts it from th
   await expect(tie).toBeVisible();
   await tie.getByRole('button', { name: 'Back' }).click();
   await expect(page.getByRole('button', { name: 'Play again' })).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'Finalize' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Done', exact: true })).toBeDisabled();
   await page.keyboard.press('p'); // not while the tie is open
   await expect(page).toHaveURL(/\/results$/);
   await page.getByRole('button', { name: 'Settle the tie' }).click();
@@ -160,5 +163,37 @@ test('Play again is unavailable until a tie is settled, then P starts it from th
   await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' }).getByText('Play again (finalizes this game first)')).toBeVisible();
   await page.keyboard.press('Escape');
   await page.keyboard.press('p');
-  await expect(page.getByRole('heading', { name: 'Dutch Blitz setup' })).toBeVisible();
+  // P is Play again: the next game starts at once.
+  const s = await started(page);
+  expect(s.finished).toBe(1);
+});
+
+for (const c of cases) {
+  test(`Play again: ${c.game} — starts at once, same seats and options, the next player first`, async ({ page }) => {
+    const m = c.fixture.matches[0]!;
+    await openApp(page, `#/play/${m.id}/results`, c.fixture);
+    await page.getByRole('button', { name: 'Play again' }).click();
+    const s = await started(page);
+    expect(s.finished).toBe(1);
+    expect(s.inProgress).toBe(1);
+    const seats = [...c.fixture.matchPlayers].sort((a, b) => a.seatOrder - b.seatOrder);
+    const next = [...seats.slice(1), seats[0]!];
+    expect(s.seats.map((x) => x.playerId)).toEqual(next.map((x) => x.playerId));
+    expect(s.seats.map((x) => x.color)).toEqual(next.map((x) => x.color));
+    if (c.key === 'flip7') expect(s.settings).toEqual({ edition: 'flipmas' });
+    if (c.key === 'flip7' || c.key === 'dutchBlitz') expect(s.seats.map((x) => x.target)).toEqual(next.map((x) => x.target ?? (c.key === 'flip7' ? 200 : 75)));
+  });
+}
+
+test('Done finalizes and goes Home; the three buttons fit without wrapping', async ({ page }) => {
+  const m = PARCHEESI_DONE.matches[0]!;
+  await openApp(page, `#/play/${m.id}/results`, PARCHEESI_DONE);
+  for (const name of ['Play again', 'Change setup', 'Done']) {
+    const b = (await page.getByRole('button', { name, exact: true }).boundingBox())!;
+    expect(b.height).toBeGreaterThanOrEqual(44);
+  }
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Game Night' })).toBeVisible();
+  await page.goto('./#/history');
+  await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(1);
 });

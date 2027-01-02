@@ -65,7 +65,7 @@ test('a full game with a handicap target, editing a past round (FR-9, FR-5 AC-4,
   await expect(page.getByRole('heading', { name: 'Sam wins' })).toBeVisible();
   await expect(page.getByText('+3 past target · 78 points')).toBeVisible();
   await expect(page.getByText('Alex played to 90.')).toBeVisible();
-  await page.getByRole('button', { name: 'Finalize' }).click();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
 
   await page.getByRole('link', { name: 'History' }).click();
   await page.getByRole('main').getByRole('listitem').first().getByRole('button').click();
@@ -94,10 +94,10 @@ test('a remaining tie opens the tie screen; shared win (FR-11 AC-3)', async ({ p
   await openApp(page, `#/play/${BLITZ_TIE.matches[0]!.id}/results`, BLITZ_TIE);
   const tie = page.getByRole('dialog', { name: "It's a tie" });
   await expect(tie).toContainText('Alex and Sam are tied on margin past target and on total.');
-  await expect(page.getByRole('button', { name: 'Finalize' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Done', exact: true })).toBeDisabled();
   await tie.getByRole('button', { name: 'Shared win' }).click();
   await expect(page.getByRole('heading', { name: 'Shared win' })).toBeVisible();
-  await page.getByRole('button', { name: 'Finalize' }).click();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
   await expect(page.getByText('Shared win · Alex and Sam')).toBeVisible();
 });
 
