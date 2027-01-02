@@ -572,11 +572,14 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
   - **Rounding (added 2026-12-31):** with decimal ×N values, the round total, and the projected total on the table, is rounded **once, at the end**, to the nearest whole number, with halves rounded away from zero (3.5 → 4, −3.5 → −4). So 9 × 0.5 × 0.5 = 2.25 scores 2.
   - **Bust** scores by the bust rule. **Put out** and **stay** keep the round score.
   - **Negative modifiers count on a bust (added 2026-12-31),** when the deck turns it on (AC-3): a bust's round = its bust score + every negative +N modifier in the hand + the negative Bonus points received. The kept percentage applies to the hand without those negatives, so they count once, in full. Positive modifiers, positive Bonus points and ×N still don't count. A Shield that saves a bust changes nothing (there's no bust). All or nothing losses still score 0; the setting doesn't apply to them. With a 0 bust score and a −5 card, the round is −5.
-  - **Give −X (added 2026-12-31):** the unique numbers bonus given as −X comes off the receiver's round after it's scored by these rules, including a bust's score (and after negatives on a bust). The giver's round has no bonus.
+  - **Give −X (added 2026-12-31):** the unique numbers bonus given as −X comes off the receiver's round after it's scored by these rules, including a bust's score (and after negatives on a bust). The giver's round has no bonus, but it still counts as reaching the bonus (an All or nothing win, above).
   - **Below 0 (added 2026-12-31):** round scores and game totals can go below 0.
   - **Modifiers placed on another player (added 2026-12-31)** count in the **recipient's** round, by these same rules and the deck's ×N scope.
   - **Out players (added 2026-12-31):** a stayed or put-out player's round score follows their hand to the round's end, so a card that reaches them (AC-6 rule 14) changes the total they bank.
-  - **All or nothing (added 2026-12-31):** a player it resolved on scores the round plus the bonus only if they reach the unique numbers bonus themselves. Every other ending scores 0, whatever the bust score: a bust, being put out (by an action or by hand), another player's bonus, or the deck running out.
+  - **All or nothing (added 2026-12-31):** a player it resolved on scores only if they reach the unique numbers bonus themselves. That is the All or nothing win, whichever bonus option is chosen (made explicit 2027-01-02, after Give −X wrongly scored 0):
+    - **Yourself, or Take +X:** their normal round total + X.
+    - **Give −X:** their normal round total; the chosen player gets −X (as below).
+    - Every other ending scores 0, whatever the bust score: a bust, being put out (by an action or by hand), another player's bonus, or the deck running out.
 - **AC-6 Interaction rules.**
   1. **Actions resolve when drawn,** even during a forced "draw N", unless they're Keep cards. The remaining forced draws continue afterwards (2026-12-31: including after an action that waits on a choice, once it's made).
      - A chain is capped at 10 actions. Any more are discarded with a "Chain limit: card discarded" note. A combo card counts as **one action**, whatever its number of steps.
@@ -644,7 +647,7 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
     - A step with no valid target uses the usual no-target handling (rule 4) for that step only, then the next step runs. A "Same as step N" step whose player can't be targeted any more has no target.
     - Undo reverses the whole card, every step, as one step (rule 12).
   - **Where the action card goes:** after resolving (every step of a combo), it goes to the discard pile, except Give this card as the last step (it goes to the target), Shield (kept), and cards that also count as numbers (they stay in the hand).
-  - **The unique numbers bonus as Your choice (added 2026-12-31):** the round stops there (nothing else can happen) and the player's area shows **Bonus** with **Take +X** and **Give −X**. Give −X then reads "Pick a player", with **Hold to give −X** on every other player: in, stayed, put out or bust. Take +X adds the bonus as usual (AC-5); Give −X takes X off the chosen player's round after scoring (AC-5). The round ends once the choice is made, and their round result says "−10 from [Name]". Undo reverses the choice and the round ending, back to the choice.
+  - **The unique numbers bonus as Your choice (added 2026-12-31):** the round stops there (nothing else can happen) and the player's area shows **Bonus** with **Take +X** and **Give −X**. Give −X then reads "Pick a player", with **Hold to give −X** on every other player: in, stayed, put out or bust. Take +X adds the bonus as usual (AC-5); Give −X takes X off the chosen player's round after scoring (AC-5). The round ends once the choice is made; the receiver's round result says "−10 from [Name]" and the giver's says "Gave −10 to [Name]". Either choice is an All or nothing win for the player who reached it (AC-5). Undo reverses the choice and the round ending, back to the choice.
 
 **At the table**
 - **AC-8 Table with rules on.** Everything from FR-21 applies, with these additions.
@@ -669,7 +672,7 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
     - **Combo cards (added 2026-12-31):** the card stays in the slot until every step is done, with "Step 2 of 3" above the step's effect and what's needed ("Step 2 of 3 · Put out · Hold a player").
     - **Reduce Motion:** no slide; the card just appears and disappears.
     - The slot follows the area's rotation and is sized to the room it has, so the hand always keeps its space (NFR-6), in every layout.
-  - **All or nothing badge (added 2026-12-31):** in the info line under the header. The round result card says "All or nothing" instead of the round number.
+  - **All or nothing badge (added 2026-12-31):** in the info line under the header. The round result card says "All or nothing" instead of the round number, or **"All or nothing · won"** when they reached the unique numbers bonus (2027-01-02), with "Gave −10 to Kylie" on the next line if they gave it away.
   - **Kept actions:** tap the card in your hand. **Use** appears, alongside Discard and Give only when manual actions are allowed.
   - **Tap anywhere to draw (added 2026-12-31):** with manual actions off, a tap on any card in the active hand draws, like a tap on empty space (FR-21 AC-11); only a kept action opens Use.
   - **Manual tools (AC-3):**

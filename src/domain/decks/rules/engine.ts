@@ -57,6 +57,10 @@ export interface PlayerRoundResult {
   minus?: number;
   /** Who gave it. */
   minusFrom?: string;
+  /** All or nothing won: this player reached the unique numbers bonus themselves (2027-01-02). */
+  aonWon?: boolean;
+  /** The bonus this player gave away as −X, and to whom. */
+  gave?: { x: number; to: string };
 }
 export interface RoundResult {
   number: number;
@@ -150,6 +154,8 @@ export interface RulesCore {
   /** −X given this round, by receiver, with who gave it (the last giver, if more than one). */
   minus?: Record<string, number>;
   minusFrom?: Record<string, string>;
+  /** Who reached the unique numbers bonus this round (Take or Give alike): an All or nothing win (2027-01-02). */
+  bonusBy?: string | null;
 }
 
 export type RulesActionKind = 'draw' | 'stay' | 'use' | 'discard' | 'give' | 'deal' | 'putOut' | 'skip' | 'endRound' | 'bonus';
@@ -362,7 +368,7 @@ function afterCardIn(c0: RulesCore, ctx: RulesCtx, ix: TypeIndex, id: string, ca
   if (r.bonus && distinctNumbers(ix, c.hands[id]!) >= r.bonus.n) {
     // Your choice: the player who reached it (even in a forced draw on them) chooses; the round ends once they have.
     if (r.bonusTo === 'choice') return { ...dropQueue(c), pending: null, bonusChoice: { by: id, x: r.bonus.x } };
-    c = { ...c, bonus: { ...c.bonus, [id]: r.bonus.x } };
+    c = { ...c, bonus: { ...c.bonus, [id]: r.bonus.x }, bonusBy: id };
     return endRoundNow(c, 'bonus');
   }
   if (r.endNumbers !== null && numberCards(ix, c.hands[id]!).length >= r.endNumbers) return endRoundNow(c, 'numbers');
@@ -664,13 +670,18 @@ export function roundResult(c: RulesCore, ctx: RulesCtx, reason: RoundEndReason)
       const pts = pointsOf(c, id);
       const h = handScore(ix, c.hands[id]!, ctx.rules, c.bonus[id]! + pts);
       const aon = !!c.aon[id];
-      // All or nothing: only reaching the bonus yourself scores (the round plus the bonus); anything else is 0.
+      // All or nothing: only reaching the bonus yourself scores, whether you Take +X (the round plus X) or
+      // Give −X (the round); anything else is 0 (fixed 2027-01-02: Give scored 0).
       // A bust loses its bonus points; the bust rule scores the rest. A −X given comes off after that (below 0 too).
       const minus = c.minus?.[id] ?? 0;
-      const scored = aon ? (c.bonus[id]! > 0 ? h.score : 0) : c.status[id] === 'bust' ? bustRound(c, ix, ctx.rules, id).score : h.score;
+      const won = aon && c.bonusBy === id;
+      const scored = aon ? (won ? h.score : 0) : c.status[id] === 'bust' ? bustRound(c, ix, ctx.rules, id).score : h.score;
       const score = scored - minus;
       const out: PlayerRoundResult = { ...h, score, bonus: c.bonus[id]!, status: c.status[id]!, bust: c.bust[id]!, manual: c.manual[id]! };
       if (aon) out.allOrNothing = true;
+      if (won) out.aonWon = true;
+      const to = c.bonusBy === id ? Object.keys(c.minusFrom ?? {}).find((t) => c.minusFrom![t] === id) : undefined;
+      if (to) out.gave = { x: c.minus![to]!, to };
       if (pts) out.points = pts;
       if (minus) {
         out.minus = minus;
@@ -729,6 +740,7 @@ export function rulesTable(state: RulesState, action: RulesAction, ctx: RulesCtx
       negPoints: {},
       minus: {},
       minusFrom: {},
+      bonusBy: null,
       spent: [],
       active: starter,
       starter,
@@ -748,7 +760,7 @@ export function rulesTable(state: RulesState, action: RulesAction, ctx: RulesCtx
   if (action.type === 'bonusChoice') {
     const b = state.bonusChoice;
     if (!b || action.by !== b.by) return state;
-    let c: RulesCore = { ...before, bonusChoice: null, notes: [], resolved: [], lastBy: b.by };
+    let c: RulesCore = { ...before, bonusChoice: null, bonusBy: b.by, notes: [], resolved: [], lastBy: b.by };
     if (action.to !== undefined) {
       // Give −X: to any other player, whether in, stayed, put out or bust.
       if (action.to === b.by || !c.seats.includes(action.to)) return state;
