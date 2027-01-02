@@ -789,6 +789,7 @@ One PR after M28, merged once CI passes. The spec changes are FR-22 AC-2, AC-3, 
 | FR-22 AC-5, AC-7, AC-8 (All or nothing with Give −X) | M34 |
 | FR-12 AC-3, FR-3 AC-6 (Results buttons), FR-21 AC-5 (counts) | M35 |
 | FR-22 AC-7 (tap to take), AC-3 and AC-10 (regret tracker) | M36 |
+| FR-21 AC-19 (layout stability, Layout debug), NFR-7 (stress test) | M37 |
 
 ### M30 · ×N range, combo cards, Bonus points, hold to pick, tap anywhere to draw (2026-12-31)
 - **Model** (`rules/model.ts`): `Step`, `StepTarget` ('same1', 'same2'), `ActionSpec.then` (steps 2 and 3; step 1 stays in the card's own fields, so older cards are 1-step cards unchanged), `stepsOf`/`withSteps`, `stepTargetsOffered`, `stepEffects` (no Shield in a combo, Give this card only last), `normalizeStep`. The `bonus` effect (n −99 to 99). ×N is −5 to 5 with 2 decimals (`timesLabel`, `timesOfLabel`).
@@ -841,3 +842,10 @@ One PR after M28, merged once CI passes. The spec changes are FR-22 AC-2, AC-3, 
 - **UI:** `TableArea` `verdict` prop: `VerdictChip` under the hand, or in the info row of a short area. Rules tab: Stays › Regret tracker. Stats: `regretSection` for deck tabs.
 - **Tests:** tapDraw.test.ts (N = 1–5 under both Turns rules, actions and choices mid-draw, each early stop, a Shield, combos, Undo, Deal unchanged), regret.test.ts (every verdict, the setting, an empty deck, forced draws, shared notes, Undo, last to stay across rounds, clearing, tallies). Forced-draw tests elsewhere take the taps with `takeAll`. Playwright: starter.spec.ts (Draw 3 by three taps; other areas don't respond), regret.spec.ts (Regret and Good call, a Last round verdict in round 2, the toggle, a bust partway through taps and Undo); flows with Draw N or Draw again tap to take.
 - **Screenshots:** table-tap-draw-{n}-{layout} and table-verdicts-{n}-{layout}, for every layout of 2–4 players.
+
+### M37 · The flicker hunt (2027-01-02)
+- **Stress test** (`e2e/flicker.spec.ts`, `helpers/stressPlay.ts`, `fixtures/stress.ts`): seeded random rules decks with heavy action use (Draw N, Draw again, Skip, Put out, Shields, Swap, Steal, Discard, Give, Bonus points, a combo, All or nothing; modifiers that go to players; random Turns, bonus, out targets), played through the UI with long names. Projects `stress-{browser}-iphone-{375,390}`; CI plays 1 game per layout in each (24 games, one job per project); `npm run stress`, or running CI by hand with per_layout 9, plays 216.
+- **Detection** (`helpers/flicker.ts`): every action is watched from just before it to 1.5 s after; it fails if an area's `data-layout-class` switches more than once, the area resizes more than once, its hand box resizes more than 4 times, or a ResizeObserver loop error appears, naming the seed and step.
+- **Fix:** the Resolving slot's card was sized from the hand's scale, which depends on the hand box the slot narrows (beside) or shortens (above): a 1 px loop for as long as the slot showed. It's now sized from the hand row's whole box (`wrapScale`). Regression tests replay both seeds (`flickerFixes.spec.ts`).
+- **Layout debug** (`src/debug/layoutDebug.ts`, `LayoutDebugOverlay`): Settings › Advanced toggle (localStorage); TableArea outlines itself and logs switches and resizes.
+- **Screenshots:** settings-advanced, table-layout-debug (every size, light and dark).

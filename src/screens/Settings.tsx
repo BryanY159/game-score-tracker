@@ -18,6 +18,7 @@ import { applyMerge, latestAutoBackup, previewMerge } from '../db/repos/merge';
 import { sameNamePairs, type MergePlan } from '../domain/backup/merge';
 import type { Player } from '../domain/types';
 import { MergePlayersTool, MergePreview, MergeThese } from './MergeSheets';
+import { setLayoutDebug, useLayoutDebug } from '../debug/layoutDebug';
 
 /** Settings and backup (FR-15, FR-17, FR-14 AC-3 setting). */
 export function Settings() {
@@ -36,6 +37,7 @@ export function Settings() {
   const [playerTool, setPlayerTool] = useState(false);
   const [undoMerge, setUndoMerge] = useState(false);
   const autoBackup = useLiveQuery(() => latestAutoBackup(db), []);
+  const layoutDebug = useLayoutDebug();
 
   if (!data) return null;
   const { settings, status } = data;
@@ -254,6 +256,17 @@ export function Settings() {
           <p className="m-0 rounded-2xl bg-surface px-3.5 py-3 text-[14px] leading-snug text-text-2">
             Light and dark mode follow your device setting. Animations turn off when Reduce Motion is on.
           </p>
+        </section>
+
+        <section className="flex flex-col gap-2">
+          <h2 className="m-0 text-[17px] font-extrabold">Advanced</h2>
+          <div className="flex items-center justify-between gap-3 rounded-2xl border-[1.5px] border-border py-2 pr-2 pl-3.5">
+            <div className="flex min-w-0 flex-col">
+              <NoWrap className="text-[15px]">Layout debug</NoWrap>
+              <NoWrap className="text-[13px] text-text-2">Outlines table areas, logs changes</NoWrap>
+            </div>
+            <Toggle label="Layout debug" checked={layoutDebug} onChange={setLayoutDebug} />
+          </div>
         </section>
 
         <p className="m-0 text-center text-[12px] text-text-2">Version {__APP_VERSION__}</p>

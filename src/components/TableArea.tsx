@@ -4,6 +4,7 @@ import type { Rotation } from '../domain/decks/seating';
 import type { TablePlayer } from '../domain/decks/tableSession';
 import type { Card } from '../domain/decks/types';
 import type { Verdict } from '../domain/decks/rules/regret';
+import { logLayout, useLayoutDebug } from '../debug/layoutDebug';
 import { areaLook, type AreaTone } from './areaTone';
 import { DeckCard } from './DeckCard';
 import { NoWrap } from './NoWrap';
@@ -136,14 +137,16 @@ export function TableArea({
   const cell = useRef<HTMLDivElement>(null);
   const handBox = useRef<HTMLDivElement>(null);
   const handWrap = useRef<HTMLDivElement>(null);
-  const [wrapH, setWrapH] = useState(0);
+  const [wrap, setWrap] = useState({ w: 0, h: 0 });
+  const wrapH = wrap.h;
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [handSize, setHandSize] = useState({ w: 0, h: 0 });
   useLayoutEffect(() => {
     const measure = () => {
       if (cell.current) setSize({ w: cell.current.clientWidth, h: cell.current.clientHeight });
       if (handBox.current) setHandSize({ w: handBox.current.clientWidth, h: handBox.current.clientHeight });
-      if (handWrap.current) setWrapH(handWrap.current.clientHeight);
+      const hw = handWrap.current;
+      if (hw) setWrap((s) => (s.w === hw.clientWidth && s.h === hw.clientHeight ? s : { w: hw.clientWidth, h: hw.clientHeight }));
     };
     // Measure before the first paint too: until the observer's first callback the rotated frame
     // has no size, and its cards would sit off-screen for a frame.
@@ -195,7 +198,26 @@ export function TableArea({
   // little larger than the hand's, but never taller than the room it has: the hand always keeps its space.
   const beside = w >= SLOT_BESIDE;
   const slotRoom = beside ? wrapH : wrapH / 2;
-  const slotW = Math.max(36, Math.min(SLOT_CARD_W, CARD.w * scale * 1.15, (slotRoom * 44) / 60));
+  // Sized from the hand row's whole box, which the slot can't change (2027-01-02 flicker fix): sized
+  // from the hand's own scale, the slot narrowed the hand, which shrank its scale, which shrank the
+  // slot, which widened the hand again, a pixel back and forth for as long as the slot showed.
+  const wrapScale = handScale(hand.length, wrap.w - 2 * HAND_PAD, wrap.h - 2 * HAND_PAD);
+  const slotW = Math.max(36, Math.min(SLOT_CARD_W, CARD.w * wrapScale * 1.15, (slotRoom * 44) / 60));
+  // The layout choices this area made, as one class: the flicker test (2027-01-02) watches it, and
+  // Layout debug logs each switch and resize.
+  const layoutClass = [narrow ? 'stacked' : 'row', inHeader ? 'undo-head' : 'undo-foot', beside ? 'beside' : 'above', chipInInfo ? 'chip-info' : 'chip-foot'].join(' ');
+  const debug = useLayoutDebug();
+  const seen = useRef<string | null>(null);
+  useEffect(() => {
+    if (seen.current !== null && seen.current !== layoutClass) logLayout(player.name, 'switch', `${seen.current} → ${layoutClass}`);
+    seen.current = layoutClass;
+  }, [layoutClass, player.name]);
+  const seenSize = useRef<string | null>(null);
+  useEffect(() => {
+    const now = `${Math.round(w)}×${Math.round(h)} hand ${Math.round(handSize.w)}×${Math.round(handSize.h)}`;
+    if (seenSize.current !== null && seenSize.current !== now) logLayout(player.name, 'resize', now);
+    seenSize.current = now;
+  }, [w, h, handSize.w, handSize.h, player.name]);
 
   // Tap to draw; hold 0.6 s to go out, with a ring filling under the finger.
   const press = useRef<{
@@ -250,8 +272,10 @@ export function TableArea({
       ref={cell}
       className="relative h-full w-full min-w-0 overflow-hidden rounded-[24px]"
       data-area={player.name}
+      data-layout-class={layoutClass}
       style={{
         boxShadow: active ? '0 0 0 3px var(--bg), 0 0 0 5px var(--text)' : undefined,
+        ...(debug ? { outline: '2px dashed var(--color-blue)', outlineOffset: -2 } : {}),
       }}
     >
       <div

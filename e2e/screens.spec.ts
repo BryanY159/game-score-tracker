@@ -887,6 +887,41 @@ const SCREENS: Screen[] = [
         }),
       ),
   })),
+  // 2027-01-02 (M37): Layout debug (Settings › Advanced): outlined areas and the on-screen log.
+  {
+    name: 'settings-advanced',
+    hash: '#/settings',
+    ready: 'Settings',
+    act: async (page: Page) => {
+      await page.getByRole('switch', { name: 'Layout debug' }).click();
+      await page.getByRole('heading', { name: 'Advanced' }).scrollIntoViewIfNeeded();
+    },
+  },
+  {
+    name: 'table-layout-debug',
+    hash: '#/decks',
+    ready: 'Decks',
+    seed: { decks: [rulesDeck()] },
+    act: async (page: Page) => {
+      await page.evaluate(() => localStorage.setItem('game-night:layout-debug', '1'));
+      await seatTable(
+        page,
+        rulesSession(3, rulesDeck(), { landscape: isLandscape(page), order: ['n1', 'n2', 'n3', 'd2', 'n5', 'n6'], actions: (ids) => ids.map((p): RulesAction => ({ type: 'draw', by: p })) }),
+      );
+      // Ann draws D2 and picks Bo, who takes two: the areas log their switches and resizes.
+      const ann = page.locator('[data-area="Ann"]');
+      const p = await emptyPoint(ann);
+      await page.mouse.click(p.x, p.y);
+      await holdOn(page.getByRole('button', { name: 'Bo: Hold to make draw 2' }));
+      const bo = await emptyPoint(page.locator('[data-area="Bo"]'));
+      for (let i = 0; i < 2; i++) {
+        await page.waitForTimeout(550);
+        await page.mouse.click(bo.x, bo.y);
+      }
+      await page.locator('[data-layout-debug]').waitFor();
+      await page.waitForTimeout(300);
+    },
+  },
   // 2027-01-02 (M36): tap to take a Draw 2, and the regret tracker's chips, in every layout.
   ...[2, 3, 4].flatMap((n) =>
     layoutsFor(n).flatMap((id): Screen[] => [
