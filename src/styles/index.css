@@ -16,6 +16,13 @@
   /* FR-21 table areas: the active one is a step lighter (built from the tokens above). */
   --table-idle: var(--surface);
   --table-active: var(--bg);
+  /* FR-21 AC-9 / FR-22 AC-8 (2027-01-02): areas of players who are out or busted. */
+  --area-out-bg: #d5e3f7;
+  --area-out-border: #8daee0;
+  --area-out-note: #2b4470;
+  --area-bust-bg: #f8d8db;
+  --area-bust-border: #e0949b;
+  --area-bust-note: #9b1c1c;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -30,6 +37,12 @@
     /* Ticket to Ride black gets a light outline in dark mode (§6). */
     --black-outline: #a1a1aa;
     --table-active: var(--border);
+    --area-out-bg: #1b3354;
+    --area-out-border: #34578c;
+    --area-out-note: #b9cae6;
+    --area-bust-bg: #4a1c21;
+    --area-bust-border: #7a2d34;
+    --area-bust-note: #fca5a5;
   }
 }
 
@@ -53,6 +66,9 @@
   --color-pink: #be185d;
   --color-teal: #0f766e;
   --color-orange: #c2410c;
+  /* Area status tags, the same in both modes (§6, 2027-01-02): white text. */
+  --color-tag-out: #3a5a8c;
+  --color-tag-bust: #b91c1c;
   /* Piece color (§6) */
   --color-black: #1c1c1e;
 

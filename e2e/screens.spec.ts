@@ -3,6 +3,7 @@ import { holdOn } from './helpers/hold';
 import { expectLayoutClean } from './helpers/noWrap';
 import { draws, emptyPoint, isLandscape, seatTable, tableSession } from './fixtures/table';
 import { clippedRings } from './helpers/rings';
+import { tintContrast } from './helpers/contrast';
 import { openApp } from './helpers/app';
 import { pickForCards } from './helpers/flip7';
 import { CASEY, EIGHT, FOUR, MORGAN } from './fixtures/players';
@@ -842,6 +843,47 @@ const SCREENS: Screen[] = [
         }),
       ),
   },
+  // 2027-01-02 (M33): active, waiting, out (blue) and busted (red, faded cards) areas.
+  {
+    name: 'table-tint-4',
+    hash: '#/decks',
+    ready: 'Decks',
+    seed: { decks: [rulesDeck()] },
+    // Ann 1, Bo 2, Christopher 3, Dee 4, Ann 5, Bo 6; Christopher stays; Dee draws another 4 (bust).
+    act: (page: Page) =>
+      seatTable(
+        page,
+        rulesSession(4, rulesDeck(), {
+          landscape: isLandscape(page),
+          order: ['n1', 'n2', 'n3', 'n4', 'n5', 'n6', 'n4'],
+          actions: (ids) => [
+            ...[0, 1, 2, 3, 0, 1].map((i): RulesAction => ({ type: 'draw', by: ids[i]! })),
+            { type: 'stay', by: ids[2]! },
+            { type: 'draw', by: ids[3]! },
+          ],
+        }),
+      ),
+  },
+  ...(['out', 'bust'] as const).map((tone) => ({
+    name: `table-tint-ends-${tone}`,
+    hash: '#/decks',
+    ready: 'Decks',
+    seed: { decks: [rulesDeck()] },
+    // Short ends. Out: Ann 2, Bo 3, Ann stays. Bust: Ann 2, Bo 3, Ann draws another 2.
+    act: (page: Page) =>
+      seatTable(
+        page,
+        rulesSession(2, rulesDeck(), {
+          landscape: isLandscape(page),
+          layout: 'ends',
+          order: ['n2', 'n3', 'n2'],
+          actions: (ids) => [
+            ...[0, 1].map((i): RulesAction => ({ type: 'draw', by: ids[i]! })),
+            tone === 'out' ? ({ type: 'stay', by: ids[0]! } as RulesAction) : ({ type: 'draw', by: ids[0]! } as RulesAction),
+          ],
+        }),
+      ),
+  })),
   // 2026-12-31: the end-of-round box with the Starts chip, in every layout.
   ...[2, 3, 4].flatMap((n) =>
     layoutsFor(n).map(
@@ -1429,5 +1471,7 @@ for (const s of SCREENS) {
     await expectLayoutClean(page);
     // A selected item's ring is never cut off by its container (2026-12-27).
     expect(await clippedRings(page)).toEqual([]);
+    // Text on an out or bust tint passes WCAG AA (2027-01-02).
+    expect(await tintContrast(page)).toEqual([]);
   });
 }

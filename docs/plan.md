@@ -785,6 +785,7 @@ One PR after M28, merged once CI passes. The spec changes are FR-22 AC-2, AC-3, 
 | FR-21 AC-11, AC-13 (hold to pick, tap to draw), FR-22 AC-2, AC-5 to AC-8 (×N range, combos, Bonus points) | M30 |
 | FR-21 AC-9, AC-16 (stable header, end-of-round box once), FR-22 AC-3, AC-5 to AC-8 (bonus choice, moving action cards, negatives on a bust) | M31 |
 | FR-22 AC-2, AC-6, AC-7, AC-8 (Swap between any two players) | M32 |
+| §6 (area tints), FR-21 AC-9, FR-22 AC-8 (out and bust tints) | M33 |
 
 ### M30 · ×N range, combo cards, Bonus points, hold to pick, tap anywhere to draw (2026-12-31)
 - **Model** (`rules/model.ts`): `Step`, `StepTarget` ('same1', 'same2'), `ActionSpec.then` (steps 2 and 3; step 1 stays in the card's own fields, so older cards are 1-step cards unchanged), `stepsOf`/`withSteps`, `stepTargetsOffered`, `stepEffects` (no Shield in a combo, Give this card only last), `normalizeStep`. The `bonus` effect (n −99 to 99). ×N is −5 to 5 with 2 decimals (`timesLabel`, `timesOfLabel`).
@@ -810,3 +811,9 @@ One PR after M28, merged once CI passes. The spec changes are FR-22 AC-2, AC-3, 
 - **Table:** the Resolving slot's steps ("Hold a player", "Tap their card", "Hold another player"), and "Swap · one-way". In the drawer's own area the hold label moves over the hand, so the slot stays readable.
 - **Tests:** swap.test.ts (drawer and another, two others, never the same player, out players on and off, bust excluded, Shields on and off, one-way, no move, a bust for either player, number-valued and kept cards, a combo with Same as step 1, Undo, migration). Existing Swap tests updated. Playwright swap.spec.ts (two other players, same player twice, one-way); resolving and outTargets updated.
 - **Screenshots:** table-swap-1 to table-swap-4, table-swap-one-way; card-props-target-swap shows "Pick any two players".
+
+### M33 · Out and bust area tints (2027-01-02)
+- **Tokens** (`styles/index.css`, §6): `--area-out-*` and `--area-bust-*` (bg, border, note) in light and dark, and the `tag-out` / `tag-bust` status tag colors.
+- **Table** (`TableArea`): a `tone` prop ('out' | 'bust'), from `areaLook` (`components/areaTone.ts`): the background, a 1.5 pt inset border (drawn under the hold target), the status tag, the note color (set as the area's secondary text color) and the hand's opacity (55% on a bust). A 150 ms transition, off with Reduce Motion. Table.tsx sets Out; RulesBoard sets Out (stayed, put out) and Bust, and colors the totals of an Out area.
+- **Tests:** areaTone.test.ts (each state's tokens; the token values in both themes; WCAG AA for the notes, Text and tags). Playwright areaTint.spec.ts (staying turns an area blue, a bust red with faded cards, Undo reverts, the next round clears both, rules off, the target ring over an Out tint; light and dark). `helpers/contrast.ts` checks every text on a tint in every screenshot.
+- **Screenshots:** table-tint-4 (active, waiting, out, bust), table-tint-ends-out, table-tint-ends-bust.

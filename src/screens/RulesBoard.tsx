@@ -326,7 +326,7 @@ export function RulesBoard({
           ) : null;
           const info = (
             <>
-              <NoWrap className="shrink-0 tabular text-[17px] font-extrabold" data-totals="">{`${minusSign(banked)} → ${minusSign(banked + round)}`}</NoWrap>
+              <NoWrap className={`shrink-0 tabular text-[17px] font-extrabold ${st === 'stayed' || st === 'putOut' ? 'text-text-2' : ''}`} data-totals="">{`${minusSign(banked)} → ${minusSign(banked + round)}`}</NoWrap>
               {state.aon[id] && (
                 <NoWrap className="shrink-0 rounded-full bg-btn px-2 py-0.5 text-[13px] font-extrabold text-btn-text" data-aon="">
                   All or nothing
@@ -456,6 +456,7 @@ export function RulesBoard({
                 rotation={rotations[id] ?? slot.facing}
                 active={active}
                 status={status}
+                tone={st === 'bust' ? 'bust' : st !== 'in' ? 'out' : null}
                 info={info}
                 info2={info2}
                 hand={sortHand(state.hands[id]!, types, handOrder).filter((x) => !arriving.includes(x.id))}
