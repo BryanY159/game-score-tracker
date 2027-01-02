@@ -20,6 +20,7 @@ import { DeckEditorRoute } from './screens/DeckEditor';
 import { DeckSoloRoute } from './screens/DeckSolo';
 import { TableRoute } from './screens/Table';
 import { LayoutDebugOverlay } from './components/LayoutDebugOverlay';
+import { ToastHost } from './components/Toast';
 
 /** Screens with the tab bar. Game screens (later milestones) render without it. */
 function TabLayout() {
@@ -67,6 +68,7 @@ export function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       <LayoutDebugOverlay />
+      <ToastHost />
       </CelebrationProvider>
       </ShortcutProvider>
     </HashRouter>

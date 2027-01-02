@@ -69,6 +69,8 @@
   /* Area status tags, the same in both modes (§6, 2027-01-02): white text. */
   --color-tag-out: #3a5a8c;
   --color-tag-bust: #b91c1c;
+  /* Destructive actions (2027-01-02): the bust note's red, readable in both modes. */
+  --color-danger: var(--area-bust-note);
   /* Piece color (§6) */
   --color-black: #1c1c1e;
 

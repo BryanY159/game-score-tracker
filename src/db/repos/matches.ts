@@ -279,3 +279,26 @@ export async function lastFlip7Rules(db: ScoreDb): Promise<Flip7Rules> {
   const last = games.filter((m) => m.deletedAt === null && m.status !== 'cancelled').sort((a, b) => b.startedAt - a.startedAt || b.updatedAt - a.updatedAt)[0];
   return rulesOf(last?.settings);
 }
+
+/**
+ * Delete games from History (2027-01-02): a soft delete (NFR-5), so the delete survives a merge with
+ * another device's backup (the newer `updatedAt` wins) and backups carry it as deleted.
+ */
+export async function deleteMatches(db: ScoreDb, ids: readonly string[], now: number = Date.now()): Promise<void> {
+  await db.transaction('rw', db.matches, async () => {
+    for (const id of ids) {
+      const m = await db.matches.get(id);
+      if (m && m.deletedAt === null) await db.matches.put(softDelete(m, now));
+    }
+  });
+}
+
+/** Undo a delete: live again, and newer than the delete, so a merge keeps it too. */
+export async function restoreMatches(db: ScoreDb, ids: readonly string[], now: number = Date.now()): Promise<void> {
+  await db.transaction('rw', db.matches, async () => {
+    for (const id of ids) {
+      const m = await db.matches.get(id);
+      if (m && m.deletedAt !== null) await db.matches.put(touch({ ...m, deletedAt: null }, {}, now));
+    }
+  });
+}
