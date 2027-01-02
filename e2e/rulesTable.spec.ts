@@ -139,12 +139,13 @@ test('manual actions on: Give that makes a duplicate busts the receiver; Deal to
   await holdOn(target(page, 'Bo', 'Hold to give'));
   await expect(status(page, 'Bo')).toHaveText('Bust');
   await expect(status(page, 'Ann')).toHaveText('Your turn');
-  // Deal 1 to Christopher: a Skip, resolved as if drawn (Christopher picks Ann).
+  // Deal 1 to Christopher: a Skip, resolved as if drawn. Bo is bust, so Ann is the only other
+  // player: picked automatically (M39).
   await page.getByRole('button', { name: 'Deck' }).click();
   await page.getByRole('group', { name: 'Deck' }).getByRole('button', { name: 'Deal 1' }).click();
   await holdOn(target(page, 'Christopher', 'Hold to deal 1'));
-  await expect(status(page, 'Christopher')).toHaveText('Pick a player');
-  await holdOn(target(page, 'Ann', 'Hold to skip'));
+  await expect(area(page, 'Christopher').locator('[data-resolving-step]')).toHaveText('To Ann');
+  await expect(area(page, 'Christopher').locator('[data-resolving]')).toHaveCount(0);
   // Deal 3: Kick is kept, then a second 7 busts Christopher and the deal stops (the 4 stays on the deck).
   await page.getByRole('button', { name: 'Deck' }).click();
   await page.getByRole('group', { name: 'Deck' }).getByRole('button', { name: 'Deal 3' }).click();

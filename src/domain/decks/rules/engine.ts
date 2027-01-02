@@ -113,7 +113,17 @@ export interface Resolved {
   place?: boolean;
   /** Which step of a combo card this was (0 if missing). */
   i?: number;
+  /**
+   * Auto-resolve (2027-01-02): why no one chose. `player`: the only valid player; `card`: the only
+   * valid card (`took`, from `to`); `none`: no valid option (`why`); `fallback`: no one else, so the drawer.
+   */
+  auto?: 'player' | 'card' | 'none' | 'fallback';
+  why?: NoneWhy;
+  took?: Card;
 }
+/** Why an action had no valid option (2027-01-02). */
+export type NoneWhy = 'noTarget' | 'noCards' | 'noSteal' | 'noSwap';
+const whyNone = (e: Effect): NoneWhy => (e === 'discard' ? 'noCards' : e === 'steal' ? 'noSteal' : e === 'swap' ? 'noSwap' : 'noTarget');
 
 export interface RulesCore {
   seats: string[];
@@ -214,6 +224,8 @@ export const NOTE = {
   shield: 'Shield used',
   reshuffled: 'Reshuffled',
   noCards: 'No cards to take',
+  /** Auto-resolve (2027-01-02): Your choice with no other player to give −X to. */
+  bonusTaken: 'Bonus taken · no one to give to',
 } as const;
 
 const per = <T>(seats: string[], v: () => T): Record<string, T> => Object.fromEntries(seats.map((id) => [id, v()]));
@@ -321,7 +333,7 @@ function startSwap(c: RulesCore, ctx: RulesCtx, ix: TypeIndex, by: string, card:
   if (withCards.length >= 2) return { ...c, pending: { kind: 'target', by, card, effect: 'swap', allowed: withCards, ...tag, swap: {} } };
   if (withCards.length === 1 && valid.some((id) => id !== withCards[0]))
     return { ...c, pending: { kind: 'target', by, card, effect: 'swap', allowed: withCards, ...tag, swap: { oneWay: true } } };
-  return note(shown(pick(c, card, i, null), { by, card, effect: 'swap', ...tag }), NOTE.noTarget);
+  return note(shown(pick(c, card, i, null), { by, card, effect: 'swap', ...tag, auto: 'none', why: 'noSwap' }), NOTE.noTarget);
 }
 const countsAsNumber = (ix: TypeIndex, card: Card): boolean => {
   const t = typeOf(ix, card);
@@ -388,8 +400,10 @@ function afterCardIn(c0: RulesCore, ctx: RulesCtx, ix: TypeIndex, id: string, ca
   }
   if (r.bonus && distinctNumbers(ix, c.hands[id]!) >= r.bonus.n) {
     // Your choice: the player who reached it (even in a forced draw on them) chooses; the round ends once they have.
-    if (r.bonusTo === 'choice') return { ...dropQueue(c), pending: null, bonusChoice: { by: id, x: r.bonus.x } };
+    const others = c.seats.some((o) => o !== id);
+    if (r.bonusTo === 'choice' && others) return { ...dropQueue(c), pending: null, bonusChoice: { by: id, x: r.bonus.x } };
     c = { ...c, bonus: { ...c.bonus, [id]: r.bonus.x }, bonusBy: id };
+    if (r.bonusTo === 'choice') c = note(c, NOTE.bonusTaken);
     return endRoundNow(c, 'bonus');
   }
   if (r.endNumbers !== null && numberCards(ix, c.hands[id]!).length >= r.endNumbers) return endRoundNow(c, 'numbers');
@@ -429,6 +443,13 @@ export function targetsFor(
     }
     const ok = c.seats.filter(has);
     return ok.length ? { choose: ok } : null;
+  }
+  // Discard (2027-01-02): a player to choose must have a card to discard; with none, the usual fallback.
+  if (a.effect === 'discard' && (a.target === 'any' || a.target === 'other')) {
+    const has = (id: string) => c.hands[id]!.length > 0;
+    const ok = c.seats.filter((id) => valid(id) && has(id) && (a.target === 'any' || id !== by));
+    if (ok.length) return { choose: ok };
+    return isIn(c, by) && has(by) ? { one: by } : null;
   }
   const ins = c.seats.filter(valid);
   const drawerIn = isIn(c, by);
@@ -493,7 +514,7 @@ function applyEffect(c0: RulesCore, ctx: RulesCtx, ix: TypeIndex, by: string, ca
     case 'discard':
     case 'steal': {
       const cards = step.effect === 'discard' ? c.hands[to]! : takeable(c, ix, ctx.rules, to);
-      if (!cards.length) return note(c, NOTE.noCards);
+      if (!cards.length) return note(shown(c, { by, card, effect: step.effect, to, auto: 'none', why: whyNone(step.effect), ...(i ? { i } : {}) }), NOTE.noCards);
       return { ...c, pending: { kind: 'take', by, card, from: to, effect: step.effect, ...(i ? { i } : {}) } };
     }
     case 'shield':
@@ -534,12 +555,14 @@ function runStep(c0: RulesCore, ctx: RulesCtx, ix: TypeIndex, by: string, card: 
   if (s.effect === 'swap') return startSwap(c, ctx, ix, by, card, s, i);
   const tg = stepTargets(c, ctx, ix, by, card, s);
   if (tg === 'skip') return pick(c, card, i, null);
-  if (!tg) return note(shown(pick(c, card, i, null), { by, card, effect: s.effect, ...tag }), NOTE.noTarget);
+  if (!tg) return note(shown(pick(c, card, i, null), { by, card, effect: s.effect, ...tag, auto: 'none', why: whyNone(s.effect) }), NOTE.noTarget);
   if ('one' in tg) {
     c = pick(c, card, i, tg.one);
     // Discard and Steal still wait on a card: they show in the slot as a choice instead.
     const choice = s.effect === 'discard' || s.effect === 'steal';
-    return applyEffect(choice ? c : shown(c, { by, card, effect: s.effect, to: tg.one, ...tag }), ctx, ix, by, card, s, tg.one, i);
+    // No one else (rule 4): the drawer, shown as a fallback (2027-01-02).
+    const fallback = tg.one === by && (s.target === 'other' || s.target === 'next') ? { auto: 'fallback' as const } : {};
+    return applyEffect(choice ? c : shown(c, { by, card, effect: s.effect, to: tg.one, ...tag, ...fallback }), ctx, ix, by, card, s, tg.one, i);
   }
   return { ...c, pending: { kind: 'target', by, card, effect: s.effect, allowed: tg.choose, ...tag } };
 }
@@ -668,8 +691,141 @@ function run(c0: RulesCore, ctx: RulesCtx, ix: TypeIndex): RulesCore {
     }
     c = resolveAction(c, ctx, ix, who, card);
   }
+  // Auto-resolve (2027-01-02): a choice with only one valid option makes itself, then the chain goes on.
+  if (c.pending && !c.roundEnd) {
+    const auto = autoChoose(c, ctx, ix);
+    if (auto) return run(auto, ctx, ix);
+  }
   if (!c.pending && !c.roundEnd) c = finishChain(c, ctx);
   return c;
+}
+
+/** A choice made on a waiting action (a player or a card), without running the rest of the chain. Null: not a valid choice. */
+function applyChoice(c0: RulesCore, p: Exclude<Pending, { kind: 'draws' }>, player: string | undefined, cardId: string | undefined, ctx: RulesCtx, ix: TypeIndex): RulesCore | null {
+  let c = c0;
+    if (p.kind === 'target' && p.swap) {
+      if (!player || !p.allowed.includes(player)) return null;
+      const i = p.i ?? 0;
+      const first = p.swap.first;
+      if (!first) {
+        // The first player: a later step's Same as step N means this one.
+        c = pick(c, p.card, i, player);
+        c = { ...c, pending: { kind: 'take', by: p.by, card: p.card, from: player, effect: 'swap', ...(p.i ? { i: p.i } : {}), swap: p.swap } };
+      } else if (p.swap.oneWay) {
+        // One-way: the card moves to the second player, and counts for them at once (rule 6).
+        const moved = c.hands[first.from]!.find((x) => x.id === first.card)!;
+        c = setHand(
+          c,
+          first.from,
+          c.hands[first.from]!.filter((x) => x.id !== moved.id),
+        );
+        c = setHand(c, player, [...c.hands[player]!, moved]);
+        c = afterCardIn(c, ctx, ix, player, moved, false);
+      } else c = { ...c, pending: { kind: 'take', by: p.by, card: p.card, from: player, effect: 'swap', ...(p.i ? { i: p.i } : {}), swap: p.swap } };
+    } else if (p.kind === 'take' && p.effect === 'swap' && p.swap) {
+      const taken = takeable(c0, ix, ctx.rules, p.from).find((x) => x.id === cardId);
+      if (!taken) return null;
+      const first = p.swap.first;
+      if (!first) {
+        // The card from the first player; now a second, different player.
+        const s = cardSteps(ix, p.card)[p.i ?? 0] ?? { effect: 'swap' as const, target: 'any' as const };
+        const second = c.seats.filter(
+          (id) => id !== p.from && swapValid(c, ctx.rules, s, id) && (p.swap!.oneWay || takeable(c, ix, ctx.rules, id).length > 0),
+        );
+        c = { ...c, pending: { kind: 'target', by: p.by, card: p.card, effect: 'swap', allowed: second, ...(p.i ? { i: p.i } : {}), swap: { ...p.swap, first: { from: p.from, card: taken.id } } } };
+      } else {
+        // Both cards trade places; busts are checked once both have moved (rule 6).
+        const a = first.from;
+        const b = p.from;
+        const ca = c.hands[a]!.find((x) => x.id === first.card)!;
+        c = setHand(c, a, [...c.hands[a]!.filter((x) => x.id !== ca.id), taken]);
+        c = setHand(c, b, [...c.hands[b]!.filter((x) => x.id !== taken.id), ca]);
+        c = afterCardIn(c, ctx, ix, b, ca, false);
+        if (!c.roundEnd && !c.bonusChoice) c = afterCardIn(c, ctx, ix, a, taken, false);
+      }
+    } else if (p.kind === 'target') {
+      if (!player || !p.allowed.includes(player)) return null;
+      const i = p.i ?? 0;
+      const step = p.place ? { effect: 'give' as const, target: 'other' as const } : (cardSteps(ix, p.card)[i] ?? { effect: p.effect, target: 'other' as const });
+      if (!p.place) c = pick(c, p.card, i, player);
+      c = applyEffect(c, ctx, ix, p.by, p.card, step, player, i);
+    } else if (p.kind === 'take') {
+      const taken = c.hands[p.from]!.find((x) => x.id === cardId);
+      if (!taken) return null;
+      c = setHand(
+        c,
+        p.from,
+        c.hands[p.from]!.filter((x) => x.id !== taken.id),
+      );
+      if (p.effect !== 'discard' && !takeable(c0, ix, ctx.rules, p.from).some((x) => x.id === taken.id)) return null;
+      if (p.effect === 'discard') c = toDiscard(c, taken);
+      else if (p.effect === 'steal') {
+        // Rule 6: a stolen card counts toward the thief's bust at once.
+        c = setHand(c, p.by, [...c.hands[p.by]!, taken]);
+        c = afterCardIn(c, ctx, ix, p.by, taken, false);
+      }
+    }
+  return c;
+}
+
+/** The only valid option of a waiting choice: a player or a card. None when there's a real choice, or for tap draws. */
+export function onlyChoice(c: RulesCore, ctx: RulesCtx, ix: TypeIndex): { player: string } | { card: string } | null {
+  const p = c.pending;
+  if (!p || p.kind === 'draws') return null;
+  if (p.kind === 'target') return p.allowed.length === 1 ? { player: p.allowed[0]! } : null;
+  const cards = p.effect === 'discard' ? c.hands[p.from]! : takeable(c, ix, ctx.rules, p.from);
+  return cards.length === 1 ? { card: cards[0]!.id } : null;
+}
+
+/** Make a choice that has only one option, shown in the Resolving slot (or none: straight to tapping a card). */
+function autoChoose(c0: RulesCore, ctx: RulesCtx, ix: TypeIndex): RulesCore | null {
+  const p = c0.pending;
+  const o = onlyChoice(c0, ctx, ix);
+  if (!p || p.kind === 'draws' || !o) return null;
+  const c: RulesCore = { ...c0, pending: null };
+  const tag = p.i ? { i: p.i } : {};
+  if ('card' in o) {
+    const took = c.hands[(p as Extract<Pending, { kind: 'take' }>).from]!.find((x) => x.id === o.card)!;
+    const from = (p as Extract<Pending, { kind: 'take' }>).from;
+    return applyChoice(shown(c, { by: p.by, card: p.card, effect: p.effect, to: from, took, auto: 'card', ...tag }), p, undefined, o.card, ctx, ix);
+  }
+  const plain = applyChoice(c, p, o.player, undefined, ctx, ix);
+  // Partly automatic: when the card now waits on a card from that player, go straight there.
+  if (!plain || (plain.pending?.kind === 'take' && plain.pending.card.id === p.card.id)) return plain;
+  const place = p.kind === 'target' && p.place ? { place: true } : {};
+  return applyChoice(shown(c, { by: p.by, card: p.card, effect: p.effect, to: o.player, auto: 'player', ...place, ...tag }), p, o.player, undefined, ctx, ix);
+}
+
+/**
+ * A kept card's Use, when it has no valid use right now (2027-01-02): why, for the disabled Use
+ * button. None when any of its steps has a valid option.
+ */
+export function keptBlocked(c0: RulesCore, ctx: RulesCtx, types: readonly CardType[], by: string, cardId: string): NoneWhy | null {
+  const ix = indexTypes(types);
+  const card = c0.hands[by]?.find((x) => x.id === cardId);
+  if (!card) return null;
+  const c = setHand(
+    c0,
+    by,
+    c0.hands[by]!.filter((x) => x.id !== cardId),
+  );
+  const steps = cardSteps(ix, card);
+  let first: NoneWhy | null = null;
+  for (const s of steps) {
+    if (s.target === 'same1' || s.target === 'same2') continue;
+    let ok: boolean;
+    if (s.effect === 'swap') {
+      const valid = c.seats.filter((id) => swapValid(c, ctx.rules, s, id));
+      const withCards = valid.filter((id) => takeable(c, ix, ctx.rules, id).length > 0);
+      ok = withCards.length >= 2 || (withCards.length === 1 && valid.some((id) => id !== withCards[0]));
+    } else {
+      const tg = targetsFor(c, by, { ...s, target: s.target, negative: negativeStep(s) }, ctx.rules, ix);
+      ok = !!tg && !('one' in tg && (s.effect === 'discard' || s.effect === 'steal') && !(s.effect === 'discard' ? c.hands[tg.one]! : takeable(c, ix, ctx.rules, tg.one)).length);
+    }
+    if (ok) return null;
+    first ??= whyNone(s.effect);
+  }
+  return first;
 }
 
 /** The next player to take a turn after `from`: in, with a skip used up on the way (rule 5). */
@@ -867,70 +1023,9 @@ function step(state: RulesState, action: RulesAction, ctx: RulesCtx): RulesState
   if (action.type === 'choose') {
     const p = state.pending;
     if (!p || p.kind === 'draws' || action.by !== p.by) return state;
-    let c: RulesCore = { ...before, pending: null, resolved: [] };
-    if (p.kind === 'target' && p.swap) {
-      if (!action.player || !p.allowed.includes(action.player)) return state;
-      const i = p.i ?? 0;
-      const first = p.swap.first;
-      if (!first) {
-        // The first player: a later step's Same as step N means this one.
-        c = pick(c, p.card, i, action.player);
-        c = { ...c, pending: { kind: 'take', by: p.by, card: p.card, from: action.player, effect: 'swap', ...(p.i ? { i: p.i } : {}), swap: p.swap } };
-      } else if (p.swap.oneWay) {
-        // One-way: the card moves to the second player, and counts for them at once (rule 6).
-        const moved = c.hands[first.from]!.find((x) => x.id === first.card)!;
-        c = setHand(
-          c,
-          first.from,
-          c.hands[first.from]!.filter((x) => x.id !== moved.id),
-        );
-        c = setHand(c, action.player, [...c.hands[action.player]!, moved]);
-        c = afterCardIn(c, ctx, ix, action.player, moved, false);
-      } else c = { ...c, pending: { kind: 'take', by: p.by, card: p.card, from: action.player, effect: 'swap', ...(p.i ? { i: p.i } : {}), swap: p.swap } };
-    } else if (p.kind === 'take' && p.effect === 'swap' && p.swap) {
-      const taken = takeable(before, ix, r, p.from).find((x) => x.id === action.card);
-      if (!taken) return state;
-      const first = p.swap.first;
-      if (!first) {
-        // The card from the first player; now a second, different player.
-        const s = cardSteps(ix, p.card)[p.i ?? 0] ?? { effect: 'swap' as const, target: 'any' as const };
-        const second = c.seats.filter(
-          (id) => id !== p.from && swapValid(c, ctx.rules, s, id) && (p.swap!.oneWay || takeable(c, ix, ctx.rules, id).length > 0),
-        );
-        c = { ...c, pending: { kind: 'target', by: p.by, card: p.card, effect: 'swap', allowed: second, ...(p.i ? { i: p.i } : {}), swap: { ...p.swap, first: { from: p.from, card: taken.id } } } };
-      } else {
-        // Both cards trade places; busts are checked once both have moved (rule 6).
-        const a = first.from;
-        const b = p.from;
-        const ca = c.hands[a]!.find((x) => x.id === first.card)!;
-        c = setHand(c, a, [...c.hands[a]!.filter((x) => x.id !== ca.id), taken]);
-        c = setHand(c, b, [...c.hands[b]!.filter((x) => x.id !== taken.id), ca]);
-        c = afterCardIn(c, ctx, ix, b, ca, false);
-        if (!c.roundEnd && !c.bonusChoice) c = afterCardIn(c, ctx, ix, a, taken, false);
-      }
-    } else if (p.kind === 'target') {
-      if (!action.player || !p.allowed.includes(action.player)) return state;
-      const i = p.i ?? 0;
-      const step = p.place ? { effect: 'give' as const, target: 'other' as const } : (cardSteps(ix, p.card)[i] ?? { effect: p.effect, target: 'other' as const });
-      if (!p.place) c = pick(c, p.card, i, action.player);
-      c = applyEffect(c, ctx, ix, p.by, p.card, step, action.player, i);
-    } else if (p.kind === 'take') {
-      const taken = c.hands[p.from]!.find((x) => x.id === action.card);
-      if (!taken) return state;
-      c = setHand(
-        c,
-        p.from,
-        c.hands[p.from]!.filter((x) => x.id !== taken.id),
-      );
-      if (p.effect !== 'discard' && !takeable(before, ix, r, p.from).some((x) => x.id === taken.id)) return state;
-      if (p.effect === 'discard') c = toDiscard(c, taken);
-      else if (p.effect === 'steal') {
-        // Rule 6: a stolen card counts toward the thief's bust at once.
-        c = setHand(c, p.by, [...c.hands[p.by]!, taken]);
-        c = afterCardIn(c, ctx, ix, p.by, taken, false);
-      }
-    }
-    const next = c.roundEnd || c.pending ? c : run(c, ctx, ix);
+    const c = applyChoice({ ...before, pending: null, resolved: [] }, p, action.player, action.card, ctx, ix);
+    if (!c) return state;
+    const next = c.roundEnd ? c : run(c, ctx, ix);
     // The choice is part of the action that started the chain (rule 12): keep its Undo.
     return { ...next, last: state.last };
   }
@@ -957,6 +1052,8 @@ function step(state: RulesState, action: RulesAction, ctx: RulesCtx): RulesState
       const card = before.hands[by]!.find((x) => x.id === action.card);
       const a = card && keptAction(ix, card);
       if (!card || !a || !usable(before, ix, card)) return state;
+      // Auto-resolve (2027-01-02): no valid use right now, so Use is disabled.
+      if (keptBlocked(before, ctx, ctx.types, by, card.id)) return state;
       const c = begin(
         setHand(
           before,

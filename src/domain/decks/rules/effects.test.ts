@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Card, CardType } from '../types';
 import { NOTE, roundResult, rulesTable, startRules, takeable, targetsFor, usable, type RulesAction, type RulesState } from './engine';
+import { AUTO, autos } from './testing';
 import { AON_WARNING, DEFAULT_RULES, fixedTarget, normalizeAction, targetsOffered, numberBadge, rulesWarning, typeProblem, type ActionSpec, type DeckRules } from './model';
 import { distinctNumbers, handScore, indexTypes, isDuplicate, numberCards } from './scoring';
 
@@ -47,13 +48,14 @@ function table(deck: string[], rules: Partial<DeckRules> = {}, hands: Record<str
 const labels = (s: RulesState, id: string) => s.hands[id]!.map((x) => x.label);
 const draw = (by: string): RulesAction => ({ type: 'draw', by });
 const pick = (by: string, player: string): RulesAction => ({ type: 'choose', by, player });
-const take = (s: RulesState, by: string, from: string, label: string): RulesAction => ({ type: 'choose', by, card: s.hands[from]!.find((x) => x.label === label)!.id });
+const take = (s: RulesState, by: string, from: string, label: string): RulesAction => ({ type: 'choose', by, card: s.hands[from]!.find((x) => x.label === label)?.id ?? AUTO });
 
 describe('Steal a card from a player', () => {
   it('pick a player, then one of their cards: it joins your hand; the Steal card is discarded', () => {
     const { s, go } = table(['steal'], {}, { b: ['n4', 'n7'] });
     let t = go(s, draw('a'));
-    expect(t.pending).toMatchObject({ kind: 'target', effect: 'steal', allowed: ['b'] }); // c has no cards; never yourself
+    // b is the only valid player (c has no cards; never yourself): straight to b's cards (2027-01-02).
+    expect(t.pending).toMatchObject({ kind: 'take', from: 'b', effect: 'steal' });
     t = go(t, pick('a', 'b'));
     expect(t.pending).toMatchObject({ kind: 'take', from: 'b', effect: 'steal' });
     t = go(t, take(t, 'a', 'b', '7'));
@@ -89,8 +91,10 @@ describe('Steal a card from a player', () => {
 
     const off = table(['steal'], { stealShields: false }, { b: ['shield', 'n3'] });
     t = off.go(off.s, draw('a'), pick('a', 'b'));
-    expect(takeable(t, IX, off.ctx.rules, 'b').map((x) => x.label)).toEqual(['3']);
-    expect(off.go(t, take(t, 'a', 'b', 'SHIE'))).toBe(t); // refused
+    expect(takeable(off.s, IX, off.ctx.rules, 'b').map((x) => x.label)).toEqual(['3']);
+    // The 3 is the only card a Steal can take, so it's taken automatically; the Shield stays.
+    expect(autos(t)).toEqual(['card:b:3']);
+    expect(labels(t, 'b')).toEqual(['SHIE']);
     const only = table(['steal'], { stealShields: false }, { b: ['shield'] });
     expect(only.go(only.s, draw('a')).notes).toContain(NOTE.noTarget);
     expect(targetsFor(only.s, 'a', { effect: 'steal', when: 'now', target: 'any' }, only.ctx.rules, IX)).toBeNull();
@@ -99,7 +103,9 @@ describe('Steal a card from a player', () => {
     // Off: b's Shield isn't swappable, so only a has a card; a one-way move from a.
     const off = table(['swap'], { stealShields: false }, { a: ['n1'], b: ['shield'] });
     const t = off.go(off.s, draw('a'));
-    expect(t.pending).toMatchObject({ kind: 'target', allowed: ['a'], swap: { oneWay: true } });
+    // a is the only player with a swappable card and holds just the 1: both picked automatically.
+    expect(autos(t)).toEqual(['card:a:1']);
+    expect(t.pending).toMatchObject({ kind: 'target', swap: { oneWay: true, first: { from: 'a' } } });
   });
   it('Undo takes back the whole steal', () => {
     const { s, go } = table(['steal'], {}, { b: ['n4'] });

@@ -3,7 +3,7 @@ import type { Card, CardType } from '../types';
 import { roundResult, rulesTable, startRules, targetsFor, type RulesAction, type RulesState } from './engine';
 import { DEFAULT_RULES, modifierSpec, normalizeType, outEligibleType, targetsOut, type ActionSpec, type DeckRules, type Modifier } from './model';
 import { handScore, indexTypes } from './scoring';
-import { takeAll } from './testing';
+import { takeAll, AUTO, autos } from './testing';
 
 /**
  * 2026-12-31: modifiers that go to other players (Goes to) and cards that can target players who
@@ -59,7 +59,7 @@ function table(deck: string[], rules: Partial<DeckRules> = {}, hands: Record<str
 const labels = (s: RulesState, id: string) => s.hands[id]!.map((x) => x.label);
 const draw = (by: string): RulesAction => ({ type: 'draw', by });
 const pick = (by: string, player: string): RulesAction => ({ type: 'choose', by, player });
-const take = (s: RulesState, by: string, from: string, label: string): RulesAction => ({ type: 'choose', by, card: s.hands[from]!.find((x) => x.label === label)!.id });
+const take = (s: RulesState, by: string, from: string, label: string): RulesAction => ({ type: 'choose', by, card: s.hands[from]!.find((x) => x.label === label)?.id ?? AUTO });
 
 describe('modifiers: Goes to (FR-22 AC-2)', () => {
   it('Drawer (the default): into the drawer’s hand, as before', () => {
@@ -101,7 +101,7 @@ describe('modifiers: Goes to (FR-22 AC-2)', () => {
   });
   it('bust players can never receive one; with no valid recipient it goes to the drawer', () => {
     const { s, go } = table(['m5other'], {}, {}, { b: 'bust' });
-    expect(go(s, draw('a')).pending).toMatchObject({ allowed: ['c'] });
+    expect(autos(go(s, draw('a')))).toEqual(['player:c']);
     const none = table(['m5other'], {}, {}, { b: 'bust', c: 'stayed' });
     const t = none.go(none.s, draw('a'));
     expect(t.pending).toBeNull();
@@ -127,19 +127,20 @@ describe('modifiers: Goes to (FR-22 AC-2)', () => {
 describe('Cards can target out players (FR-22 AC-3)', () => {
   it('Off (the default): a stayed player is not a target', () => {
     const { s, go } = table(['swap'], {}, { b: ['n3'], c: ['n4'] }, { b: 'stayed' });
-    expect(go(s, draw('a')).pending).toMatchObject({ allowed: ['c'] });
+    // Only c (in, with a card): a one-way move of c's only card, each step automatic (2027-01-02).
+    expect(autos(go(s, draw('a')))[0]).toBe('card:c:4');
   });
   it('All eligible cards: stayed and put-out players can be picked; bust players never', () => {
     const { s, go } = table(['swap'], { outTargets: 'all' }, { b: ['n3'], c: ['n4'] }, { b: 'stayed', c: 'putOut' });
     expect(go(s, draw('a')).pending).toMatchObject({ allowed: ['b', 'c'] });
     const bust = table(['swap'], { outTargets: 'all' }, { b: ['n3'], c: ['n4'] }, { b: 'bust' });
-    expect(bust.go(bust.s, draw('a')).pending).toMatchObject({ allowed: ['c'] });
+    expect(autos(bust.go(bust.s, draw('a')))[0]).toBe('card:c:4');
   });
   it('Per card: only cards with the toggle on', () => {
     const on = table(['swapout'], { outTargets: 'perCard' }, { b: ['n3'], c: ['n4'] }, { b: 'stayed' });
     expect(on.go(on.s, draw('a')).pending).toMatchObject({ allowed: ['b', 'c'] });
     const off = table(['swap'], { outTargets: 'perCard' }, { b: ['n3'], c: ['n4'] }, { b: 'stayed' });
-    expect(off.go(off.s, draw('a')).pending).toMatchObject({ allowed: ['c'] });
+    expect(autos(off.go(off.s, draw('a')))[0]).toBe('card:c:4');
     expect(targetsOut({ outTargets: 'perCard' }, { effect: 'drawN', targetOut: true })).toBe(true);
     expect(targetsOut({ outTargets: 'perCard' }, { effect: 'drawN' })).toBe(false);
   });
@@ -150,7 +151,7 @@ describe('Cards can target out players (FR-22 AC-3)', () => {
     expect(outEligibleType(mod('x', { op: 'plus', n: 1 }))).toBe(false);
     expect(outEligibleType(mod('x', { op: 'plus', n: 1, goesTo: 'any' }))).toBe(true);
     const { s, go } = table(['out'], { outTargets: 'all' }, {}, { b: 'stayed' });
-    expect(go(s, draw('a')).pending).toMatchObject({ allowed: ['c'] });
+    expect(autos(go(s, draw('a')))).toEqual(['player:c']);
     const next = table(['x2next'], { outTargets: 'all' }, {}, { b: 'stayed' });
     expect(labels(next.go(next.s, draw('a')), 'c')).toEqual(['x2next']);
   });

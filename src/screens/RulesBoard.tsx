@@ -25,6 +25,9 @@ import {
   type Pending,
   type Resolved,
   type RoundEndReason,
+  type NoneWhy,
+  NOTE,
+  keptBlocked,
   type RulesAction,
   type RulesState,
 } from '../domain/decks/rules/engine';
@@ -73,6 +76,17 @@ export const RESOLVE_TITLE: Record<Effect, (n?: number) => string> = {
 };
 /** A no-choice action shows for this long, each in turn (AC-8). */
 export const RESOLVE_MS = 1000;
+/** Auto-resolve (2027-01-02): a choice that made itself, or had no valid option, shows a little longer. */
+export const AUTO_MS = 1500;
+/** Why an action had no valid option, in the Resolving slot and under a disabled Use. */
+export const NONE_TEXT: Record<NoneWhy, string> = {
+  noTarget: 'No one to target',
+  noCards: 'No cards to discard',
+  noSteal: 'No one to steal from',
+  noSwap: 'No swap possible',
+};
+/** Center notes the Resolving slot now says itself. */
+const SLOT_NOTES: readonly string[] = [NOTE.noTarget, NOTE.noCards];
 /** Then it slides away for this long (none with Reduce Motion). */
 export const RESOLVE_OUT_MS = 300;
 /** What a waiting action needs next. */
@@ -136,11 +150,19 @@ export function RulesBoard({
   const titleOf = (card: Card, effect: Effect, place?: boolean, i = 0, oneWay?: boolean) =>
     place ? card.label : oneWay ? 'Swap · one-way' : RESOLVE_TITLE[effect](cardSteps(ix, card)[i]?.n);
   const ofOf = (card: Card, place?: boolean, i = 0) => (place ? undefined : stepOf(cardSteps(ix, card).length, i));
+  const stepText = (x: Resolved): string => {
+    if (x.effect === 'shield') return 'Bust cancelled';
+    if (x.auto === 'none') return NONE_TEXT[x.why ?? 'noTarget'];
+    if (x.auto === 'fallback') return 'No one else · you';
+    if (x.auto === 'card') return x.to === x.by ? `Your ${x.took!.label}` : `${nameOf(x.to!)}'s ${x.took!.label}`;
+    if (x.auto === 'player') return x.to === x.by ? 'To you' : `To ${nameOf(x.to!)}`;
+    return !x.to ? 'No one to target' : x.to === x.by ? 'On you' : `On ${nameOf(x.to)}`;
+  };
   const shownOf = (x: Resolved): ResolvingCard => ({
     card: x.card,
     title: titleOf(x.card, x.effect, x.place, x.i),
     of: ofOf(x.card, x.place, x.i),
-    step: x.effect === 'shield' ? 'Bust cancelled' : !x.to ? 'No one to target' : x.to === x.by ? 'On you' : `On ${nameOf(x.to)}`,
+    step: stepText(x),
     badge: numberBadge(typeOf(ix, x.card)),
   });
   const slideAway = (area: string, r: ResolvingCard, to: 'hand' | 'discard') => {
@@ -150,14 +172,17 @@ export function RulesBoard({
   };
   useEffect(() => {
     if (!play) return;
-    const t = setTimeout(() => {
-      const x = play.items[play.i]!;
-      // A combo card stays in the slot between its steps.
-      const after = play.items[play.i + 1]?.card.id ?? session.rules!.pending?.card.id;
-      if (after !== x.card.id) slideAway(x.by, shownOf(x), x.effect === 'shield' ? 'discard' : wentTo(session.rules!, x.card));
-      else setLeaving(null);
-      setPlay(play.i + 1 < play.items.length ? { items: play.items, i: play.i + 1 } : null);
-    }, RESOLVE_MS);
+    const t = setTimeout(
+      () => {
+        const x = play.items[play.i]!;
+        // A combo card stays in the slot between its steps.
+        const after = play.items[play.i + 1]?.card.id ?? session.rules!.pending?.card.id;
+        if (after !== x.card.id) slideAway(x.by, shownOf(x), x.effect === 'shield' ? 'discard' : wentTo(session.rules!, x.card));
+        else setLeaving(null);
+        setPlay(play.i + 1 < play.items.length ? { items: play.items, i: play.i + 1 } : null);
+      },
+      play.items[play.i]!.auto ? AUTO_MS : RESOLVE_MS,
+    );
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [play]);
@@ -195,8 +220,9 @@ export function RulesBoard({
         wentTo(next, p.card),
       );
     else if (a.type === 'undo') setLeaving(null);
-    if (next.notes.length && next.notes !== state.notes) {
-      setNotes(next.notes);
+    const shownNotes = next.notes.filter((n) => !SLOT_NOTES.includes(n));
+    if (shownNotes.length && next.notes !== state.notes) {
+      setNotes(shownNotes);
       timers.current.push(setTimeout(() => setNotes([]), NOTE_MS));
     } else setNotes([]);
   };
@@ -295,20 +321,20 @@ export function RulesBoard({
                 ? 'Pick a player'
                 : 'Bonus'
               : st === 'bust'
-              ? 'Bust'
-              : st !== 'in'
-                ? 'Out'
-                : tapping?.who === id
-                  ? 'Drawing'
-                  : choosing && pending.kind !== 'draws'
-                  ? pending.kind === 'target'
-                    ? 'Pick a player'
-                    : 'Pick a card'
-                  : active
-                    ? picking
-                      ? 'Pick a player'
-                      : 'Your turn'
-                    : 'Waiting';
+                ? 'Bust'
+                : st !== 'in'
+                  ? 'Out'
+                  : tapping?.who === id
+                    ? 'Drawing'
+                    : choosing && pending.kind !== 'draws'
+                      ? pending.kind === 'target'
+                        ? 'Pick a player'
+                        : 'Pick a card'
+                      : active
+                        ? picking
+                          ? 'Pick a player'
+                          : 'Your turn'
+                        : 'Waiting';
           const pts = pointsOf(state, id);
           const h = handScore(ix, state.hands[id]!, rules, state.bonus[id]! + pts);
           const result = state.scored ? state.rounds.at(-1)!.players[id]! : null;
@@ -333,7 +359,10 @@ export function RulesBoard({
           ) : null;
           const info = (
             <>
-              <NoWrap className={`shrink-0 tabular text-[17px] font-extrabold ${st === 'stayed' || st === 'putOut' ? 'text-text-2' : ''}`} data-totals="">{`${minusSign(banked)} → ${minusSign(banked + round)}`}</NoWrap>
+              <NoWrap
+                className={`shrink-0 tabular text-[17px] font-extrabold ${st === 'stayed' || st === 'putOut' ? 'text-text-2' : ''}`}
+                data-totals=""
+              >{`${minusSign(banked)} → ${minusSign(banked + round)}`}</NoWrap>
               {state.aon[id] && (
                 <NoWrap className="shrink-0 rounded-full bg-btn px-2 py-0.5 text-[13px] font-extrabold text-btn-text" data-aon="">
                   All or nothing
@@ -415,10 +444,23 @@ export function RulesBoard({
           else if (active && !state.pending && mode?.kind === 'lift') {
             const card = state.hands[id]!.find((c) => c.id === mode.card);
             const canUse = !!card && usable(state, ix, card);
+            // Auto-resolve (2027-01-02): a kept card with no valid use right now shows Use disabled, with why.
+            const blocked = card && canUse ? keptBlocked(state, ctx, types, id, card.id) : null;
             overlay = card ? (
               <Panel label={`Card ${card.label}`}>
                 <DeckCard label={card.label} color={card.color} size="sm" badge={numberBadge(typeOf(ix, card))} aria-hidden="true" />
-                {canUse && <PanelButton onClick={() => act({ type: 'use', by: id, card: card.id })}>Use</PanelButton>}
+                {canUse && (
+                  <div className="flex flex-col items-center gap-0.5">
+                    <PanelButton disabled={!!blocked} onClick={() => act({ type: 'use', by: id, card: card.id })}>
+                      Use
+                    </PanelButton>
+                    {blocked && (
+                      <NoWrap truncate className="max-w-full text-[13px] font-bold text-text-2" data-use-blocked="">
+                        {NONE_TEXT[blocked]}
+                      </NoWrap>
+                    )}
+                  </div>
+                )}
                 {manual && <PanelButton onClick={() => act({ type: 'discard', by: id, card: card.id })}>Discard</PanelButton>}
                 {manual && (
                   <PanelButton disabled={!state.seats.some((o) => o !== id && isIn(state, o))} onClick={() => setMode({ kind: 'give', card: card.id })}>

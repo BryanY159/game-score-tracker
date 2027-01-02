@@ -17,7 +17,7 @@ import {
   type Step,
 } from './model';
 import { handScore, indexTypes, roundAway } from './scoring';
-import { takeAll } from './testing';
+import { takeAll, autos } from './testing';
 
 /**
  * 2026-12-31 (M30): the wider ×N range with rounding at the end, combo action cards (up to 3
@@ -319,14 +319,15 @@ describe('Bonus points (AC-5, AC-7)', () => {
     // Off: b is out, c is bust: no one else, so the drawer (rule 4).
     expect(off.go(off.s, draw('a')).points!.a).toBe(5);
     const all = table(['bonusout'], { outTargets: 'all' }, {}, { b: 'stayed', c: 'bust' });
-    expect(all.go(all.s, draw('a')).pending).toMatchObject({ allowed: ['b'] });
+    expect(autos(all.go(all.s, draw('a')))).toEqual(['player:b']);
     expect(all.go(all.s, draw('a'), pickP('a', 'b')).points!.b).toBe(5);
     const per = table(['bonusout'], { outTargets: 'perCard' }, {}, { b: 'stayed', c: 'bust' });
     expect(per.go(per.s, draw('a'), pickP('a', 'b')).points!.b).toBe(5);
     const perOff = table(['bonus10'], { outTargets: 'perCard' }, {}, { b: 'stayed', c: 'bust' });
     const t = perOff.go(perOff.s, draw('a'));
-    // bonus10 targets anyone, but out players only with its own toggle: just a can be picked.
-    expect(t.pending).toMatchObject({ allowed: ['a'] });
+    // bonus10 targets anyone, but out players only with its own toggle: just a, picked automatically.
+    expect(autos(t)).toEqual(['player:a']);
+    expect(t.points!.a).toBe(10);
   });
   it('lost on a later bust: the bust rule scores the rest', () => {
     const { s, go, ctx } = table(['bonus10', 'n5'], { bustKeepPct: 50 }, { b: ['n5', 'n3'] });

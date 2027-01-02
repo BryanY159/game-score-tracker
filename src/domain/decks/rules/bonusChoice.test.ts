@@ -3,7 +3,7 @@ import type { Card, CardType } from '../types';
 import { bustRound, roundResult, rulesTable, shields, startRules, usable, type RulesAction, type RulesState } from './engine';
 import { DEFAULT_RULES, type ActionSpec, type DeckRules } from './model';
 import { indexTypes } from './scoring';
-import { takeAll } from './testing';
+import { takeAll, autos } from './testing';
 
 /**
  * 2026-12-31 (M31): the unique numbers bonus as a choice (FR-22 AC-3, AC-5, AC-7), and moving
@@ -283,7 +283,8 @@ describe('negative cards can target busted players (AC-6, AC-7)', () => {
   it('with the setting off, busted players are never targets', () => {
     const { s, go } = setup(['g3', 'o-6'], { negOnBust: false });
     const t = go(s, draw('a'));
-    expect(t.pending).toMatchObject({ kind: 'target', allowed: ['c'] });
+    // c is the only valid target, so it's picked automatically (2027-01-02).
+    expect(autos(t)).toEqual(['player:c']);
   });
   it('a combo: a negative Bonus points step reaches a player an earlier step busted', () => {
     const { s, go, ctx } = table(['cmb', 'n5'], { negOnBust: true }, { b: ['n5'] });

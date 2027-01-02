@@ -17,7 +17,7 @@ import { TTR_END, TTR_FINAL_ROUND, TTR_FIVE, TTR_MID, TTR_TIE } from './fixtures
 import { STATS_FLIP7, STATS_HISTORY } from './fixtures/stats';
 import { IPAD_FILE } from './fixtures/merge';
 import { ct, DECKS, NEAR_CAP, NUMBERS, RAINBOW, TINY } from './fixtures/decks';
-import { comboDeck, effectsDeck, m31Deck, outDeck, resolveDeck, rulesDeck, rulesSession } from './fixtures/rulesTable';
+import { autoDeck, comboDeck, effectsDeck, m31Deck, outDeck, resolveDeck, rulesDeck, rulesSession } from './fixtures/rulesTable';
 import { layoutsFor } from '../src/domain/decks/seating';
 import { DECK_GAME_ID, DECK_GAMES } from './fixtures/deckGames';
 import type { RulesAction } from '../src/domain/decks/rules/engine';
@@ -957,6 +957,44 @@ const SCREENS: Screen[] = [
     },
   },
   // 2027-01-02 (M36): tap to take a Draw 2, and the regret tracker's chips, in every layout.
+  // 2027-01-02 (M39): auto-resolve. Ann's Steal has one valid card (Bo's only 5): the slot shows it
+  // for about 1.5 s. Everyone after Bo has stayed, so Bo is the only player to steal from.
+  ...[2, 3, 4].flatMap((n) =>
+    layoutsFor(n).map(
+      (id): Screen => ({
+        name: `table-auto-${n}-${id}`,
+        hash: '#/decks',
+        ready: 'Decks',
+        seed: { decks: [autoDeck()] },
+        act: async (page: Page) => {
+          await seatTable(
+            page,
+            rulesSession(n, autoDeck(), {
+              landscape: isLandscape(page),
+              layout: id,
+              order: ['n2', 'n5', 'st'],
+              actions: (ids) => [{ type: 'draw', by: ids[0]! }, { type: 'draw', by: ids[1]! }, ...ids.slice(2).map((p): RulesAction => ({ type: 'stay', by: p }))],
+            }),
+          );
+          const ann = page.locator('[data-area="Ann"]');
+          const p = await emptyPoint(ann);
+          await page.mouse.click(p.x, p.y);
+          await ann.locator('[data-resolving-step]').filter({ hasText: "Bo's 5" }).waitFor();
+        },
+      }),
+    ),
+  ),
+  {
+    name: 'table-use-blocked',
+    hash: '#/decks',
+    ready: 'Decks',
+    seed: { decks: [autoDeck()] },
+    act: async (page: Page) => {
+      await seatTable(page, rulesSession(2, autoDeck(), { landscape: isLandscape(page), order: ['sk'], actions: (ids) => [{ type: 'draw', by: ids[0]! }, { type: 'stay', by: ids[1]! }] }));
+      await page.locator('[data-area="Ann"]').getByRole('group').locator('[data-deck-card]').filter({ hasText: 'Nab' }).click();
+      await page.locator('[data-use-blocked]').waitFor();
+    },
+  },
   ...[2, 3, 4].flatMap((n) =>
     layoutsFor(n).flatMap((id): Screen[] => [
       {

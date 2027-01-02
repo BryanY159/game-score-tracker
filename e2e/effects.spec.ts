@@ -41,11 +41,9 @@ test('Steal: pick a player, then one of their cards; a stolen duplicate busts; S
   await expect(target(page, 'Bo', 'Hold to steal')).toBeVisible();
   await expect(target(page, 'Christopher', 'Hold to steal')).toHaveCount(0); // never yourself
   await holdOn(target(page, 'Bo', 'Hold to steal'));
-  await expect(status(page, 'Christopher')).toHaveText('Pick a card');
-  // The Shield can't be taken: only the 4 is tappable.
-  await expect(cards(page, 'Bo').filter({ hasText: 'Shld' })).toHaveAttribute('aria-disabled', 'true');
+  // The Shield can't be taken, so the 4 is Bo's only card to steal: picked automatically (M39).
+  await expect(area(page, 'Christopher').locator('[data-resolving-step]')).toHaveText("Bo's 4");
   await expectLayoutClean(page);
-  await cards(page, 'Bo').filter({ hasText: '4' }).click();
   // Christopher already has a 4: the stolen 4 busts him at once.
   await expect(status(page, 'Christopher')).toHaveText('Bust');
   await expect(cards(page, 'Bo')).toHaveText(['Shld']);
@@ -109,7 +107,8 @@ test('Discard all with a Number value stays as the only card; a number-badged ac
   await expectLayoutClean(page);
   // Bo holds a 5 and draws Hop (Skip, counts as 5): after the skip it stays as a 5, a duplicate.
   await tap(page, 'Bo');
-  await holdOn(target(page, 'Ann', 'Hold to skip'));
+  // Ann is the only other player: the skip goes to her automatically (M39).
+  await expect(area(page, 'Bo').locator('[data-resolving-step]')).toHaveText('To Ann');
   await expect(status(page, 'Bo')).toHaveText('Bust');
   await expect(area(page, 'Bo').locator('[data-bust]')).toHaveText('Bust · duplicate 5');
 });
