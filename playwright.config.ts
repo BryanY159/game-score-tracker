@@ -42,9 +42,18 @@ export default defineConfig({
     ...screenProjects,
     {
       name: 'flows',
-      testMatch: /(pwa|helpers|players|parcheesi|lifecycle|backup|history|monopoly|dutchBlitz|quick|flip7|ticketToRide|stats|merge|motion|playAgain|flip7Layout|vengeance|flip7Stats|flip7Cards|home|flip7NoKeypad|flip7Projected|flip7BrutalChoice|flip7Transfer|decks|deckSolo|table|tableActions|handOrder|deckRules|rulesTable|deckGames|effects|resolving|outTargets|starter|combos|headerStable|bonusChoice|swap|areaTint|playAgainTable|deckCounts|regret)\.spec\.ts/,
+      testMatch: /(pwa|helpers|players|parcheesi|lifecycle|backup|history|monopoly|dutchBlitz|quick|flip7|ticketToRide|stats|merge|motion|playAgain|flip7Layout|vengeance|flip7Stats|flip7Cards|home|flip7NoKeypad|flip7Projected|flip7BrutalChoice|flip7Transfer|decks|deckSolo|table|tableActions|handOrder|deckRules|rulesTable|deckGames|effects|resolving|outTargets|starter|combos|headerStable|bonusChoice|swap|areaTint|playAgainTable|deckCounts|regret|flickerFixes)\.spec\.ts/,
       use: { browserName: 'chromium', viewport: VIEWPORTS['iphone-390'] },
     },
+    // 2027-01-02: the flicker hunt, on both phone sizes in each browser (npm run stress for the full run).
+    // PW_NO_STRESS=1 leaves them out (CI runs them in their own job).
+    ...(process.env.PW_NO_STRESS ? [] : BROWSERS).flatMap((browserName) =>
+      (['iphone-375', 'iphone-390'] as const).map((vp) => ({
+        name: `stress-${browserName}-${vp}`,
+        testMatch: /flicker\.spec\.ts/,
+        use: { browserName, viewport: VIEWPORTS[vp], hasTouch: true, serviceWorkers: 'block' as const },
+      })),
+    ),
     // FR-20: the iPad in landscape with a keyboard case.
     ...BROWSERS.map((browserName) => ({
       name: `${browserName}-keyboard`,

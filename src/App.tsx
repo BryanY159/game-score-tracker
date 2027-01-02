@@ -19,6 +19,7 @@ import { Decks } from './screens/Decks';
 import { DeckEditorRoute } from './screens/DeckEditor';
 import { DeckSoloRoute } from './screens/DeckSolo';
 import { TableRoute } from './screens/Table';
+import { LayoutDebugOverlay } from './components/LayoutDebugOverlay';
 
 /** Screens with the tab bar. Game screens (later milestones) render without it. */
 function TabLayout() {
@@ -65,6 +66,7 @@ export function App() {
         <Route path="play/:matchId/final" element={<TtrFinalScreen />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      <LayoutDebugOverlay />
       </CelebrationProvider>
       </ShortcutProvider>
     </HashRouter>
