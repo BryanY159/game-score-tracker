@@ -5,6 +5,7 @@ import { NoWrap } from '../components/NoWrap';
 import { Toggle } from '../components/Pickers';
 import { Segmented } from '../components/Segmented';
 import { rulesWarning, type DeckRules } from '../domain/decks/rules/model';
+import { regretOn } from '../domain/decks/rules/regret';
 import type { CardType } from '../domain/decks/types';
 
 /** A titled group of options. */
@@ -216,6 +217,11 @@ export function DeckRulesTab({ rules, onChange, types }: { rules: DeckRules; onC
                 ? 'Swap, Steal, Give, Draw N, Discard, Discard all and modifiers that go to a player can target players who stayed or were put out. Never a player who busted.'
                 : 'Each of those cards has its own "Can target players who are out" setting. Never a player who busted.'}
           </Note>
+        </Section>
+
+        <Section title="Stays">
+          <Option label="Regret tracker" on={regretOn(rules)} onChange={(v) => set({ regret: v })} />
+          <Note>When a player stays, the next card is noted. Once it's drawn, their area shows whether staying was a good call or a regret.</Note>
         </Section>
 
         <Section title="Manual actions">

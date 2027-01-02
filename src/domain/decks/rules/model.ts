@@ -165,6 +165,8 @@ export interface DeckRules {
   bonusTo: 'self' | 'choice';
   /** On a bust, negative +N modifiers and negative Bonus points still count (2026-12-31). */
   negOnBust: boolean;
+  /** The regret tracker (2027-01-02). Missing: on when the deck busts on duplicates, otherwise off. */
+  regret?: boolean;
 }
 
 export const DEFAULT_RULES: DeckRules = {

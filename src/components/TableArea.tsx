@@ -3,6 +3,7 @@ import { COLOR_HEX } from '../domain/colors';
 import type { Rotation } from '../domain/decks/seating';
 import type { TablePlayer } from '../domain/decks/tableSession';
 import type { Card } from '../domain/decks/types';
+import type { Verdict } from '../domain/decks/rules/regret';
 import { areaLook, type AreaTone } from './areaTone';
 import { DeckCard } from './DeckCard';
 import { NoWrap } from './NoWrap';
@@ -92,6 +93,7 @@ export function TableArea({
   pickable,
   resolving,
   tone,
+  verdict,
 }: {
   player: TablePlayer;
   rotation: Rotation;
@@ -127,6 +129,8 @@ export function TableArea({
   resolving?: ResolvingCard | null;
   /** 2027-01-02: the player is out (stayed or put out) or busted: the area is tinted (see areaLook). */
   tone?: AreaTone | null;
+  /** 2027-01-02: the regret tracker's verdict on this player's stay, as a chip under the hand. */
+  verdict?: Verdict | null;
 }) {
   const look = areaLook(tone, active);
   const cell = useRef<HTMLDivElement>(null);
@@ -167,6 +171,9 @@ export function TableArea({
   // A short area (4 players on a phone) can't spare a row for Undo: it takes the status tag's place,
   // which its label already explains ("Undo out"). Tall areas keep both.
   const inHeader = !!footer && h < SHORT_AREA;
+  // The regret tracker's chip (2027-01-02): under the hand, or at the end of the info row in a short
+  // area, where a row of its own would take the hand's room.
+  const chipInInfo = !!verdict && !!info && h < SHORT_AREA;
   // Also stacked when the name would otherwise truncate (a long name beside a status and Undo).
   // 2026-12-31 flutter fix: the choice comes from the unstacked row's own width, measured off-screen
   // from its content alone, so the choice can't change what it's based on (no back and forth).
@@ -324,6 +331,12 @@ export function TableArea({
           // A fixed height: a Shield's emoji or a badge can't make this row (and the hand under it) jump.
           <div className="-mt-1 flex h-6 min-w-0 shrink-0 items-center gap-2 overflow-hidden leading-none" data-info="">
             {info}
+            {chipInInfo && (
+              <>
+                <span className="flex-1" />
+                <VerdictChip v={verdict!} compact />
+              </>
+            )}
           </div>
         )}
         {info2 && (
@@ -383,7 +396,12 @@ export function TableArea({
             </div>
           </div>
         </div>
-        {footer && !inHeader && <div className="flex shrink-0 justify-end gap-2">{footer}</div>}
+        {((verdict && !chipInInfo) || (footer && !inHeader)) && (
+          <div className="flex shrink-0 items-center justify-between gap-2">
+            {verdict && !chipInInfo ? <VerdictChip v={verdict} /> : <span />}
+            {footer && !inHeader && <div className="flex shrink-0 justify-end gap-2">{footer}</div>}
+          </div>
+        )}
         {ring && <HoldRing x={ring.x} y={ring.y} />}
         {/* Below the header, so the name and status stay readable. */}
         {overlay && <div className="pointer-events-none absolute inset-x-3 top-[60px] bottom-3">{overlay}</div>}
@@ -522,5 +540,33 @@ function HoldRing({ x, y }: { x: number; y: number }) {
         style={{ transition: `stroke-dashoffset ${HOLD_OUT_MS - RING_AFTER_MS}ms linear` }}
       />
     </svg>
+  );
+}
+
+/**
+ * The regret tracker's chip (2027-01-02): a copy of the card, small, and the emoji. Amber for a
+ * Regret, green for a Good call; no text except Last round, when it's from the round before.
+ */
+function VerdictChip({ v, compact = false }: { v: Verdict; compact?: boolean }) {
+  const regret = v.kind === 'regret';
+  const name = `${regret ? 'Regret' : 'Good call'}: ${v.card.label}${v.last ? ', last round' : ''}`;
+  return (
+    <span
+      role="img"
+      aria-label={name}
+      data-verdict={v.kind}
+      {...(v.last ? { 'data-verdict-last': '' } : {})}
+      className={`flex ${compact ? 'h-6' : 'h-7'} shrink-0 items-center gap-1 rounded-full py-0.5 pr-2 pl-1 ${regret ? 'bg-gold text-black' : 'bg-green text-white'}`}
+    >
+      <DeckCard label={v.card.label} color={v.card.color} scale={compact ? 0.33 : 0.4} aria-hidden="true" />
+      <span className="text-[15px] leading-none" aria-hidden="true">
+        {regret ? '😩' : '😌'}
+      </span>
+      {v.last && (
+        <NoWrap className="text-[12px] font-extrabold" aria-hidden="true">
+          Last round
+        </NoWrap>
+      )}
+    </span>
   );
 }

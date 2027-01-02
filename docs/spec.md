@@ -543,6 +543,7 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
     - **The deck runs out** (optional). With it on, an empty deck ends the round instead of reshuffling.
   - **Unique numbers bonus** (optional): holding N Number cards with different values gives +X and ends the round at once.
     - **Bonus goes to (added 2026-12-31):** **Yourself** (the default: +X to the player who reaches it) or **Your choice**: that player picks **Take +X**, or **Give −X** to any other player (AC-7).
+  - **Stays: Regret tracker (added 2027-01-02):** a toggle, **on by default when the deck busts on a duplicate Number**, otherwise off (a deck that never set it follows its duplicate rule). See AC-10.
   - **Action cards (added 2026-12-31):** **Shields can be stolen**, on by default, applies to Steal and Swap. When off, Shields can't be tapped as the card to take, and a hand of only Shields counts as no cards.
   - **Cards can target out players (added 2026-12-31):** **Off** (the default), **All cards** (every eligible card; shortened from "All eligible cards" so it fits, NFR-6) or **Per card** (each eligible card's own toggle, AC-2).
     - **Eligible cards:** Swap, Steal, Give this card, Make a player draw N, Discard a card from a player, Discard all, and modifiers whose Goes to isn't Drawer. It never applies to Put out, Skip, or effects with no target choice.
@@ -633,9 +634,10 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
     - It stops early only on a bust, the unique numbers bonus, or when the deck **and** the discard pile are both empty. When only the deck is empty, the discard pile is reshuffled in (rule 13) and the draws continue.
     - The Draw N card itself goes to the discard pile once its draws are done, so a reshuffle during them can't bring it back as one of the target's cards. (This was the 2026-12-31 bug: the card was discarded first, reshuffled in, drawn back and resolved again, which stopped the deal.)
     - The forced draws are out of turn: they don't count as the target's turn draw and don't pass the turn. The drawer's own turn ends afterwards by the Turns rule (AC-3).
+    - **Tap to take (added 2027-01-02):** the cards are no longer dealt by themselves. The drawing player taps their own area for each card, one card per tap; the area shows **Tap to draw · N left** and its status reads **Drawing**, and the Resolving slot (AC-8) shows the action with the same step. Taps elsewhere do nothing, and the 500 ms gate between draws applies. An action drawn along the way resolves at once (and any choice it needs comes first), then the taps continue. A bust, the unique numbers bonus, or no cards in the deck and the discard pile still stop the draws early, with no tap needed; with **The deck runs out** on, an empty deck ends the round. It works the same inside combos and under both Turns rules. There's no setting. Undo reverses the whole action, every card taken included. **Deal to…** (a manual action) still deals at once.
   - **Put out:** the target is out and keeps their round score.
   - **Shield:** kept (rule 3).
-  - **Draw again:** the drawer draws one more card now. With one draw per turn, the turn passes only after that draw.
+  - **Draw again:** the drawer draws one more card now, by tapping their area (tap to take, above; changed 2027-01-02). With one draw per turn, the turn passes only after that draw.
   - **Swap (changed 2026-12-31, again: between any two players):** Swap always picks **two different players**; the drawer may be one of them, but doesn't have to be. Four steps: hold a player, tap one of their cards, hold a second, different player, tap one of their cards; the two cards then trade places.
     - **No swapping within one hand:** after the first pick, that player isn't eligible for the second pick.
     - **Who can be picked:** players who are in; out players only where Cards can target out players allows it for this card (AC-3); busted players never (the negative-cards rule, AC-6 rule 15, doesn't apply to Swap). Shields count as cards to swap unless Shields can be stolen is off.
@@ -703,7 +705,21 @@ These only apply when a hardware keyboard is used (iPad with a keyboard case). N
   - **Snapshot:** each match stores a copy of the deck's name and rules, so later edits to the deck don't change past games.
   - **Stats:** one entry per deck with finished games.
   - **Manual actions:** when allowed, each use is stored with the round, in the acting player's entry: `raw.manual: { kind: 'discard' | 'give' | 'deal' | 'putOut' | 'skip', to?, label? }[]`. MatchDetail lists them under the round as "Manual: Gave 7 to Bo".
+  - **Regret tracker (2027-01-02):** each round saves its verdicts per player as `raw.regret: { good, regret, missed, bonuses }`, and the game's total in the player's `details.regret`.
   - **Data model:** see §5 below.
+- **AC-10 Regret tracker (added 2027-01-02).** With the Rules tab's toggle on (AC-3):
+  - **Noting:** when a player stays, the deck's top card is noted for them, without showing it. An empty deck notes nothing (no verdict, even if a reshuffle follows).
+  - **Revealing:** when that exact card is drawn, by anyone and in any way (a turn draw, a forced draw, a deal), the stayed player gets a verdict, judged against the hand they stayed with. Several players who stayed before the same card each get their own. If they were the last to stay and the round ended, the card is revealed by the first draw of the next round, and the verdict is marked **Last round**.
+  - **Verdicts:**
+    - **Regret 😩:** a Number that wouldn't bust them (a 0 that adds a new unique number included), a positive modifier (+N above 0, ×N above 1), any Shield, or a negative modifier that can go to another player (its Goes to isn't Drawer).
+    - **Good call 😌:** the card would bust them (a duplicate with no Shield, over the bust total, or the bust card type), or a negative modifier (+N below 0, ×N below 1) that would stay with them.
+    - **No verdict:** any other action card, and a +0 or ×1. The note is used up.
+    - A Shield in their hand that would cancel the bust makes it a Regret, with no points missed.
+  - **Points missed** (Regrets only): what the card would have added to their round, plus the bonus's X if it would have reached the unique numbers bonus (a **bonus missed**). A modifier that must go to another player misses no points.
+  - **Showing:** a small chip under the hand (in a short area, where Undo moves into the header, at the end of the info row instead): a small copy of the card and the emoji, **amber** (gold) for Regret, **green** for Good call, with no text except **Last round**. It turns with the area. Its accessible name is "Regret: 5" or "Good call: 3" (", last round").
+  - **Clearing:** a verdict stays until that player's first draw of the next round; a Last round verdict until their next draw after it shows. A note still waiting from an earlier round clears at the start of that player's first turn, unless it's still the deck's top card (the next draw reveals it). A note still waiting when the game ends gives no verdict.
+  - **Undo** of the draw that revealed a verdict removes it, and the card is noted again.
+  - **Stats:** the deck's Stats tab adds a **Regret tracker** section, per player: **Good calls**, **Regrets**, **Regret rate** (regrets as a share of verdicts), **Points missed** and **Bonuses missed**. Only players with a verdict show. A Last round verdict counts in the round it shows in.
 
 ## 4. Non-functional requirements
 
@@ -739,7 +755,7 @@ Export and merge include `decks` (schema v2 adds the table; a v1 file restores w
   - `mod?: { op: 'plus' | 'times'; n: number }` (×N may have 2 decimals, 2026-12-31).
   - `action?: { effect, n?, when: 'now' | 'keep', target, then? }`, where `then` holds combo steps 2 and 3 as `{ effect, n?, target, discardWhat?, targetOut? }`, and a step's `target` may also be `'same1'` or `'same2'` (2026-12-31). Missing `then` means a 1-step card.
 - **CardType `color`** becomes `DeckColor` (§6). The 8 existing keys keep their meaning.
-- **Deck** gains `handOrder` and `rules: DeckRules | null`. `useRules` and `allowManual` (default `false`) live inside `rules`, with `bonusTo: 'self' | 'choice'` (default `'self'`) and `negOnBust` (default `false`), added 2026-12-31.
+- **Deck** gains `handOrder` and `rules: DeckRules | null`. `useRules` and `allowManual` (default `false`) live inside `rules`, with `bonusTo: 'self' | 'choice'` (default `'self'`) and `negOnBust` (default `false`), added 2026-12-31. `regret?: boolean` (2027-01-02; missing means on when `bustDuplicate` is set) turns on the regret tracker (FR-22 AC-10).
 - **Match:**
   - `gameKey` gains `'deck'`.
   - `settings` holds `{ deckId, deckName, rules, table? }`. `table` (added 2027-01-02, for Play again): `{ layout, rotations (by seat), firstSeat }`.

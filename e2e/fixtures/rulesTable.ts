@@ -6,6 +6,7 @@ import type { TableSession } from '../../src/domain/decks/tableSession';
 import type { Card, CardType, Deck } from '../../src/domain/decks/types';
 import { deck } from './decks';
 import { SEATED } from './table';
+import { takeAll } from '../../src/domain/decks/rules/testing';
 
 /** A synthetic rules deck (CLAUDE.md): generic numbers, two modifiers and one card per action. Based on no existing game. */
 const n = (v: number): CardType => ({ id: `n${v}`, label: String(v), color: v % 2 ? 'blue' : 'teal', count: 3, kind: 'number', points: v });
@@ -44,7 +45,15 @@ function stacked(order: string[], types: CardType[] = RULES_TYPES): Card[] {
 export function rulesSession(
   count: number,
   d: Deck,
-  opts: { landscape?: boolean; order?: string[]; actions?: (ids: string[], s: RulesState) => RulesAction[]; layout?: LayoutId; phase?: 'seats' | 'play' } = {},
+  opts: {
+    landscape?: boolean;
+    order?: string[];
+    actions?: (ids: string[], s: RulesState) => RulesAction[];
+    layout?: LayoutId;
+    phase?: 'seats' | 'play';
+    /** Leave tap-to-take draws waiting (2027-01-02); by default the setup takes them all. */
+    waitTaps?: boolean;
+  } = {},
 ): TableSession {
   const players = SEATED.slice(0, count);
   const ids = players.map((p) => p.id);
@@ -52,7 +61,10 @@ export function rulesSession(
   const rotations = Object.fromEntries(layout.slots.map((s) => [ids[s.seat]!, s.facing]));
   const ctx = { types: d.cards, rules: d.rules! };
   let s: RulesState = { ...startRules(d.cards, ids, ids[0]!, 42), deck: stacked(opts.order ?? [], d.cards) };
-  for (const a of opts.actions?.(ids, s) ?? []) s = rulesTable(s, a, ctx);
+  for (const a of opts.actions?.(ids, s) ?? []) {
+    s = rulesTable(s, a, ctx);
+    if (!opts.waitTaps) s = takeAll(s, ctx);
+  }
   return {
     v: 1,
     deckId: d.id,

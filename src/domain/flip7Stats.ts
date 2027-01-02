@@ -33,7 +33,7 @@ export interface StatRow {
   all?: StatValue[];
 }
 export interface StatSection {
-  title: 'Winning' | 'Rounds' | 'Cards' | 'Brutal';
+  title: 'Winning' | 'Rounds' | 'Cards' | 'Brutal' | 'Regret tracker';
   rows: StatRow[];
 }
 
@@ -94,7 +94,7 @@ function modifierPoints(c: CardsRaw, vengeance: boolean, brutal: boolean): numbe
 }
 
 /** A per-player stat, best first, as a row whose leader is the first. */
-function perPlayer(
+export function perPlayer(
   id: string,
   label: string,
   explain: string,

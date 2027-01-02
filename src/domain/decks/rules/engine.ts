@@ -19,6 +19,7 @@ import {
   type Step,
   type Target,
 } from './model';
+import { addTally, judge, regretOn, type RegretTally, type Verdict, type Watch } from './regret';
 import { bustScore, distinctNumbers, gameEnd, handScore, indexTypes, isDuplicate, numberCards, typeOf, type TypeIndex } from './scoring';
 
 /**
@@ -61,6 +62,8 @@ export interface PlayerRoundResult {
   aonWon?: boolean;
   /** The bonus this player gave away as −X, and to whom. */
   gave?: { x: number; to: string };
+  /** The regret tracker's verdicts revealed this round for this player (2027-01-02). */
+  regret?: RegretTally;
 }
 export interface RoundResult {
   number: number;
@@ -71,7 +74,8 @@ export interface RoundResult {
 /** Work still to do in the chain started by one user action. */
 /** `out`: a forced draw on a player who's out (Cards can target out players): they draw but stay out. */
 type Task =
-  | { t: 'draw'; who: string; forced: boolean; out?: boolean }
+  /** `tap` (2027-01-02): a Draw N or Draw again draw, taken by the drawing player's tap (the card that asked for it). */
+  | { t: 'draw'; who: string; forced: boolean; out?: boolean; tap?: TapFrom }
   | { t: 'resolve'; who: string; card: Card }
   /** An action card is done: spent once its steps (and Draw N's draws) are done, so a reshuffle can't bring it back. */
   | { t: 'spend'; who: string; card: Card }
@@ -81,13 +85,20 @@ type Task =
 /** `i`: which step of the card is waiting (0 if missing). */
 export type Pending =
   | { kind: 'target'; by: string; card: Card; effect: Effect; allowed: string[]; place?: boolean; i?: number; swap?: SwapPick }
-  | { kind: 'take'; by: string; card: Card; from: string; effect: 'swap' | 'discard' | 'steal'; i?: number; swap?: SwapPick };
+  | { kind: 'take'; by: string; card: Card; from: string; effect: 'swap' | 'discard' | 'steal'; i?: number; swap?: SwapPick }
+  /**
+   * Tap to take forced cards (2027-01-02): `who` taps their own area to take each card of a Draw N or
+   * Draw again, `left` to go. `by` played the card (its Resolving slot is theirs).
+   */
+  | { kind: 'draws'; by: string; card: Card; who: string; left: number; effect: 'drawN' | 'drawAgain'; i?: number };
 /**
  * Swap between any two players (2026-12-31): where it stands. `first`: the first player and the
  * card picked from them (still in their hand); `oneWay`: no two-card swap is possible, so the
  * card just moves to the second player, who may have none.
  */
 export type SwapPick = { first?: { from: string; card: string }; oneWay?: boolean };
+/** The action card a tap-to-take draw comes from, and which of its steps. */
+export type TapFrom = { by: string; card: Card; effect: 'drawN' | 'drawAgain'; i: number };
 
 /**
  * An action card that resolved without a choice during the last user action (AC-8 Resolving slot):
@@ -156,6 +167,14 @@ export interface RulesCore {
   minusFrom?: Record<string, string>;
   /** Who reached the unique numbers bonus this round (Take or Give alike): an All or nothing win (2027-01-02). */
   bonusBy?: string | null;
+  /** A tap was just made: the next tap-to-take draw goes ahead (2027-01-02). */
+  tapGo?: boolean;
+  /** The regret tracker (2027-01-02): each stayed player's noted top card, not yet drawn. */
+  watch?: Record<string, Watch>;
+  /** Verdicts showing, by the player who stayed. */
+  verdicts?: Record<string, Verdict>;
+  /** This round's verdicts so far, by player, saved with the round. */
+  tally?: Record<string, RegretTally>;
 }
 
 export type RulesActionKind = 'draw' | 'stay' | 'use' | 'discard' | 'give' | 'deal' | 'putOut' | 'skip' | 'endRound' | 'bonus';
@@ -179,6 +198,8 @@ export type RulesAction =
   | { type: 'setStarter'; id: string }
   /** The unique numbers bonus choice: Take +X (no `to`), or Give −X to another player. */
   | { type: 'bonusChoice'; by: string; to?: string }
+  /** Tap to take forced cards (2027-01-02): the drawing player takes the next card. */
+  | { type: 'tapDraw'; by: string }
   | { type: 'undo' };
 
 export interface RulesCtx {
@@ -438,13 +459,14 @@ function applyEffect(c0: RulesCore, ctx: RulesCtx, ix: TypeIndex, by: string, ca
       const n = step.n ?? 2;
       // On a player who's out: they draw, but stay out (AC-7).
       const out = !isIn(c, to);
-      const draws: Task[] = Array.from({ length: n }, () => ({ t: 'draw', who: to, forced: true, ...(out ? { out } : {}) }));
+      const tap: TapFrom = { by, card, effect: 'drawN', i };
+      const draws: Task[] = Array.from({ length: n }, () => ({ t: 'draw', who: to, forced: true, tap, ...(out ? { out } : {}) }));
       return { ...c, queue: [...draws, ...c.queue] };
     }
     case 'putOut':
       return { ...c, lastOut: to, status: { ...c.status, [to]: 'putOut' } };
     case 'drawAgain':
-      return { ...c, queue: [{ t: 'draw', who: by, forced: true }, ...c.queue] };
+      return { ...c, queue: [{ t: 'draw', who: by, forced: true, tap: { by, card, effect: 'drawAgain', i } }, ...c.queue] };
     case 'allOrNothing':
       // More than one on the same player has no extra effect.
       return { ...c, aon: { ...c.aon, [to]: true } };
@@ -546,6 +568,36 @@ function placeModifier(c0: RulesCore, ctx: RulesCtx, ix: TypeIndex, by: string, 
   return { ...c, pending: { kind: 'target', by, card, effect: 'give', allowed: tg.choose, place: true } };
 }
 
+/**
+ * The regret tracker (2027-01-02), on each card drawn: `who`'s verdict from an earlier round (or a
+ * Last round one) clears at this draw; then every stayed player who noted this card gets a verdict.
+ */
+function reveal(c0: RulesCore, ctx: RulesCtx, ix: TypeIndex, who: string, card: Card): RulesCore {
+  let c = c0;
+  const v = c.verdicts?.[who];
+  if (v && (v.round < c.round || v.last)) {
+    const { [who]: _gone, ...rest } = c.verdicts!;
+    void _gone;
+    c = { ...c, verdicts: rest };
+  }
+  const watch = c.watch ?? {};
+  const by = Object.keys(watch).filter((id) => watch[id]!.card === card.id);
+  if (!by.length) return c;
+  const left = { ...watch };
+  const verdicts = { ...c.verdicts };
+  const tally = { ...c.tally };
+  for (const id of by) {
+    delete left[id];
+    const w = watch[id]!;
+    const got = judge(ix, w.hand ?? c.hands[id]!, card, ctx.rules, c.round);
+    if (!got) continue;
+    const out = w.round < c.round ? { ...got, last: true } : got;
+    verdicts[id] = out;
+    tally[id] = addTally(tally[id], out);
+  }
+  return { ...c, watch: left, verdicts, tally };
+}
+
 /** Work through the chain until it's done or waits on a choice. */
 function run(c0: RulesCore, ctx: RulesCtx, ix: TypeIndex): RulesCore {
   let c = c0;
@@ -568,6 +620,14 @@ function run(c0: RulesCore, ctx: RulesCtx, ix: TypeIndex): RulesCore {
         c = endRoundNow(c, 'deckOut');
         break;
       }
+      // Tap to take (2027-01-02): wait for the drawing player's tap, unless there's nothing to take.
+      const tap = task!.tap;
+      if (tap && !c.tapGo && (c.deck.length || c.discard.length)) {
+        const left = c.queue.filter((q) => q.t === 'draw' && q.tap && q.who === who).length + 1;
+        c = { ...c, queue: [task!, ...c.queue], pending: { kind: 'draws', by: tap.by, card: tap.card, who, left, effect: tap.effect, ...(tap.i ? { i: tap.i } : {}) } };
+        break;
+      }
+      if (tap) c = { ...c, tapGo: false };
       const top = takeTop(c);
       if (top.reshuffled) c = note(top.c, NOTE.reshuffled);
       else c = top.c;
@@ -576,6 +636,7 @@ function run(c0: RulesCore, ctx: RulesCtx, ix: TypeIndex): RulesCore {
         c = dropQueue(c);
         break;
       }
+      c = reveal(c, ctx, ix, who, top.card);
       c = { ...c, queue: [{ t: 'resolve', who, card: top.card }, ...c.queue] };
       continue;
     }
@@ -683,6 +744,8 @@ export function roundResult(c: RulesCore, ctx: RulesCtx, reason: RoundEndReason)
       const to = c.bonusBy === id ? Object.keys(c.minusFrom ?? {}).find((t) => c.minusFrom![t] === id) : undefined;
       if (to) out.gave = { x: c.minus![to]!, to };
       if (pts) out.points = pts;
+      const tally = c.tally?.[id];
+      if (tally) out.regret = tally;
       if (minus) {
         out.minus = minus;
         out.minusFrom = c.minusFrom![id]!;
@@ -704,6 +767,23 @@ export function nextStarterOf(c: Pick<RulesCore, 'seats' | 'starter' | 'roundEnd
 }
 
 export function rulesTable(state: RulesState, action: RulesAction, ctx: RulesCtx): RulesState {
+  const next = step(state, action, ctx);
+  return next === state ? state : settleWatches(next);
+}
+
+/**
+ * The regret tracker (2027-01-02): a noted card still waiting from an earlier round clears at the
+ * start of that player's first turn, unless it's still the deck's top card (the next draw reveals it).
+ */
+function settleWatches(s: RulesState): RulesState {
+  const w = s.active ? s.watch?.[s.active] : undefined;
+  if (!w || w.round >= s.round || s.deck[0]?.id === w.card) return s;
+  const { [s.active!]: _gone, ...rest } = s.watch!;
+  void _gone;
+  return { ...s, watch: rest };
+}
+
+function step(state: RulesState, action: RulesAction, ctx: RulesCtx): RulesState {
   if (action.type === 'undo') return state.last ? { ...state.last.before, last: null } : state;
   // The Starts chip: not an action to undo; Undo end round still restores the earlier pick.
   if (action.type === 'setStarter') return state.roundEnd && !state.gameOver && state.seats.includes(action.id) ? { ...state, starterPick: action.id } : state;
@@ -724,8 +804,11 @@ export function rulesTable(state: RulesState, action: RulesAction, ctx: RulesCtx
     const s = before.seats;
     const starter = nextStarterOf(before);
     // Rule 5: an unused skip expires with the round.
+    // The regret tracker: a card still waiting is judged against the hand the player stayed with.
+    const watch = Object.fromEntries(Object.entries(before.watch ?? {}).map(([id, w]) => [id, w.hand ? w : { ...w, hand: before.hands[id]! }]));
     return {
       ...before,
+      watch,
       discard: [...before.discard, ...s.flatMap((id) => before.hands[id]!)],
       hands: per(s, () => []),
       status: per(s, () => 'in' as Status),
@@ -741,6 +824,7 @@ export function rulesTable(state: RulesState, action: RulesAction, ctx: RulesCtx
       minus: {},
       minusFrom: {},
       bonusBy: null,
+      tally: {},
       spent: [],
       active: starter,
       starter,
@@ -772,9 +856,17 @@ export function rulesTable(state: RulesState, action: RulesAction, ctx: RulesCtx
   // While the bonus choice waits, nothing else happens.
   if (state.bonusChoice) return state;
 
+  // Tap to take (2027-01-02): part of the action that started the chain, like a choice (rule 12).
+  if (action.type === 'tapDraw') {
+    const p = state.pending;
+    if (!p || p.kind !== 'draws' || action.by !== p.who) return state;
+    const next = run({ ...before, pending: null, resolved: [], notes: [], tapGo: true }, ctx, ix);
+    return { ...next, tapGo: false, last: state.last };
+  }
+
   if (action.type === 'choose') {
     const p = state.pending;
-    if (!p || action.by !== p.by) return state;
+    if (!p || p.kind === 'draws' || action.by !== p.by) return state;
     let c: RulesCore = { ...before, pending: null, resolved: [] };
     if (p.kind === 'target' && p.swap) {
       if (!action.player || !p.allowed.includes(action.player)) return state;
@@ -853,7 +945,12 @@ export function rulesTable(state: RulesState, action: RulesAction, ctx: RulesCtx
     case 'stay': {
       // All or nothing: no staying for the rest of the round.
       if (before.aon[by]) return state;
-      const c = begin({ ...before, lastOut: by, status: { ...before.status, [by]: 'stayed' } }, 'manual', by, []);
+      // The regret tracker: note the top card (an empty deck gives no verdict).
+      const top = regretOn(r) ? before.deck[0] : undefined;
+      const { [by]: _was, ...others } = before.watch ?? {};
+      void _was;
+      const watch = top ? { ...others, [by]: { card: top.id, round: before.round } } : others;
+      const c = begin({ ...before, watch, lastOut: by, status: { ...before.status, [by]: 'stayed' } }, 'manual', by, []);
       return done(run(c, ctx, ix), 'stay', by);
     }
     case 'use': {

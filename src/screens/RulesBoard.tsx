@@ -77,12 +77,15 @@ export const RESOLVE_MS = 1000;
 export const RESOLVE_OUT_MS = 300;
 /** What a waiting action needs next. */
 export function pendingStep(p: Pending): string {
+  // Tap to take (2027-01-02): the drawing player taps their own area for each card.
+  if (p.kind === 'draws') return `Tap to draw · ${p.left} left`;
   // Swap (2026-12-31): hold a player, tap their card, hold another player, tap their card.
   if (p.kind === 'target') return p.swap?.first ? 'Hold another player' : 'Hold a player';
   if (p.swap) return 'Tap their card';
   return p.from === p.by ? 'Tap your card' : 'Tap their card';
 }
 const pendingEffect = (p: Pending): Effect => p.effect;
+const oneWayOf = (p: Pending): boolean | undefined => (p.kind === 'draws' ? undefined : p.swap?.oneWay);
 /** "Step 2 of 3" for a combo card's step; none for a 1-step card. */
 const stepOf = (steps: number, i = 0): string | undefined => (steps > 1 ? `Step ${i + 1} of ${steps}` : undefined);
 /** Where an action card went once it resolved: into someone's hand, or the discard pile. */
@@ -179,12 +182,12 @@ export function RulesBoard({
     setPlay(items.length ? { items, i: 0 } : null);
     const p = state.pending;
     // A choice action is done once nothing waits on its card any more (every step of a combo): it slides away.
-    if (a.type === 'choose' && p && next.pending?.card.id !== p.card.id && !next.queue.some((q) => q.t === 'step' && q.card.id === p.card.id))
+    if ((a.type === 'choose' || a.type === 'tapDraw') && p && next.pending?.card.id !== p.card.id && !next.queue.some((q) => q.t === 'step' && q.card.id === p.card.id))
       slideAway(
         p.by,
         {
           card: p.card,
-          title: titleOf(p.card, pendingEffect(p), p.kind === 'target' && p.place, p.i, p.swap?.oneWay),
+          title: titleOf(p.card, pendingEffect(p), p.kind === 'target' && p.place, p.i, oneWayOf(p)),
           of: ofOf(p.card, p.kind === 'target' && p.place, p.i),
           step: pendingStep(p),
           badge: numberBadge(typeOf(ix, p.card)),
@@ -225,9 +228,11 @@ export function RulesBoard({
   };
   /** Swap and discard: whose cards are being picked, and by whom. */
   const cardPick = pending?.kind === 'take' ? { area: pending.from, by: pending.by } : null;
+  /** Tap to take (2027-01-02): who taps to take the next forced card, and how many are left. */
+  const tapping = pending?.kind === 'draws' ? pending : null;
   const newest = (id: string): string | null => {
     const l = state.last;
-    if (!l || state.pending || l.kind === 'endRound') return null;
+    if (!l || (state.pending && state.pending.kind !== 'draws') || l.kind === 'endRound') return null;
     return state.hands[id]!.at(-1)?.id && l.before.hands[id]!.length < state.hands[id]!.length ? state.hands[id]!.at(-1)!.id : null;
   };
 
@@ -238,7 +243,7 @@ export function RulesBoard({
     if (pending && pending.by === id)
       return {
         card: pending.card,
-        title: titleOf(pending.card, pendingEffect(pending), pending.kind === 'target' && pending.place, pending.i, pending.swap?.oneWay),
+        title: titleOf(pending.card, pendingEffect(pending), pending.kind === 'target' && pending.place, pending.i, oneWayOf(pending)),
         of: ofOf(pending.card, pending.kind === 'target' && pending.place, pending.i),
         step: pendingStep(pending),
         badge: numberBadge(typeOf(ix, pending.card)),
@@ -293,7 +298,9 @@ export function RulesBoard({
               ? 'Bust'
               : st !== 'in'
                 ? 'Out'
-                : choosing
+                : tapping?.who === id
+                  ? 'Drawing'
+                  : choosing && pending.kind !== 'draws'
                   ? pending.kind === 'target'
                     ? 'Pick a player'
                     : 'Pick a card'
@@ -434,6 +441,16 @@ export function RulesBoard({
                 <CloseButton label="Close the deck menu" onClick={() => setMode(null)} />
               </Panel>
             );
+          // Tap to take (2027-01-02): the drawing player's area shows what's left; a tap anywhere in it takes one.
+          const taps = tapping?.who === id && !over;
+          if (taps && !overlay)
+            overlay = (
+              <div className="absolute inset-0 flex items-end justify-center pb-1">
+                <NoWrap role="status" data-tap-draw="" className="rounded-full bg-btn px-3.5 py-1.5 text-[15px] font-extrabold text-btn-text">
+                  {`Tap to draw · ${tapping.left} left`}
+                </NoWrap>
+              </div>
+            );
           const free = active && !mode && !state.pending && !choice;
           // Tapping a card lifts it only where something can be done with it: Use (a kept action), or the manual tools.
           const liftable = (cid: string) => {
@@ -446,7 +463,13 @@ export function RulesBoard({
             lastTap.current = now;
             act({ type: 'draw', by: id });
           };
+          const takeTap = (now: number) => {
+            if (!acceptTap(lastTap.current, now)) return;
+            lastTap.current = now;
+            act({ type: 'tapDraw', by: id });
+          };
           if (cardPick && cardPick.area === id) onCard = (cid) => act({ type: 'choose', by: cardPick.by, card: cid });
+          else if (taps) onCard = () => takeTap(performance.now());
           else if (free || (active && mode?.kind === 'lift'))
             onCard = (cid) => {
               if (mode?.kind === 'lift' && mode.card === cid) return setMode(null);
@@ -463,6 +486,7 @@ export function RulesBoard({
                 active={active}
                 status={status}
                 tone={st === 'bust' ? 'bust' : st !== 'in' ? 'out' : null}
+                verdict={state.verdicts?.[id] ?? null}
                 info={info}
                 info2={info2}
                 hand={sortHand(state.hands[id]!, types, handOrder).filter((x) => !arriving.includes(x.id))}
@@ -476,7 +500,7 @@ export function RulesBoard({
                 }
                 liftedId={active && mode?.kind === 'lift' ? mode.card : null}
                 onCard={onCard}
-                onTap={free ? drawTap : active && mode?.kind === 'lift' ? () => setMode(null) : undefined}
+                onTap={taps ? takeTap : free ? drawTap : active && mode?.kind === 'lift' ? () => setMode(null) : undefined}
                 // AC-8: hold to stay. All or nothing: holding does nothing.
                 onHold={free && !state.aon[id] ? () => act({ type: 'stay', by: id }) : undefined}
                 overlay={overlay}

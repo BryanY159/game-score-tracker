@@ -3,6 +3,7 @@ import type { Card, CardType } from '../types';
 import { NOTE, rulesTable, startRules, type RulesAction, type RulesState } from './engine';
 import { DEFAULT_RULES, type ActionSpec, type DeckRules } from './model';
 import { indexTypes } from './scoring';
+import { takeAll } from './testing';
 
 /**
  * 2026-12-31 bug: "Make a player draw N" drew only one card. The target draws all N, one at a time,
@@ -31,7 +32,8 @@ function table(deck: string[], rules: Partial<DeckRules> = {}, hands: Record<str
   const ctx = { types: TYPES, rules: { ...DEFAULT_RULES, useRules: true, bustDuplicate: 'points' as const, ...rules } };
   let s = startRules(TYPES, SEATS, 'a', 7);
   s = { ...s, deck: deck.map(c), discard: discard.map(c), hands: { ...s.hands, ...Object.fromEntries(Object.entries(hands).map(([id, h]) => [id, h.map(c)])) } };
-  const go = (st: RulesState, ...as: RulesAction[]) => as.reduce((x, a) => rulesTable(x, a, ctx), st);
+  // Forced draws are taken by tapping (2027-01-02); these tests take them all at once.
+  const go = (st: RulesState, ...as: RulesAction[]) => as.reduce((x, a) => takeAll(rulesTable(x, a, ctx), ctx), st);
   return { s, go, ctx };
 }
 const labels = (s: RulesState, id: string) => s.hands[id]!.map((x) => x.label);
@@ -74,11 +76,14 @@ describe('Make a player draw N deals all N cards', () => {
   it('a reshuffle mid-draw: the discard pile comes back in and the draws continue; the Draw N card is not in it', () => {
     // The bug: the Draw 3 card was discarded before its draws, so the reshuffle brought it back as
     // one of the target's own draws, which then stopped the deal on a new target prompt.
-    const { s, go } = table(['d3other', 'n1'], {}, {}, ['n4', 'n5']);
-    const t = go(s, draw('a'), pick('a', 'b'));
+    const { s, ctx } = table(['d3other', 'n1'], {}, {}, ['n4', 'n5']);
+    // Taken one tap at a time (2027-01-02): the second tap reshuffles, and says so.
+    const raw = (st: RulesState, ...as: RulesAction[]) => as.reduce((x, y) => rulesTable(x, y, ctx), st);
+    const two = raw(s, draw('a'), pick('a', 'b'), { type: 'tapDraw', by: 'b' }, { type: 'tapDraw', by: 'b' });
+    expect(two.notes).toContain(NOTE.reshuffled);
+    const t = takeAll(two, ctx);
     expect(labels(t, 'b').sort()).toEqual(['1', '4', '5']);
     expect(t.pending).toBeNull();
-    expect(t.notes).toContain(NOTE.reshuffled);
     expect(t.discard.map((x) => x.label)).toEqual(['d3other']);
   });
   it('stops early: a bust, the bonus, or no cards anywhere', () => {

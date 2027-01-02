@@ -52,6 +52,7 @@ export async function saveDeckGame(db: ScoreDb, g: DeckGameInput): Promise<strin
           bust: x.bust,
           status: x.status,
           manual: x.manual.map((m) => (m.to ? { ...m, to: idOf[m.to] ?? m.to } : m)),
+          ...(x.regret ? { regret: x.regret } : {}),
         };
         return { playerId: idOf[p.id]!, score: x.score, raw: { ...raw }, flags: x.bust ? ['bust'] : [] };
       });

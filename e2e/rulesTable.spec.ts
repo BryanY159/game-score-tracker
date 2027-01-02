@@ -40,9 +40,12 @@ test('manual actions off: a chain with two picks, a bust with its reason, the tu
   await expect(target(page, 'Christopher', 'Hold to make draw 2')).toBeVisible();
   await expectLayoutClean(page);
   await holdOn(target(page, 'Bo', 'Hold to make draw 2'));
-  // Bo's first forced card is Skip: Bo picks Christopher, then draws a 5.
+  // Bo taps to take each card (2027-01-02). The first is Skip: Bo picks Christopher, then takes a 5.
+  await expect(status(page, 'Bo')).toHaveText('Drawing');
+  await tap(page, 'Bo');
   await expect(status(page, 'Bo')).toHaveText('Pick a player');
   await holdOn(target(page, 'Christopher', 'Hold to skip'));
+  await tap(page, 'Bo');
   await expect(cards(page, 'Bo')).toHaveText(['5']);
   await expect(status(page, 'Bo')).toHaveText('Your turn');
   // Undo takes back the draw, both picks and both forced cards.
@@ -53,7 +56,9 @@ test('manual actions off: a chain with two picks, a bust with its reason, the tu
   // Again, then Bo draws a second 5: bust, with the reason; Christopher's turn is skipped.
   await tap(page, 'Ann');
   await holdOn(target(page, 'Bo', 'Hold to make draw 2'));
+  await tap(page, 'Bo');
   await holdOn(target(page, 'Christopher', 'Hold to skip'));
+  await tap(page, 'Bo');
   await tap(page, 'Bo');
   await expect(status(page, 'Bo')).toHaveText('Bust');
   await expect(area(page, 'Bo').locator('[data-bust]')).toHaveText('Bust · duplicate 5');
@@ -189,6 +194,10 @@ test('the fallback target: "Make another player draw 2" with no one else in make
   await tap(page, 'Ann');
   await hold(page, 'Bo');
   await expect(status(page, 'Bo')).toHaveText('Out');
+  await tap(page, 'Ann');
+  // Ann taps to take both (2027-01-02), once the card has shown in the Resolving slot.
+  await expect(area(page, 'Ann').locator('[data-tap-draw]')).toHaveText('Tap to draw · 2 left');
+  await tap(page, 'Ann');
   await tap(page, 'Ann');
   await expect(cards(page, 'Ann')).toHaveText(['4', '5', '6']);
   await expect(status(page, 'Ann')).not.toHaveText('Pick a player');

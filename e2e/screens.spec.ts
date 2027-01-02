@@ -887,6 +887,66 @@ const SCREENS: Screen[] = [
         }),
       ),
   })),
+  // 2027-01-02 (M36): tap to take a Draw 2, and the regret tracker's chips, in every layout.
+  ...[2, 3, 4].flatMap((n) =>
+    layoutsFor(n).flatMap((id): Screen[] => [
+      {
+        name: `table-tap-draw-${n}-${id}`,
+        hash: '#/decks',
+        ready: 'Decks',
+        seed: { decks: [rulesDeck()] },
+        // Everyone draws a number; Ann draws D2 and picks Bo, who has 2 to take.
+        act: (page: Page) =>
+          seatTable(
+            page,
+            rulesSession(n, rulesDeck(), {
+              landscape: isLandscape(page),
+              layout: id,
+              waitTaps: true,
+              order: [...['n1', 'n2', 'n3', 'n4'].slice(0, n), 'd2', 'n5', 'n6'],
+              actions: (ids) => [...ids.map((p): RulesAction => ({ type: 'draw', by: p })), { type: 'draw', by: ids[0]! }, { type: 'choose', by: ids[0]!, player: ids[1]! }],
+            }),
+          ),
+      },
+      {
+        name: `table-verdicts-${n}-${id}`,
+        hash: '#/decks',
+        ready: 'Decks',
+        seed: { decks: [rulesDeck()] },
+        // 3–4 players: Ann stays before a 5 (Regret); Christopher stays before a second 3 (Good call).
+        // 2 players: Ann stays before a second 1 (Good call); Bo stays last, and Bo's first draw of
+        // round 2 is a 4 (Regret, Last round).
+        act: (page: Page) =>
+          seatTable(
+            page,
+            rulesSession(n, rulesDeck(), {
+              landscape: isLandscape(page),
+              layout: id,
+              order: n === 2 ? ['n1', 'n2', 'n1', 'n4'] : [...['n1', 'n2', 'n3', 'n4'].slice(0, n), 'n5', 'n3'],
+              actions: (ids): RulesAction[] => [
+                ...ids.map((p): RulesAction => ({ type: 'draw', by: p })),
+                ...(n === 2
+                  ? ([
+                      { type: 'stay', by: ids[0]! },
+                      { type: 'draw', by: ids[1]! },
+                      { type: 'stay', by: ids[1]! },
+                      { type: 'endRound' },
+                      { type: 'setStarter', id: ids[1]! },
+                      { type: 'nextRound' },
+                      { type: 'draw', by: ids[1]! },
+                    ] as RulesAction[])
+                  : ([
+                      { type: 'stay', by: ids[0]! },
+                      { type: 'draw', by: ids[1]! },
+                      { type: 'stay', by: ids[2]! },
+                      { type: 'draw', by: ids[n === 4 ? 3 : 1]! },
+                    ] as RulesAction[])),
+              ],
+            }),
+          ),
+      },
+    ]),
+  ),
   // 2026-12-31: the end-of-round box with the Starts chip, in every layout.
   ...[2, 3, 4].flatMap((n) =>
     layoutsFor(n).map(

@@ -788,6 +788,7 @@ One PR after M28, merged once CI passes. The spec changes are FR-22 AC-2, AC-3, 
 | §6 (area tints), FR-21 AC-9, FR-22 AC-8 (out and bust tints) | M33 |
 | FR-22 AC-5, AC-7, AC-8 (All or nothing with Give −X) | M34 |
 | FR-12 AC-3, FR-3 AC-6 (Results buttons), FR-21 AC-5 (counts) | M35 |
+| FR-22 AC-7 (tap to take), AC-3 and AC-10 (regret tracker) | M36 |
 
 ### M30 · ×N range, combo cards, Bonus points, hold to pick, tap anywhere to draw (2026-12-31)
 - **Model** (`rules/model.ts`): `Step`, `StepTarget` ('same1', 'same2'), `ActionSpec.then` (steps 2 and 3; step 1 stays in the card's own fields, so older cards are 1-step cards unchanged), `stepsOf`/`withSteps`, `stepTargetsOffered`, `stepEffects` (no Shield in a combo, Give this card only last), `normalizeStep`. The `bonus` effect (n −99 to 99). ×N is −5 to 5 with 2 decimals (`timesLabel`, `timesOfLabel`).
@@ -832,3 +833,11 @@ One PR after M28, merged once CI passes. The spec changes are FR-22 AC-2, AC-3, 
 - **Counts:** `Stepper` gains `typeable` (tap the count to type it) and `scrollSafe` (via `HoldButton`: step on lift without moving, not during or just after a finger or wheel scroll, a still hold to repeat). The deck editor uses both.
 - **Tests:** playAgain.test.ts (next player first, options, deleted players, guests, table replay), deckGames.test.ts (the snapshot). Playwright: playAgain.spec.ts (Play again and Change setup for every game, Done), playAgainTable.spec.ts (layout and rotations kept, next player first, Change setup, Done), deckCounts.spec.ts (typing, move-then-lift, a touch scroll from a stepper, a tap right after a scroll, hold to repeat). Existing specs use Done in place of Finalize.
 - **Screenshots:** results-2, results-8.
+
+### M36 · Tap to take forced cards, and the regret tracker (2027-01-02)
+- **Tap to take** (`engine.ts`): Draw N and Draw again draw tasks carry `tap` (the card and step). `run()` stops on one with a `pending: { kind: 'draws', by, card, who, left }` until `{ type: 'tapDraw', by: who }`, which keeps the chain's Undo (like a choice). No cards at all, a bust, the bonus or an empty deck (The deck runs out) end it without a tap. Deal to… is unchanged.
+- **Table** (`RulesBoard.tsx`): the drawing player's area shows "Tap to draw · N left" (status Drawing) and a tap anywhere in it takes a card, behind the 500 ms gate; the Resolving slot shows the step.
+- **Regret tracker** (`regret.ts`, `engine.ts`): `DeckRules.regret` (missing: follows the duplicate rule). Stay notes the top card in `watch`; each draw reveals verdicts with `judge()` into `verdicts` and the round's `tally`; `roundResult` saves the tally as `regret`. Next round keeps a waiting note with the hand it was made from. A post-step clears a stale note at the start of the player's turn.
+- **UI:** `TableArea` `verdict` prop: `VerdictChip` under the hand, or in the info row of a short area. Rules tab: Stays › Regret tracker. Stats: `regretSection` for deck tabs.
+- **Tests:** tapDraw.test.ts (N = 1–5 under both Turns rules, actions and choices mid-draw, each early stop, a Shield, combos, Undo, Deal unchanged), regret.test.ts (every verdict, the setting, an empty deck, forced draws, shared notes, Undo, last to stay across rounds, clearing, tallies). Forced-draw tests elsewhere take the taps with `takeAll`. Playwright: starter.spec.ts (Draw 3 by three taps; other areas don't respond), regret.spec.ts (Regret and Good call, a Last round verdict in round 2, the toggle, a bust partway through taps and Undo); flows with Draw N or Draw again tap to take.
+- **Screenshots:** table-tap-draw-{n}-{layout} and table-verdicts-{n}-{layout}, for every layout of 2–4 players.

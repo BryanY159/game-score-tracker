@@ -3,6 +3,7 @@ import type { Card, CardType } from '../types';
 import { roundResult, rulesTable, startRules, targetsFor, type RulesAction, type RulesState } from './engine';
 import { DEFAULT_RULES, modifierSpec, normalizeType, outEligibleType, targetsOut, type ActionSpec, type DeckRules, type Modifier } from './model';
 import { handScore, indexTypes } from './scoring';
+import { takeAll } from './testing';
 
 /**
  * 2026-12-31: modifiers that go to other players (Goes to) and cards that can target players who
@@ -51,7 +52,8 @@ function table(deck: string[], rules: Partial<DeckRules> = {}, hands: Record<str
     hands: { ...s.hands, ...Object.fromEntries(Object.entries(hands).map(([id, h]) => [id, h.map(c)])) },
     status: { ...s.status, ...status } as RulesState['status'],
   };
-  const go = (st: RulesState, ...as: RulesAction[]) => as.reduce((x, a) => rulesTable(x, a, ctx), st);
+  // Forced draws are taken by tapping (2027-01-02); these tests take them all at once.
+  const go = (st: RulesState, ...as: RulesAction[]) => as.reduce((x, a) => takeAll(rulesTable(x, a, ctx), ctx), st);
   return { s, go, ctx };
 }
 const labels = (s: RulesState, id: string) => s.hands[id]!.map((x) => x.label);

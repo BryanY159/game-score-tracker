@@ -90,8 +90,12 @@ test('a no-choice action shows for about a second, then resolves', async ({ page
   await expectLayoutClean(page);
   await page.waitForTimeout(600);
   await expect(slot(page, 'Ann')).toHaveAttribute('data-resolving', 'Agn');
-  await expect(slot(page, 'Ann')).toHaveCount(0, { timeout: 2000 });
+  // Then it waits for Ann's tap (2027-01-02): Draw again no longer draws by itself.
+  await expect(step(page, 'Ann')).toHaveText('Tap to draw · 1 left', { timeout: 2000 });
   expect(Date.now() - shownAt).toBeGreaterThanOrEqual(900);
+  await expect(cards(page, 'Ann')).toHaveCount(0);
+  await tap(page, 'Ann');
+  await expect(slot(page, 'Ann')).toHaveCount(0, { timeout: 2000 });
   await expect(cards(page, 'Ann')).toHaveText(['4']);
 });
 
@@ -103,6 +107,8 @@ test('a chain shows each action in order, one at a time', async ({ page }) => {
   await tap(page, 'Ann');
   await expect(slot(page, 'Ann')).toHaveAttribute('data-resolving', 'Agn');
   await expect(slot(page, 'Ann')).toHaveCount(1);
+  await expect(step(page, 'Ann')).toHaveText('Tap to draw · 1 left', { timeout: 2000 });
+  await tap(page, 'Ann');
   await expect(slot(page, 'Ann')).toHaveAttribute('data-resolving', 'Nxt', { timeout: 2000 });
   await expect(slot(page, 'Ann').locator('[data-resolving-title]')).toHaveText('Skip');
   await expect(step(page, 'Ann')).toHaveText('On Bo');
